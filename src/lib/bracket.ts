@@ -34,7 +34,7 @@ export function createBracket(title: string, category: string, size: BracketSize
 
   function makeEmptyRounds(side: string, count: number): Match[][] {
     return Array.from({ length: count }, (_, r) =>
-      Array.from({ length: half / 2 >> r }, (_, j) => ({
+      Array.from({ length: half / 4 >> r }, (_, j) => ({
         id: `${side}-${r + 1}-${j}`,
         top: null, bottom: null, winner: null,
       }))

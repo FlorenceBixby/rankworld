@@ -61,7 +61,7 @@ function Logo() {
 function Hero() {
   return (
     <section style={{ maxWidth: 1100, margin: '0 auto', padding: '80px 32px 60px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 60, alignItems: 'center' }}>
+      <div className="hero-grid">
         <div>
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -71,7 +71,7 @@ function Hero() {
             <div className="mono" style={{ fontSize: 11, color: 'var(--accent)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 24 }}>
               Bracket tournaments for everything
             </div>
-            <h1 style={{ fontSize: 72, fontWeight: 900, letterSpacing: '-3px', lineHeight: 0.95, marginBottom: 24, color: 'var(--text)' }}>
+            <h1 className="hero-h1">
               Rank anything.<br />
               <span style={{ color: 'var(--text2)' }}>Settle everything.</span>
             </h1>
@@ -126,7 +126,7 @@ function HowItWorks() {
       <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 40 }}>
         How it works
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24 }}>
+      <div className="how-grid">
         {steps.map((s, i) => (
           <motion.div
             key={s.num}

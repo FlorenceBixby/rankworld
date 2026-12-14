@@ -5,6 +5,7 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import { nanoid, createBracket } from '@/lib/bracket'
 import type { Env, BracketSize } from '@/lib/types'
 import { checkRateLimit } from '@/lib/ratelimit'
+import { moderateItems } from '@/lib/moderation'
 
 const BODY_LIMIT = 32_768 // 32 KB
 
@@ -52,6 +53,9 @@ export async function POST(req: Request) {
   if (items.some(i => typeof i !== 'string' || i.trim().length < 1 || i.length > 80)) {
     return Response.json({ error: 'Each item must be 1–80 characters' }, { status: 400 })
   }
+
+  const mod = moderateItems([title.trim(), ...items.map(i => i.trim())])
+  if (!mod.ok) return Response.json({ error: mod.reason }, { status: 422 })
 
   const { token, isNew } = await getOrCreateSession(req, env)
   const bracketId = nanoid(12)

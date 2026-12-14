@@ -24,18 +24,20 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return Response.json({ bracket: { ...row, data } })
 }
 
-// Anyone with the bracket ID can submit picks — anonymous-first design; add owner-only
-// mode when optional email auth is added (see GOALS.md).
+// Anyone with the bracket ID can submit picks — anonymous-first design.
+// One vote per session per matchup enforced via the votes table.
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const env = getRequestContext().env as unknown as Env
   const { id } = await params
 
-  const contentLength = parseInt(req.headers.get('content-length') ?? '0')
-  if (contentLength > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
-
   let body: { side: string; round: number; matchIdx: number; winner: Team }
-  try { body = await req.json() }
-  catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }) }
+  try {
+    const text = await req.text()
+    if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
+    body = JSON.parse(text)
+  } catch {
+    return Response.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
 
   const { side, round, matchIdx, winner } = body
   if (!['left', 'right', 'finals'].includes(side)) return Response.json({ error: 'Invalid side' }, { status: 400 })
@@ -46,6 +48,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const { token, isNew } = await getOrCreateSession(req, env)
 
+  // One vote per session per matchup — upsert is allowed (changing your pick)
+  // but each session can only have one pick per matchup at a time
+  const existing = await env.DB.prepare(
+    'SELECT winner_id FROM votes WHERE bracket_id = ? AND session = ? AND side = ? AND round = ? AND match_idx = ?'
+  ).bind(id, token, side, round, matchIdx).first() as { winner_id: string } | null
+
   const row = await env.DB.prepare('SELECT * FROM brackets WHERE id = ?').bind(id).first() as BracketRow | null
   if (!row) return Response.json({ error: 'Not found' }, { status: 404 })
 
@@ -54,7 +62,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
 
   const updated = advanceTeam(data, side as 'left' | 'right' | 'finals', round, matchIdx, winner)
+  if (updated === data) return Response.json({ error: 'Invalid pick' }, { status: 400 })
+
   const now = Math.floor(Date.now() / 1000)
+
+  // Record vote (upsert — session can change their pick)
+  await env.DB.prepare(
+    'INSERT INTO votes (bracket_id, session, side, round, match_idx, winner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bracket_id, session, side, round, match_idx) DO UPDATE SET winner_id = excluded.winner_id, created_at = excluded.created_at'
+  ).bind(id, token, side, round, matchIdx, winner.id, now).run()
 
   await env.DB.prepare('UPDATE brackets SET data = ?, updated_at = ? WHERE id = ?')
     .bind(JSON.stringify(updated), now, id)

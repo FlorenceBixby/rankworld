@@ -15,6 +15,7 @@ export default function BracketPage() {
   const [bracketId, setBracketId] = useState<string | null>(null)
   const [state, setState] = useState<State>('loading')
   const [copied, setCopied] = useState(false)
+  const [reported, setReported] = useState(false)
 
   useEffect(() => {
     fetch(`/api/brackets/${token}`)
@@ -55,6 +56,16 @@ export default function BracketPage() {
       setTimeout(() => setCopied(false), 2000)
     })
   }, [])
+
+  const report = useCallback(async () => {
+    if (!bracketId || reported) return
+    await fetch(`/api/brackets/${bracketId}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'other' }),
+    })
+    setReported(true)
+  }, [bracketId, reported])
 
   if (state === 'loading') {
     return (
@@ -112,6 +123,13 @@ export default function BracketPage() {
           >
             {copied ? '✓ Copied' : '↑ Share'}
           </motion.button>
+          <button
+            onClick={report}
+            style={{ padding: '7px 10px', background: 'none', color: reported ? 'var(--text3)' : 'var(--text3)', border: 'none', fontSize: 11, cursor: reported ? 'default' : 'pointer' }}
+            title="Report this bracket"
+          >
+            {reported ? 'Reported' : 'Report'}
+          </button>
         </div>
       </nav>
 

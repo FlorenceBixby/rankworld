@@ -1,0 +1,14 @@
+name = "rankworld-digest"
+main = "index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rankworld"
+database_id = "PLACEHOLDER_SET_AFTER_DEPLOY"
+
+[triggers]
+crons = ["0 12 * * *"]
+# 12:00 UTC = 7:00 AM Central (UTC-5 in winter, UTC-6 in summer)
+# Update to "0 13 * * *" during CDT (summer)
