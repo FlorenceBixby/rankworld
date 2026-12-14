@@ -1,60 +1,84 @@
-import type { Team, Match, BracketData } from './types'
+import type { Team, Match, BracketData, BracketSize } from './types'
 
-// ─── Sports Movies seeding ────────────────────────────────────────────────────
-const LEFT_TEAMS = [
-  'Hoosiers', 'Eight Men Out', 'The Color Of Money', 'Invictus',
-  'Miracle', 'The Fighter', 'Seabiscuit', 'Slapshot',
-  'Million Dollar Baby', 'Coach Carter', 'Tin Cup', 'The Longest Yard',
-  'A League Of Their Own', 'Talladega Nights', 'Radio', 'Bull Durham',
-  'Rocky', 'Happy Gilmore', 'We Are Marshall', 'Cinderella Man',
-  'The Karate Kid', 'Above The Rim', 'The Express', 'The Wrestler',
-  'Major League', 'Ali', 'Foxcatcher', 'Invincible',
-  'Pride Of The Yankees', 'Days of Thunder', 'Rush', 'Field Of Dreams',
-]
+export const UNIT = 52 // px height per team slot
+export const BRACKET_HEIGHT = 2048
 
-const RIGHT_TEAMS = [
-  'Raging Bull', 'Vision Quest', 'Any Given Sunday', 'He Got Game',
-  'The Rookie', 'The Mighty Ducks', 'Over The Top', 'Remember The Titans',
-  'Chariots Of Fire', 'Cool Runnings', 'Free Solo', "White Men Can't Jump",
-  'The Blind Side', 'Kingpin', 'Varsity Blues', 'The Natural',
-  'Caddyshack', 'Secretariat', 'Ford Vs Ferrari', 'For The Love Of The Game',
-  'The Hurricane', 'The Waterboy', 'Creed', '61*',
-  'The Sandlot', '42', 'Rookie Of The Year', 'Jerry Maguire',
-  'Bad News Bears', 'The Greatest Game Ever Played', 'Moneyball', 'Rudy',
-]
-
-function makeRound0(teams: string[], side: string): Match[] {
-  return Array.from({ length: 16 }, (_, i) => ({
-    id: `${side}-0-${i}`,
-    top: { id: `${side}-t${i * 2}`, name: teams[i * 2], seed: i * 2 + 1 },
-    bottom: { id: `${side}-t${i * 2 + 1}`, name: teams[i * 2 + 1], seed: i * 2 + 2 },
-    winner: null,
-  }))
+export function teamTopY(round: number, matchIdx: number, slot: 'top' | 'bottom'): number {
+  const spacing = UNIT * Math.pow(2, round + 1)
+  const baseY = spacing / 2 - UNIT
+  const matchY = matchIdx * spacing * 2
+  return matchY + baseY + (slot === 'bottom' ? UNIT : 0)
 }
 
-function makeEmptyRounds(side: string): Match[][] {
-  return Array.from({ length: 4 }, (_, r) =>
-    Array.from({ length: 8 >> r }, (_, j) => ({
-      id: `${side}-${r + 1}-${j}`,
-      top: null, bottom: null, winner: null,
+export function matchupCenterY(round: number, matchIdx: number): number {
+  return teamTopY(round, matchIdx, 'top') + UNIT
+}
+
+// ─── Bracket factory ─────────────────────────────────────────────────────────
+
+export function createBracket(title: string, category: string, size: BracketSize, items: string[]): BracketData {
+  const id = nanoid()
+  const half = size / 2
+  const leftItems = items.slice(0, half)
+  const rightItems = items.slice(half, size)
+
+  function makeRound0(teams: string[], side: string): Match[] {
+    const count = teams.length / 2
+    return Array.from({ length: count }, (_, i) => ({
+      id: `${side}-0-${i}`,
+      top: { id: `${side}-t${i * 2}`, name: teams[i * 2] ?? '', seed: i * 2 + 1 },
+      bottom: { id: `${side}-t${i * 2 + 1}`, name: teams[i * 2 + 1] ?? '', seed: i * 2 + 2 },
+      winner: null,
     }))
-  )
-}
+  }
 
-export function createSportsMoviesBracket(): BracketData {
+  function makeEmptyRounds(side: string, count: number): Match[][] {
+    return Array.from({ length: count }, (_, r) =>
+      Array.from({ length: half / 2 >> r }, (_, j) => ({
+        id: `${side}-${r + 1}-${j}`,
+        top: null, bottom: null, winner: null,
+      }))
+    )
+  }
+
+  const rounds = Math.log2(size) - 1 // rounds per side
+  const extraRounds = rounds - 1
+
   return {
-    id: 'sports-movies-2024',
-    title: 'Best Sports Movie Ever',
-    category: 'Movies',
+    id,
+    title,
+    category,
+    size,
     createdAt: new Date().toISOString(),
-    left: [makeRound0(LEFT_TEAMS, 'L'), ...makeEmptyRounds('L')],
-    right: [makeRound0(RIGHT_TEAMS, 'R'), ...makeEmptyRounds('R')],
+    left: [makeRound0(leftItems, 'L'), ...makeEmptyRounds('L', extraRounds)],
+    right: [makeRound0(rightItems, 'R'), ...makeEmptyRounds('R', extraRounds)],
     finals: { id: 'finals', top: null, bottom: null, winner: null },
     champion: null,
   }
 }
 
+// ─── Demo bracket (Sports Movies 32-team) ────────────────────────────────────
+
+const LEFT_16 = [
+  'Hoosiers', 'Miracle', 'Rocky', 'The Karate Kid',
+  'Major League', 'Field Of Dreams', 'A League Of Their Own', 'Rudy',
+  'Million Dollar Baby', 'Seabiscuit', 'Happy Gilmore', 'Tin Cup',
+  'Coach Carter', 'Ali', 'Bull Durham', 'The Sandlot',
+]
+const RIGHT_16 = [
+  'Raging Bull', 'Remember The Titans', 'Caddyshack', 'Secretariat',
+  'Moneyball', 'Jerry Maguire', 'The Mighty Ducks', 'Ford Vs Ferrari',
+  'Any Given Sunday', 'Vision Quest', 'He Got Game', 'Cool Runnings',
+  "White Men Can't Jump", 'The Blind Side', 'Creed', 'The Natural',
+]
+
+export function createSportsMoviesBracket(): BracketData {
+  return createBracket('Best Sports Movie Ever', 'Movies', 16,
+    [...LEFT_16.slice(0, 8), ...RIGHT_16.slice(0, 8)])
+}
+
 // ─── Advancement logic ────────────────────────────────────────────────────────
+
 export function advanceTeam(
   bracket: BracketData,
   side: 'left' | 'right' | 'finals',
@@ -78,31 +102,53 @@ export function advanceTeam(
   const slot: 'top' | 'bottom' = matchIdx % 2 === 0 ? 'top' : 'bottom'
 
   // Advancing into finals
-  if (nextRound === 5) {
-    next.finals[slot] = winner
-  } else {
-    rounds[nextRound][nextMatchIdx][slot] = winner
+  const isLastRound = nextRound >= rounds.length
+  if (isLastRound) {
+    if (side === 'left') {
+      next.finals.top = winner
+    } else {
+      next.finals.bottom = winner
+    }
+    // Clear old winner if advancing changed it
+    next.finals.winner = null
+    next.champion = null
+    return next
   }
 
+  rounds[nextRound][nextMatchIdx][slot] = winner
+  // Clear downstream picks when re-picking
+  clearDownstream(rounds, nextRound, nextMatchIdx)
+  next.finals.winner = null
+  next.champion = null
   return next
 }
 
-// ─── Layout math ─────────────────────────────────────────────────────────────
-// For a 32-team half (5 rounds, R64 has 16 matchups):
-// Total rows = 47, UNIT = row height in px
-// matchup center row for round r, matchup j:
-//   center = (3 * 2^r - 1) / 2  +  3 * 2^r * j
-export const UNIT = 36  // px — height of one team slot
-export const TOTAL_ROWS = 47
-export const BRACKET_HEIGHT = TOTAL_ROWS * UNIT  // 1692px
-
-export function matchupCenterY(round: number, matchIdx: number): number {
-  const a = 3 * Math.pow(2, round)
-  const c = (a - 1) / 2
-  return (c + a * matchIdx) * UNIT
+function clearDownstream(rounds: Match[][], round: number, matchIdx: number) {
+  if (round >= rounds.length) return
+  rounds[round][matchIdx].winner = null
+  const nextRound = round + 1
+  const nextMatchIdx = Math.floor(matchIdx / 2)
+  const slot: 'top' | 'bottom' = matchIdx % 2 === 0 ? 'top' : 'bottom'
+  if (nextRound < rounds.length) {
+    rounds[nextRound][nextMatchIdx][slot] = rounds[round][matchIdx].winner
+    clearDownstream(rounds, nextRound, nextMatchIdx)
+  }
 }
 
-export function teamTopY(round: number, matchIdx: number, pos: 'top' | 'bottom'): number {
-  const cy = matchupCenterY(round, matchIdx)
-  return pos === 'top' ? cy - UNIT : cy
+export function bracketProgress(bracket: BracketData): { done: number; total: number; pct: number } {
+  let total = 0, done = 0
+  ;[...bracket.left, ...bracket.right].forEach(round =>
+    round.forEach(m => { total++; if (m.winner) done++ })
+  )
+  total++
+  if (bracket.finals.winner) done++
+  return { done, total, pct: total > 0 ? Math.round(done / total * 100) : 0 }
+}
+
+// ─── Tiny nanoid (edge-safe) ──────────────────────────────────────────────────
+
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+export function nanoid(len = 12): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(len))
+  return Array.from(bytes, b => ALPHABET[b % ALPHABET.length]).join('')
 }
