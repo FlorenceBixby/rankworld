@@ -22,7 +22,7 @@ function Nav() {
   return (
     <nav style={{
       position: 'sticky', top: 0, zIndex: 50,
-      background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(12px)',
+      background: 'rgba(250,250,250,0.85)', backdropFilter: 'blur(12px)',
       borderBottom: '1px solid var(--border)',
       padding: '0 32px', height: 56,
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -36,7 +36,7 @@ function Nav() {
           <motion.button
             whileHover={{ opacity: 0.9 }}
             whileTap={{ scale: 0.97 }}
-            style={{ padding: '7px 18px', background: 'var(--accent)', color: '#000', border: 'none', borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: 'pointer', letterSpacing: '-0.01em' }}
+            style={{ padding: '7px 18px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: 'pointer', letterSpacing: '-0.01em' }}
           >
             Create bracket
           </motion.button>
@@ -83,7 +83,7 @@ function Hero() {
                 <motion.button
                   whileHover={{ opacity: 0.92, y: -1 }}
                   whileTap={{ scale: 0.98 }}
-                  style={{ padding: '14px 32px', background: 'var(--accent)', color: '#000', border: 'none', borderRadius: 4, fontSize: 15, fontWeight: 700, cursor: 'pointer', letterSpacing: '-0.01em' }}
+                  style={{ padding: '14px 32px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4, fontSize: 15, fontWeight: 700, cursor: 'pointer', letterSpacing: '-0.01em' }}
                 >
                   Create your bracket →
                 </motion.button>

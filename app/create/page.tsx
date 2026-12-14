@@ -389,7 +389,7 @@ function ReviewStep({ title, category, size, items, submitting, error, onBack, o
           whileHover={!submitting ? { opacity: 0.92 } : {}}
           style={{
             flex: 1, padding: 14, fontSize: 14, fontWeight: 700,
-            background: 'var(--accent)', color: '#000', border: 'none', borderRadius: 4,
+            background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4,
             cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.7 : 1,
           }}
         >

@@ -25,7 +25,7 @@ export default function BrowsePage() {
 
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
-      <nav style={{ padding: '0 32px', height: 56, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(12px)', zIndex: 50 }}>
+      <nav style={{ padding: '0 32px', height: 56, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'rgba(250,250,250,0.85)', backdropFilter: 'blur(12px)', zIndex: 50 }}>
         <Link href="/" style={{ textDecoration: 'none' }}>
           <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--text)' }}>
             RANK<span style={{ color: 'var(--accent)' }}>WORLD</span>
@@ -33,7 +33,7 @@ export default function BrowsePage() {
         </Link>
         <Link href="/create">
           <motion.button whileHover={{ opacity: 0.9 }}
-            style={{ padding: '7px 18px', background: 'var(--accent)', color: '#000', border: 'none', borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 18px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
             Create bracket
           </motion.button>
         </Link>

@@ -3,17 +3,18 @@
 @tailwind utilities;
 
 :root {
-  --bg: #080808;
-  --surface: #111111;
-  --surface2: #161616;
-  --border: #1f1f1f;
-  --border2: #2a2a2a;
-  --text: #ffffff;
-  --text2: #666666;
-  --text3: #333333;
-  --accent: #F6821F;
-  --accent-dim: rgba(246, 130, 31, 0.08);
-  --accent-mid: rgba(246, 130, 31, 0.18);
+  /* Direction B — Studio Light */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface2: #f4f4f5;
+  --border: #e4e4e7;
+  --border2: #d1d1d6;
+  --text: #09090b;
+  --text2: #52525b;
+  --text3: #a1a1aa;
+  --accent: #2563eb;
+  --accent-dim: rgba(37, 99, 235, 0.07);
+  --accent-mid: rgba(37, 99, 235, 0.15);
 }
 
 * {
@@ -29,13 +30,13 @@ html, body {
 
 ::selection {
   background: var(--accent);
-  color: #000;
+  color: #fff;
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #3a3a3a; }
+::-webkit-scrollbar-thumb:hover { background: var(--text3); }
 
 /* Utility classes */
 .mono { font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace; }

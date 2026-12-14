@@ -87,7 +87,7 @@ export default function BracketPage() {
       {/* Nav */}
       <nav style={{
         position: 'sticky', top: 0, zIndex: 50,
-        background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(12px)',
+        background: 'rgba(250,250,250,0.85)', backdropFilter: 'blur(12px)',
         borderBottom: '1px solid var(--border)',
         padding: '0 32px', height: 56,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
