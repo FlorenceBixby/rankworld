@@ -95,6 +95,7 @@ export function advanceTeam(
   }
 
   const rounds = side === 'left' ? next.left : next.right
+  if (!rounds[round]?.[matchIdx]) return bracket
   rounds[round][matchIdx].winner = winner
 
   const nextRound = round + 1

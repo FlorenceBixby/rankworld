@@ -28,13 +28,11 @@ export async function POST(req: Request) {
 
   const env = getRequestContext().env as unknown as Env
 
-  // Size check
-  const contentLength = parseInt(req.headers.get('content-length') ?? '0')
-  if (contentLength > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
-
   let body: { title?: string; category?: string; size?: number; items?: string[] }
   try {
-    body = await req.json()
+    const text = await req.text()
+    if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
+    body = JSON.parse(text)
   } catch {
     return Response.json({ error: 'Invalid JSON' }, { status: 400 })
   }

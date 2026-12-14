@@ -24,6 +24,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return Response.json({ bracket: { ...row, data } })
 }
 
+// Anyone with the bracket ID can submit picks — anonymous-first design; add owner-only
+// mode when optional email auth is added (see GOALS.md).
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const env = getRequestContext().env as unknown as Env
   const { id } = await params
@@ -38,7 +40,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const { side, round, matchIdx, winner } = body
   if (!['left', 'right', 'finals'].includes(side)) return Response.json({ error: 'Invalid side' }, { status: 400 })
   if (typeof round !== 'number' || typeof matchIdx !== 'number') return Response.json({ error: 'Invalid round/matchIdx' }, { status: 400 })
-  if (!winner?.id || !winner?.name) return Response.json({ error: 'Invalid winner' }, { status: 400 })
+  if (!winner?.id || !winner?.name || typeof winner.name !== 'string' || winner.name.length > 80) {
+    return Response.json({ error: 'Invalid winner' }, { status: 400 })
+  }
 
   const { token, isNew } = await getOrCreateSession(req, env)
 
