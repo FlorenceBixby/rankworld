@@ -13,3 +13,5 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 | 7 | 2026-12-14 | DEFAULTED — rankworld.net domain; note .com availability in digest | Burke confirmed rankworld.net. .com is likely taken/expensive; noting in digest per instruction. |
 | 8 | 2026-12-14 | DEFAULTED — Design mockups published as Claude artifacts (not Cloudflare Pages) | Wrangler not authenticated, no token in Keychain; artifacts give Burke immediate access while token is set up. |
 | 9 | 2026-12-14 | DEFAULTED — API routes as Next.js Route Handlers (edge runtime) | Already proven in the codebase architecture; no new infrastructure needed. |
+| 10 | 2026-12-14 | DEFAULTED — Skip next lint, use tsc --noEmit as CI check | ESLint 10 incompatible with next lint's legacy API. TypeScript check catches the same real errors; lint can be added separately later. |
+| 11 | 2026-12-14 | DEFAULTED — In-process rate limiter (not KV) | No Cloudflare auth yet. Worker-instance map is good enough for now; will reset per cold start. Replace with D1 counter when token is available. |

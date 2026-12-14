@@ -4,6 +4,7 @@ import { getOrCreateSession, sessionCookie } from '@/lib/session'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { nanoid, createBracket } from '@/lib/bracket'
 import type { Env, BracketSize } from '@/lib/types'
+import { checkRateLimit } from '@/lib/ratelimit'
 
 const BODY_LIMIT = 32_768 // 32 KB
 
@@ -21,6 +22,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!checkRateLimit(req, 10, 60_000)) {
+    return Response.json({ error: 'Too many requests' }, { status: 429 })
+  }
+
   const env = getRequestContext().env as unknown as Env
 
   // Size check
