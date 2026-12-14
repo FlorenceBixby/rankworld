@@ -15,3 +15,7 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 | 9 | 2026-12-14 | DEFAULTED — API routes as Next.js Route Handlers (edge runtime) | Already proven in the codebase architecture; no new infrastructure needed. |
 | 10 | 2026-12-14 | DEFAULTED — Skip next lint, use tsc --noEmit as CI check | ESLint 10 incompatible with next lint's legacy API. TypeScript check catches the same real errors; lint can be added separately later. |
 | 11 | 2026-12-14 | DEFAULTED — In-process rate limiter (not KV) | No Cloudflare auth yet. Worker-instance map is good enough for now; will reset per cold start. Replace with D1 counter when token is available. |
+| 12 | 2026-12-14 | DEFAULTED — Static regex moderation (no ML) | No external moderation API budget. Static word-list catches the obvious cases; upgradeble to perspective API later. |
+| 13 | 2026-12-14 | DEFAULTED — MailChannels for digest email | Burke explicitly excluded Resend (memory: feedback_avoid_resend). MailChannels is free on Cloudflare Workers. |
+| 14 | 2026-12-14 | DEFAULTED — R2 for nightly backups | Free tier covers small D1 exports; Cloudflare-to-Cloudflare reads have no egress. Backup Worker pending token. |
+| 15 | 2026-12-14 | BLOCKED — Cloudflare token not found in Keychain under 'cloudflare-workers-token' | Burke saved it with `security add-generic-password -s cloudflare-workers-token -w` but it's not retrievable. Burke needs to run: gh secret set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID manually. |
