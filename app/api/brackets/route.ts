@@ -6,6 +6,7 @@ import { nanoid, createBracket } from '@/lib/bracket'
 import type { Env, BracketSize } from '@/lib/types'
 import { checkRateLimit } from '@/lib/ratelimit'
 import { moderateItems } from '@/lib/moderation'
+import { verifyTurnstile } from '@/lib/turnstile'
 
 const BODY_LIMIT = 32_768 // 32 KB
 
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
 
   const env = getRequestContext().env as unknown as Env
 
-  let body: { title?: string; category?: string; size?: number; items?: string[] }
+  let body: { title?: string; category?: string; size?: number; items?: string[]; turnstileToken?: string }
   try {
     const text = await req.text()
     if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
@@ -37,6 +38,10 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: 'Invalid JSON' }, { status: 400 })
   }
+
+  const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'unknown'
+  const tsOk = await verifyTurnstile(body.turnstileToken as string | undefined, env.TURNSTILE_SECRET_KEY, ip)
+  if (!tsOk) return Response.json({ error: 'Captcha failed' }, { status: 403 })
 
   const { title, category = '', size = 16, items = [] } = body
 

@@ -4,6 +4,7 @@ import { getOrCreateSession, sessionCookie } from '@/lib/session'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { advanceTeam } from '@/lib/bracket'
 import type { Env, BracketData, BracketRow, Team } from '@/lib/types'
+import { verifyTurnstile } from '@/lib/turnstile'
 
 const BODY_LIMIT = 32_768
 
@@ -30,7 +31,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const env = getRequestContext().env as unknown as Env
   const { id } = await params
 
-  let body: { side: string; round: number; matchIdx: number; winner: Team }
+  let body: { side: string; round: number; matchIdx: number; winner: Team; turnstileToken?: string }
   try {
     const text = await req.text()
     if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
@@ -38,6 +39,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   } catch {
     return Response.json({ error: 'Invalid JSON' }, { status: 400 })
   }
+
+  const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'unknown'
+  const tsOk = await verifyTurnstile(body.turnstileToken as string | undefined, env.TURNSTILE_SECRET_KEY, ip)
+  if (!tsOk) return Response.json({ error: 'Captcha failed' }, { status: 403 })
 
   const { side, round, matchIdx, winner } = body
   if (!['left', 'right', 'finals'].includes(side)) return Response.json({ error: 'Invalid side' }, { status: 400 })

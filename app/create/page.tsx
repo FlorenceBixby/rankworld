@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
+import Turnstile from '@/components/Turnstile'
 
 type Step = 'setup' | 'items' | 'review'
 type BracketSize = 8 | 16 | 32 | 64
@@ -24,6 +25,7 @@ export default function CreatePage() {
   const [items, setItems] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tsToken, setTsToken] = useState<string | null>(null)
 
   // Initialize items array when size changes
   function changeSize(s: BracketSize) {
@@ -56,13 +58,13 @@ export default function CreatePage() {
       const res = await fetch('/api/brackets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title.trim(), category, size, items: items.map(i => i.trim()) }),
+        body: JSON.stringify({ title: title.trim(), category, size, items: items.map(i => i.trim()), turnstileToken: tsToken }),
       })
       if (!res.ok) {
-        const body = await res.json()
+        const body = await res.json() as { error?: string }
         throw new Error(body.error ?? 'Server error')
       }
-      const { shareToken } = await res.json()
+      const { shareToken } = await res.json() as { shareToken: string }
       router.push(`/b/${shareToken}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
@@ -124,6 +126,8 @@ export default function CreatePage() {
               <ReviewStep
                 title={title} category={category} size={size} items={items}
                 submitting={submitting} error={error}
+                tsToken={tsToken}
+                onTsVerify={setTsToken}
                 onBack={() => setStep('items')}
                 onSubmit={submit}
               />
@@ -336,9 +340,10 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
 
 // ── Review step ───────────────────────────────────────────────────────────────
 
-function ReviewStep({ title, category, size, items, submitting, error, onBack, onSubmit }: {
+function ReviewStep({ title, category, size, items, submitting, error, tsToken, onTsVerify, onBack, onSubmit }: {
   title: string; category: string; size: BracketSize; items: string[]
-  submitting: boolean; error: string | null; onBack: () => void; onSubmit: () => void
+  submitting: boolean; error: string | null; tsToken: string | null
+  onTsVerify: (t: string) => void; onBack: () => void; onSubmit: () => void
 }) {
   return (
     <div>
@@ -379,18 +384,20 @@ function ReviewStep({ title, category, size, items, submitting, error, onBack, o
         </div>
       )}
 
+      {!tsToken && <div style={{ marginBottom: 16 }}><Turnstile onVerify={onTsVerify} onExpire={() => onTsVerify('')} /></div>}
+
       <div style={{ display: 'flex', gap: 12 }}>
         <button onClick={onBack}
           style={{ padding: '12px 24px', fontSize: 13, color: 'var(--text2)', background: 'none', border: '1px solid var(--border2)', borderRadius: 4, cursor: 'pointer' }}>
           ← Back
         </button>
         <motion.button
-          onClick={onSubmit} disabled={submitting}
-          whileHover={!submitting ? { opacity: 0.92 } : {}}
+          onClick={onSubmit} disabled={submitting || !tsToken}
+          whileHover={!submitting && !!tsToken ? { opacity: 0.92 } : {}}
           style={{
             flex: 1, padding: 14, fontSize: 14, fontWeight: 700,
             background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4,
-            cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.7 : 1,
+            cursor: submitting || !tsToken ? 'not-allowed' : 'pointer', opacity: submitting || !tsToken ? 0.5 : 1,
           }}
         >
           {submitting ? 'Creating…' : 'Create bracket →'}

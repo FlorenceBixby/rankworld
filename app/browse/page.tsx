@@ -19,7 +19,7 @@ export default function BrowsePage() {
   useEffect(() => {
     fetch('/api/brackets')
       .then(r => r.json())
-      .then(d => { setBrackets(d.brackets ?? []); setLoading(false) })
+      .then(d => { const data = d as { brackets?: BracketSummary[] }; setBrackets(data.brackets ?? []); setLoading(false) })
       .catch(() => setLoading(false))
   }, [])
 

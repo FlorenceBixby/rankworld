@@ -21,9 +21,10 @@ export default function BracketPage() {
     fetch(`/api/brackets/${token}`)
       .then(r => r.json())
       .then(d => {
-        if (d.bracket) {
-          setBracket(d.bracket.data)
-          setBracketId(d.bracket.id)
+        const data = d as { bracket?: { data: BracketData; id: string } }
+        if (data.bracket) {
+          setBracket(data.bracket.data)
+          setBracketId(data.bracket.id)
           setState('ready')
         } else {
           setState('error')
@@ -45,8 +46,8 @@ export default function BracketPage() {
       body: JSON.stringify({ side, round, matchIdx, winner }),
     })
     if (res.ok) {
-      const data = await res.json()
-      setBracket(data.bracket)
+      const data = await res.json() as { bracket?: BracketData }
+      if (data.bracket) setBracket(data.bracket)
     }
   }, [bracketId])
 

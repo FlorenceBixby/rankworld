@@ -47,4 +47,5 @@ export interface BracketRow {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface Env {
   DB: any
+  TURNSTILE_SECRET_KEY?: string
 }

@@ -6,6 +6,12 @@ pages_build_output_dir = ".vercel/output/static"
 [[d1_databases]]
 binding = "DB"
 database_name = "rankworld"
-# database_id set after: npx wrangler d1 create rankworld
 database_id = "f66d8c8b-98b0-43d3-95c7-a2e0f595660c"
+migrations_dir = "migrations"
+
+[env.preview]
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "rankworld-preview"
+database_id = "c0a78629-3e55-4018-9e0d-2b55fc10110e"
 migrations_dir = "migrations"
