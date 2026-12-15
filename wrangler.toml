@@ -7,5 +7,5 @@ pages_build_output_dir = ".vercel/output/static"
 binding = "DB"
 database_name = "rankworld"
 # database_id set after: npx wrangler d1 create rankworld
-database_id = "PLACEHOLDER_SET_AFTER_WRANGLER_AUTH"
+database_id = "f66d8c8b-98b0-43d3-95c7-a2e0f595660c"
 migrations_dir = "migrations"
