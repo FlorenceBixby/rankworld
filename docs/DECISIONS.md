@@ -1,0 +1,44 @@
+# Decisions
+
+Non-obvious choices, logged with rationale. Each entry: date · what · why.
+
+---
+
+## 2026-12-15 — CI deploys need a new CF API token with Pages scope
+
+**Status: needs Burke's action.**
+
+The `CLOUDFLARE_API_TOKEN` GitHub secret currently has `Workers + D1 + zone:read` but the
+Pages deploy step needs `Account.Cloudflare Pages:Edit`. Wrangler returns auth error 10000.
+Until this is fixed, prod deploys run locally (wrangler OAuth session) and CI skips the
+deploy jobs. Everything else in CI (typecheck, tests, Turnstile guard) passes.
+
+**To fix:** Cloudflare dashboard → My Profile → API Tokens → Create Token → use the
+"Cloudflare Pages" template → scope to your account → copy token → update the
+`CLOUDFLARE_API_TOKEN` secret in the GitHub repo settings.
+
+---
+
+## 2026-12-15 — Security headers moved to middleware.ts
+
+CF Pages `_redirects` and `next.config.ts` headers don't apply to Worker-based
+deployments (all requests hit the Worker first). Consolidated all security headers,
+redirect rules, and noindex logic into `middleware.ts` so the edge Worker enforces them.
+
+---
+
+## 2026-12-15 — Turnstile bypass button on preview only
+
+Preview builds (via `npm run pages:build:preview`) bake in the CF test sitekey
+`1x00000000000000000000AA`. When IS_TEST is true, `Turnstile.tsx` renders a hidden
+`[data-testid="turnstile-bypass"]` button instead of the CF widget. Playwright clicks it
+to inject the test token, bypassing the CF script loading entirely. The CI guard prevents
+the test sitekey from shipping to prod.
+
+---
+
+## 2026-12-15 — git rm --cached (no force push)
+
+Screenshots committed in a previous run were removed via `git rm --cached
+docs/screenshots/` (a normal commit that removes them from the index going forward).
+They remain in git history at commit `6c39186`. No rewrite, no force push.
