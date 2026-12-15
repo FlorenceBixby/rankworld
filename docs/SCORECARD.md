@@ -39,9 +39,9 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
 | Lighthouse SEO score | TBD | ≥ 90 | — |
-| Pages server-rendered | 0 of 4 | 4 of 4 | 0 |
-| sitemap.xml | absent | present, valid | absent |
-| Structured data | absent | present on bracket pages | absent |
+| Pages server-rendered | 0 of 4 | 4 of 4 | 3 of 4 (create is client) |
+| sitemap.xml | absent | present, valid | present (dynamic, /sitemap.xml) |
+| Structured data | absent | present on bracket pages | present (ItemList JSON-LD) |
 | OG images | absent | present per bracket | absent |
 
 ---
@@ -64,7 +64,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 |--------|----------|--------|---------|
 | npm audit high/critical | 10* | 0 | 10 |
 | Security headers score | TBD | A+ | — |
-| CSP present | no | yes | no |
+| CSP present | no | yes | yes |
 | Turnstile on create | yes | yes | yes |
 | Turnstile on vote | yes | yes | yes |
 
@@ -76,7 +76,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 12 |
+| Unit tests | 12 | > 20 | 18 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | yes |
 | Bugs open P0/P1 | 0 | 0 | 0 |
@@ -101,7 +101,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 | Bracket completion rate | — | > 60% | — |
 | Share rate | — | > 20% | — |
 | Return visits (7-day) | — | > 15% | — |
-| Featured brackets live | 0 | 10 | 0 |
+| Featured brackets live | 0 | 10 | 6 |
 
 ---
 
@@ -110,3 +110,4 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 | Date | Loop | Key Change | Performance | SEO | A11y | Security | Quality |
 |------|------|-----------|-------------|-----|------|----------|---------|
 | 2026-12-15 | Baseline | Charter + docs | TBD | 0/5 | TBD | 2/5 | 3/5 |
+| 2026-12-15 | Loop 1 (SEO) | sitemap.xml, JSON-LD, canonical | TBD | 2.5/5 | TBD | 3/5 | 3/5 |

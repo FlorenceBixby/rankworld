@@ -4,6 +4,7 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import type { Env, BracketData, BracketRow } from '@/lib/types'
 import { Nav } from '@/components/Nav'
 import BracketPageClient from '@/components/BracketPageClient'
+import { SITE_URL } from '@/lib/site'
 
 interface Props {
   params: Promise<{ token: string }>
@@ -33,11 +34,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${data.title} — Rankworld`,
     description: `${data.category} bracket with ${data.size} teams. Play along and see how your picks compare.${champion}`,
+    alternates: { canonical: `${SITE_URL}/b/${result.row.share_token}` },
     openGraph: {
       title: `${data.title} — Rankworld`,
       description: `${data.category} bracket tournament. Can you pick the winner?`,
       type: 'website',
+      url: `${SITE_URL}/b/${result.row.share_token}`,
+      siteName: 'Rankworld',
     },
+    twitter: { card: 'summary', title: `${data.title} — Rankworld` },
   }
 }
 
@@ -48,8 +53,23 @@ export default async function BracketPage({ params }: Props) {
 
   const { data, row } = result
 
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: data.title,
+    url: `${SITE_URL}/b/${row.share_token}`,
+    numberOfItems: data.size,
+    itemListElement: (data.left[0] ?? [])
+      .concat(data.right[0] ?? [])
+      .flatMap(m => [m.top, m.bottom])
+      .filter((t): t is NonNullable<typeof t> => !!t)
+      .sort((a, b) => a.seed - b.seed)
+      .map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.name })),
+  }
+
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <Nav />
       {/* Visible to crawlers — server-rendered bracket header */}
       <div style={{ padding: '32px 32px 0', maxWidth: 1300, margin: '0 auto' }}>

@@ -13,19 +13,19 @@ After sprint end: maintenance mode (weekly Monday 9 AM — health check, securit
 | 2 | Lighthouse mobile 90+ on performance, accessibility, best practices, SEO — every key page | 🔴 Not met |
 | 3 | axe: 0 violations; full keyboard flow works on all core flows | 🔴 Not met |
 | 4 | Security: 0 high/critical vulns; headers grade A; Turnstile + rate limits + moderation verified | 🟡 Partial (headers ✅, 10 vulns remain w/ no upstream fix) |
-| 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🔴 Not met |
+| 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🟡 Partial (sitemap ✅, JSON-LD ✅, canonical ✅; slugs + OG images missing) |
 | 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets, no stats yet) |
 | 7 | Nightly D1 backup running; restore rehearsed and documented in RESTORE.md | 🔴 Not met |
 | 8 | PRODUCTION_CHECKLIST.md score ≥ 90% | 🔴 Not met |
 
-**Progress: 0/8 criteria fully met** (2 partial)
+**Progress: 0/8 criteria fully met** (3 partial)
 
 ---
 
 ## Progress Bar (updated each loop)
 
 ```
-Sprint [░░░░░░░░░░░░░░] 0/8 — Day 0/14 — 2026-12-15
+Sprint [░░░░░░░░░░░░░░] 0/8 — Day 1/14 — 2026-12-15
 ```
 
 ---

@@ -64,3 +64,41 @@ How Burke hears about what happened and what is blocked.
 **Reviewer:** Automated reviewer pass running (fork agent). Results will be in next commit.
 
 **On .com domain:** Yes, worth buying. rankworld.com is likely taken but check. rankworld.net is a solid fallback. At $12/yr on Cloudflare Registrar it's under cost targets. DEFAULTED to rankworld.net for now.
+
+
+## [2026-12-15 08:25 Central] — Loop 1 today — Lens: SEO and discoverability
+
+### Needs Burke
+- PENDING: Save scoped CF token to Keychain as `cloudflare-rankworld-token` (steps: dash.cloudflare.com/profile/api-tokens → Workers Scripts:Edit + D1:Edit + Pages:Edit → security add-generic-password -s cloudflare-rankworld-token -w)
+- Decision: canonical/sitemap host is rankworld.net (from robots.txt) but the domain isn't confirmed bought. Say if a different domain.
+- FYI: memory note says Rankworld waits while TIG is priority; this run was started by hand so it proceeded.
+
+### Sprint progress
+`[░░░░░░░░░░░░░░] 0/8 — Day 1/14`
+1. Personas mobile: 🔴 (not browser-tested yet)
+2. Lighthouse 90+: 🔴 (no baseline)
+3. axe 0 violations: 🔴 (no baseline)
+4. Security headers A: 🟡 (CSP + XFO live; 6 high vulns, no upstream fix: zod, cookie, @fastify/busboy; postcss needs --force)
+5. SEO: 🟡 (sitemap, JSON-LD, canonical done; slugs + OG images missing)
+6. 10+ brackets + stats: 🟡 (6 brackets, no stats)
+7. Nightly backup + restore: 🔴
+8. PRODUCTION_CHECKLIST 90%: 🔴 (~50%)
+
+### Shipped
+- /sitemap.xml (dynamic from D1), canonical + og:url + twitter card + ItemList JSON-LD on bracket pages. Preview and prod deployed. SEO scorecard 0/5 → ~2.5/5.
+
+### Health
+- Tests: 18 passed
+- Preview headers: ✓ CSP + X-Frame-Options DENY
+- API smoke: ✓ 6 brackets
+- npm audit high/critical: 6 high (no upstream fix for most)
+
+### Persona walk
+- Creator/Voter/Explorer: curl-level only (/, /browse, /create 200; bad POST → 403 captcha; bogus bracket → 404). No real mobile browser walk this loop — logged to backlog.
+
+### Backlog delta
+- Added: domain env var, slugs-in-sitemap, browser persona walk, Lighthouse/axe baselines
+- Closed: #18, #19, #20, #25
+
+### Next loop
+Focus: Performance (Lighthouse baseline) / Accessibility (axe baseline)

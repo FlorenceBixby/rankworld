@@ -42,14 +42,14 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 | # | Item | Impact | Effort | Owner | Status | Notes |
 |---|------|--------|--------|-------|--------|-------|
-| 18 | sitemap.xml auto-generated | M | M | Backend/SEO | — | |
-| 19 | robots.txt | L | L | SRE | — | |
-| 20 | Schema.org structured data on bracket pages | M | M | Frontend | — | |
+| 18 | sitemap.xml auto-generated | M | M | Backend/SEO | ✅ | shipped loop 1 |
+| 19 | robots.txt | L | L | SRE | ✅ | exists; points to rankworld.net |
+| 20 | Schema.org structured data on bracket pages | M | M | Frontend | ✅ | ItemList JSON-LD |
 | 21 | In-app feedback widget | M | M | Frontend | — | |
 | 22 | Nightly D1 backup Worker + R2 | M | H | SRE | — | Needs R2 bucket (Burke creates) |
 | 23 | Accessibility pass (axe to 0) | M | M | A11y | — | |
 | 24 | Privacy & terms pages | M | L | Content | — | Required before public launch |
-| 25 | CSP header | M | M | Security | — | Currently missing |
+| 25 | CSP header | M | M | Security | ✅ | live |
 | 26 | Security headers pass | M | L | Security | — | |
 | 27 | axe scan in CI | M | L | QA | — | |
 | 28 | Flow tests (Playwright or curl) | M | M | QA | — | |
@@ -83,3 +83,9 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | Team charters (14 roles) | 2026-12-15 | docs/team/ |
 | SCORECARD.md baseline | 2026-12-15 | docs/ |
 | ROADMAP.md + BACKLOG.md | 2026-12-15 | repo root |
+
+## Loop 1 additions
+- sitemap/canonical hardcode rankworld.net (domain not bought) — set NEXT_PUBLIC_SITE_URL once domain decided
+- sitemap lists share_token URLs; move to slugs when #7 ships
+- Persona walks via real browser/mobile not done this loop (curl-level only) — do next loop
+- Lighthouse/axe baselines still TBD
