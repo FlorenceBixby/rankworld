@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "rankworld"
-database_id = "PLACEHOLDER_SET_AFTER_DEPLOY"
+database_id = "f66d8c8b-98b0-43d3-95c7-a2e0f595660c"
 
 [triggers]
 crons = ["0 12 * * *"]
