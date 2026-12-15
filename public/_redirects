@@ -1,0 +1,5 @@
+# www → apex
+https://www.rankworld.net/* https://rankworld.net/:splat 301
+
+# rankworld.pages.dev → apex (keeps path)
+https://rankworld.pages.dev/* https://rankworld.net/:splat 301
