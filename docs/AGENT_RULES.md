@@ -8,7 +8,7 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 
 ## The mandate
 
-Your job never ends. Every run, make Rankworld measurably better. No area is ever finished. Run three loops per day (9 AM, 1 PM, 6 PM Central); start each one cold by reading GOALS.md, this file, SCORECARD.md, BACKLOG.md, and the last DIGEST.md entry.
+**14-day sprint ending 2026-12-29** (or earlier when all 8 exit criteria in docs/SPRINT.md pass). Every run makes Rankworld measurably better toward those criteria. When all 8 pass, switch to MAINTENANCE MODE (see docs/SPRINT.md). Run three loops per day (9 AM, 1 PM, 6 PM Central); start each one cold by reading GOALS.md, this file, SCORECARD.md, BACKLOG.md, docs/SPRINT.md, and the last DIGEST.md entry.
 
 ---
 
@@ -118,12 +118,11 @@ Each loop appends one entry:
 - Added: [items]
 - Closed: [items]
 
-### GitHub Actions cost estimate (first loop of day only)
-Sonnet 4.6 at ~[K]K tokens/run × 3 runs/day = ~$[X]/day API cost
-GitHub Actions private repo: ~[N] min/run × 3 × 30 days = [M] min/month ([free or $X overage])
-Hard spend cap requires a stop mechanism (Actions env var check each step).
-Total estimate: ~$[X–Y]/month. Requires: ANTHROPIC_API_KEY GitHub secret, claude-code-action, cron trigger.
-Not set up yet — requires Burke's yes on the monthly cost.
+### Sprint exit criteria progress
+Read docs/SPRINT.md, evaluate each criterion, and render:
+`Sprint [████░░░░░░░░░░] N/8 — Day D/14 — 2026-12-15 to 2026-12-29`
+List each criterion with ✅ Met / 🟡 Partial / 🔴 Not met and one line of evidence.
+If all 8 are met, switch to MAINTENANCE MODE (see docs/SPRINT.md).
 
 ### Next loop
 Focus: [next lens in rotation]

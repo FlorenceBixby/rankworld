@@ -1,0 +1,48 @@
+# Sprint — Dec 15 – Dec 29, 2026
+
+**14-day sprint.** Ends at the earlier of 2026-12-29 or when all 8 exit criteria pass.
+After sprint end: maintenance mode (weekly Monday 9 AM — health check, security/deps, backup, scorecard snapshot, fix broken things; no new features).
+
+---
+
+## Exit Criteria
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| 1 | All 4 personas complete core tasks on mobile with no dead ends or confusion points | 🔴 Not met |
+| 2 | Lighthouse mobile 90+ on performance, accessibility, best practices, SEO — every key page | 🔴 Not met |
+| 3 | axe: 0 violations; full keyboard flow works on all core flows | 🔴 Not met |
+| 4 | Security: 0 high/critical vulns; headers grade A; Turnstile + rate limits + moderation verified | 🟡 Partial (headers ✅, 10 vulns remain w/ no upstream fix) |
+| 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🔴 Not met |
+| 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets, no stats yet) |
+| 7 | Nightly D1 backup running; restore rehearsed and documented in RESTORE.md | 🔴 Not met |
+| 8 | PRODUCTION_CHECKLIST.md score ≥ 90% | 🔴 Not met |
+
+**Progress: 0/8 criteria fully met** (2 partial)
+
+---
+
+## Progress Bar (updated each loop)
+
+```
+Sprint [░░░░░░░░░░░░░░] 0/8 — Day 0/14 — 2026-12-15
+```
+
+---
+
+## Maintenance Mode (after sprint ends)
+
+Schedule changes to: **Mondays at 9:00 AM Central** (`0 9 * * 1`)
+
+Each maintenance run:
+1. `git pull` + `npm run check`
+2. `npm audit` — fix safe upgrades; list unfixable
+3. Verify security headers and Turnstile on live URL
+4. Check backup ran (query rankworld-preview for recent backup log or R2 object)
+5. Scorecard snapshot — update SCORECARD.md
+6. Fix anything broken
+7. DIGEST.md entry with brief health summary
+8. Keep BACKLOG.md growing with ideas — do not build from it
+9. New features only when Burke explicitly asks
+
+Send a final sprint report when switching modes (before/after screenshots, scorecard before/after, top 10 ideas for later).
