@@ -1,0 +1,85 @@
+# Rankworld Backlog
+
+**Last updated: 2026-12-15**
+Ranked by impact/effort. Head of Product re-ranks weekly.
+
+Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 blocked 🟡 in progress ✅ done
+
+---
+
+## P0 — Sprint 1 (this week)
+
+| # | Item | Impact | Effort | Owner | Status | Notes |
+|---|------|--------|--------|-------|--------|-------|
+| 1 | SSR: convert homepage to server component | H | M | Frontend | 🟡 | Unlocks all SEO; `'use client'` is the blocker |
+| 2 | SSR: convert browse page to server component | H | M | Frontend | — | Depends on #1 pattern |
+| 3 | SSR: convert bracket page to server component | H | H | Frontend | — | Most complex; bracket data needs server fetch |
+| 4 | Add `<title>` + `<meta description>` per page | H | L | Frontend | — | Depends on #1-3 |
+| 5 | Featured bracket: Best Sports Movies (16) | H | M | Content | — | Research + D1 insert |
+| 6 | Featured brackets: 5 more (Sports, Movies, TV, Music, Food) | H | M | Content | — | After #5 is proven |
+| 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Currently /b/[token]; need slug column |
+| 8 | Stats aggregation: champion_count + vote_counts in D1 | H | M | Backend | — | Needed for "you vs crowd" |
+
+---
+
+## P1 — Sprint 2
+
+| # | Item | Impact | Effort | Owner | Status | Notes |
+|---|------|--------|--------|-------|--------|-------|
+| 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | — | Needs featured brackets first |
+| 10 | Crowd stats display on bracket page | H | M | Frontend | — | Needs #8 |
+| 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
+| 12 | Hover/press/focus states on matchup cards | M | L | Frontend | — | Missing currently |
+| 13 | Share result card (your champion + % who agree) | H | M | Frontend | — | Core share loop |
+| 14 | OG image per bracket (static template) | M | M | Backend | — | Critical for social sharing |
+| 15 | Native share button (mobile) | M | L | Frontend | — | Low effort, high mobile impact |
+| 16 | Create flow: progress indicator | M | L | Frontend | — | Dead end fix |
+| 17 | Create flow: "back" from champion screen | M | L | Frontend | — | Dead end fix |
+
+---
+
+## P2 — Sprint 3+
+
+| # | Item | Impact | Effort | Owner | Status | Notes |
+|---|------|--------|--------|-------|--------|-------|
+| 18 | sitemap.xml auto-generated | M | M | Backend/SEO | — | |
+| 19 | robots.txt | L | L | SRE | — | |
+| 20 | Schema.org structured data on bracket pages | M | M | Frontend | — | |
+| 21 | In-app feedback widget | M | M | Frontend | — | |
+| 22 | Nightly D1 backup Worker + R2 | M | H | SRE | — | Needs R2 bucket (Burke creates) |
+| 23 | Accessibility pass (axe to 0) | M | M | A11y | — | |
+| 24 | Privacy & terms pages | M | L | Content | — | Required before public launch |
+| 25 | CSP header | M | M | Security | — | Currently missing |
+| 26 | Security headers pass | M | L | Security | — | |
+| 27 | axe scan in CI | M | L | QA | — | |
+| 28 | Flow tests (Playwright or curl) | M | M | QA | — | |
+| 29 | BUGS.md | L | L | QA | — | Tracking file |
+| 30 | AGENT_RULES.md: add destructive-change guard | M | L | SRE | — | Referenced but not fully defined |
+
+---
+
+## Parking Lot
+
+| # | Item | Notes |
+|---|------|-------|
+| A | Account auth / saved brackets | Big decision; defer |
+| B | "Create from template" with AI suggestions | Needs account auth first |
+| C | Comments on brackets | Moderation burden; defer |
+| D | Embeds / widgets | Defer post-launch |
+| E | Monetization | Defer until 100 DAU |
+
+---
+
+## Completed ✅
+
+| Item | Date | Outcome |
+|------|------|---------|
+| CI pipeline (check→preview→smoke→prod) | 2026-12-14 | Green |
+| Turnstile on create + vote | 2026-12-14 | Live |
+| Preview D1 isolation (rankworld-preview) | 2026-12-15 | Verified |
+| Anonymous session auth | 2026-12-13 | Live |
+| Moderation (blocked terms + report flow) | 2026-12-13 | Live |
+| Vote deduplication (DB-enforced) | 2026-12-13 | Live |
+| Team charters (14 roles) | 2026-12-15 | docs/team/ |
+| SCORECARD.md baseline | 2026-12-15 | docs/ |
+| ROADMAP.md + BACKLOG.md | 2026-12-15 | repo root |
