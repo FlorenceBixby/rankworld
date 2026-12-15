@@ -6,6 +6,7 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "pages:build": "npx @cloudflare/next-on-pages",
+    "pages:build:preview": "NEXT_PUBLIC_TURNSTILE_SITEKEY=1x00000000000000000000AA npx @cloudflare/next-on-pages",
     "preview": "npx wrangler pages dev",
     "deploy": "npx wrangler pages deploy",
     "start": "next start",

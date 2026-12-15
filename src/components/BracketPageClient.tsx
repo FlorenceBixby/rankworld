@@ -70,6 +70,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <motion.button
+            data-testid="share-btn"
             onClick={share}
             whileHover={{ borderColor: 'var(--text2)' }}
             style={{ padding: '5px 14px', background: 'none', color: copied ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
@@ -78,6 +79,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
             {copied ? '✓ Copied' : '↑ Share'}
           </motion.button>
           <button
+            data-testid="report-btn"
             onClick={report}
             style={{ padding: '5px 10px', background: 'none', color: 'var(--text3)', border: 'none', fontSize: 11, cursor: reported ? 'default' : 'pointer' }}
             aria-label="Report this bracket"

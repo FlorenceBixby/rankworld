@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useRef } from 'react'
 
-const SITEKEY = '0x4AAAAAAGw7vf3QIxHthGBj'
+const SITEKEY = process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY ?? '0x4AAAAAAGw7vf3QIxHthGBj'
+const IS_TEST = SITEKEY.startsWith('1x')
 
 interface Props {
   onVerify: (token: string) => void
@@ -13,6 +14,8 @@ export default function Turnstile({ onVerify, onExpire }: Props) {
   const widgetId = useRef<string | null>(null)
 
   useEffect(() => {
+    if (IS_TEST) return // test key: bypass button handles this
+
     const render = () => {
       if (!ref.current || widgetId.current) return
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,6 +31,7 @@ export default function Turnstile({ onVerify, onExpire }: Props) {
       })
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if ((window as any).turnstile) {
       render()
     } else {
@@ -48,6 +52,20 @@ export default function Turnstile({ onVerify, onExpire }: Props) {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  if (IS_TEST) {
+    // Headless-friendly bypass: clicking this button injects the CF test token.
+    // Only rendered when NEXT_PUBLIC_TURNSTILE_SITEKEY starts with "1x" (preview only).
+    return (
+      <button
+        type="button"
+        data-testid="turnstile-bypass"
+        onClick={() => onVerify('1x00000000000000000000BB')}
+        style={{ display: 'none' }}
+        aria-hidden="true"
+      />
+    )
+  }
 
   return <div ref={ref} />
 }

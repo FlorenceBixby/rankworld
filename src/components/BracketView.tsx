@@ -109,6 +109,7 @@ function MatchSlot({ match, onPick }: { match: Match; onPick: (w: Team) => void 
         return (
           <motion.div
             key={i}
+            data-testid={team && !winner ? 'vote-slot' : undefined}
             onClick={() => team && !winner && onPick(team)}
             whileHover={team && !winner ? { x: 2 } : {}}
             style={{

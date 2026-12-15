@@ -13,7 +13,7 @@ export default function BrowseGrid({ brackets }: { brackets: BracketSummary[] })
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.05, duration: 0.3 }}
         >
-          <Link href={`/b/${b.share_token}`} style={{ textDecoration: 'none' }}>
+          <Link href={`/b/${b.share_token}`} style={{ textDecoration: 'none' }} data-testid="bracket-card">
             <motion.div
               whileHover={{ borderColor: 'var(--border2)', y: -2 }}
               style={{ padding: 20, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', display: 'block' }}

@@ -12,3 +12,4 @@ tsconfig.tsbuildinfo
 **/nop-build-log.json
 **/prerender-manifest.json
 **/_worker.js/
+.playwright-tmp/

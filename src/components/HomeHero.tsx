@@ -24,8 +24,9 @@ export default function HomeHero() {
               Create a bracket tournament for any list. Share it with anyone. Watch the debate play out round by round.
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-              <Link href="/create">
+              <Link href="/create" data-testid="hero-create-cta">
                 <motion.button
+                  data-testid="hero-create-cta-btn"
                   whileHover={{ opacity: 0.92, y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   style={{ padding: '14px 32px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4, fontSize: 15, fontWeight: 700, cursor: 'pointer', letterSpacing: '-0.01em' }}
