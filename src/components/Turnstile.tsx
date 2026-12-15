@@ -2,7 +2,9 @@
 import { useEffect, useRef } from 'react'
 
 const SITEKEY = process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY ?? '0x4AAAAAAGw7vf3QIxHthGBj'
-const IS_TEST = SITEKEY.startsWith('1x')
+// Use env var directly so Next.js inlines the literal at build time,
+// enabling webpack dead-code elimination of the bypass branch in prod.
+const IS_TEST = (process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY ?? '0x4AAAAAAGw7vf3QIxHthGBj').startsWith('1x')
 
 interface Props {
   onVerify: (token: string) => void

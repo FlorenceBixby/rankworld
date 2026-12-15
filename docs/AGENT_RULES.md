@@ -17,9 +17,10 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 1. **Read the state before touching it.** `git pull`, read the relevant code, check the live URL. Most wrong fixes come from assuming instead of observing.
 2. **`npm run check` before every commit.** Typecheck + unit tests + build-output check. Same command CI runs.
 3. **Preview before production.** Deploy to preview, smoke test, then prod. Database migrations go to preview first, always.
-4. **One commit per logical change.** Burke reads every diff; small commits can be read, reverted, and blamed one at a time.
-5. **Standard tools only:** wrangler, npm, git, gh. No custom scripts that do what standard tools already do.
-6. **A Reviewer that did not write the code checks every batch** against these rules, GOALS.md, and the team charters (docs/team/). Fix findings before shipping. What was caught goes in the digest.
+4. **Production deploys only through CI.** The scheduled loop may build and deploy to `preview.rankworld.pages.dev` locally (use `npm run pages:build:preview` + `wrangler pages deploy --branch=preview`). It must **never** run a production deploy directly — prod goes through `.github/workflows/ci.yml` on push to `main`, which runs the full type-check → tests → Turnstile guard → preview smoke test → prod deploy chain. This applies even during the sprint.
+5. **One commit per logical change.** Burke reads every diff; small commits can be read, reverted, and blamed one at a time.
+6. **Standard tools only:** wrangler, npm, git, gh. No custom scripts that do what standard tools already do.
+7. **A Reviewer that did not write the code checks every batch** against these rules, GOALS.md, and the team charters (docs/team/). Fix findings before shipping. What was caught goes in the digest.
 
 ---
 

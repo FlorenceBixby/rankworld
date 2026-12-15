@@ -99,6 +99,20 @@ jobs:
         run: npm run pages:build
         env:
           NODE_ENV: production
+      - name: Fail if Turnstile test sitekey is in prod bundle
+        # Checks for the CF test sitekey literal — the actual risk.
+        # "turnstile-bypass" can appear as inert dead code when the sitekey is
+        # correct (IS_TEST=false), so we don't flag it here.
+        run: |
+          BUNDLE_DIR=".vercel/output/static/_next/static/chunks"
+          MATCHES=$(grep -rl '1x00000000000000000000AA' "$BUNDLE_DIR" 2>/dev/null || true)
+          if [ -n "$MATCHES" ]; then
+            echo "ERROR: Turnstile TEST sitekey found in production bundle:"
+            echo "$MATCHES"
+            echo "This build was made with 'npm run pages:build:preview'. Use 'npm run pages:build' for prod."
+            exit 1
+          fi
+          echo "OK: no Turnstile test sitekey in prod bundle"
       - name: Deploy to production
         run: |
           npx wrangler pages deploy .vercel/output/static \
