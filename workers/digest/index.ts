@@ -35,13 +35,23 @@ async function sendDigest(env: Env) {
   const { reports_today } = await env.DB.prepare('SELECT COUNT(*) as reports_today FROM reports WHERE created_at > ?').bind(yesterday).first() as { reports_today: number }
   const { hidden } = await env.DB.prepare('SELECT COUNT(*) as hidden FROM brackets WHERE is_public = 0').first() as { hidden: number }
 
-  // Needs-Burke items
+  // Needs-Burke items (persistent items always listed first)
   const needsBurke: string[] = []
+
+  // PERSISTENT: until scoped token is in Keychain, automated work uses wrangler OAuth session
+  // Remove this line once Burke runs: security add-generic-password -s cloudflare-rankworld-token -w
+  needsBurke.push('PENDING: Save scoped Cloudflare token to Keychain as "cloudflare-rankworld-token" so CI/agents stop using your OAuth session. Steps: dash.cloudflare.com/profile/api-tokens → create token → Workers Scripts:Edit + D1:Edit + Pages:Edit (account scope, Rankworld only) → security add-generic-password -s cloudflare-rankworld-token -w')
+
   if (reports_today > 0) needsBurke.push(`${reports_today} new report(s) in the last 24h (${hidden} brackets hidden total)`)
 
-  const subject = needsBurke.length > 0
-    ? `Rankworld: needs you (${needsBurke.length})`
-    : 'Rankworld: all clear'
+  const tokenPending = needsBurke[0].startsWith('PENDING:')
+  // Don't count the persistent token reminder in the subject number; use a marker instead
+  const urgentCount = needsBurke.filter(x => !x.startsWith('PENDING:')).length
+  const subject = urgentCount > 0
+    ? `Rankworld: needs you (${urgentCount})`
+    : tokenPending
+      ? 'Rankworld: all clear ⚠ token pending'
+      : 'Rankworld: all clear'
 
   const body = `
 ${needsBurke.length > 0 ? `NEEDS YOU\n${needsBurke.map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n` : ''}STATS (last 24h)
