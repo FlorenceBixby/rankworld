@@ -70,18 +70,23 @@ Each run is one full loop:
 
 ---
 
+## Launch status
+
+**Soft launch (Dec 15 2026):** rankworld.net is live for friends. Public launch waits for crowd stats, share cards, and slug-based URLs. Do not announce broadly or post on social until all three ship.
+
 ## Product priorities (ranked, team refines weekly)
 
 1. SSR/SEO foundation ✅ — all pages server-rendered
 2. Featured brackets ✅ — 6 live
-3. Stats infrastructure — champion_count, vote_counts, "you vs crowd"
-4. Slug-based URLs — /b/best-sports-movies-of-all-time
-5. Genre hubs — browse by category, trending, newest
-6. Delight — champion celebration, hover/press states, round-advance animation
-7. Share loop — result card, one-tap share, OG images
-8. sitemap.xml, structured data, full SEO pass
-9. Create flow improvements
-10. In-app feedback widget
+3. Custom domain ✅ — rankworld.net live, www 301 → apex, pages.dev 301 → apex
+4. Stats infrastructure — champion_count, vote_counts, "you vs crowd" ← **PUBLIC LAUNCH BLOCKER**
+5. Slug-based URLs — /b/best-sports-movies-of-all-time ← **PUBLIC LAUNCH BLOCKER**
+6. Share cards — OG image, result card, one-tap share ← **PUBLIC LAUNCH BLOCKER**
+7. Genre hubs — browse by category, trending, newest
+8. Delight — champion celebration, hover/press states, round-advance animation
+9. sitemap.xml ✅, structured data, full SEO pass
+10. Create flow improvements
+11. In-app feedback widget
 
 ---
 
@@ -91,8 +96,9 @@ Each run is one full loop:
 - Database: D1 — prod `rankworld` (f66d8c8b), preview `rankworld-preview` (c0a78629)
 - CI: GitHub Actions → check → deploy-preview → smoke → deploy-prod
 - Digest Worker: `rankworld-digest.burke-ruder.workers.dev` (cron 0 12 * * * UTC = 7 AM Central)
-- Prod URL: `https://4ae25302.rankworld.pages.dev` (not announced until PRODUCTION_CHECKLIST.md passes)
-- Preview URL: `https://preview.rankworld.pages.dev`
+- Prod URL: `https://rankworld.net` (**live** — soft launch for friends; public launch waits for crowd stats, share cards, and slugs)
+- Preview URL: `https://preview.rankworld.pages.dev` (noindex, test Turnstile key)
+- Domain: `rankworld.net` custom domain on CF Pages production (active); `www.rankworld.net` provisioning (301 → apex via `_redirects`); `rankworld.pages.dev` → 301 → apex
 - GitHub repo: `FlorenceBixby/rankworld`
 - Cloudflare account: `39c192c934290776b0b406805133fa4b`
 - Credentials: wrangler OAuth session in `~/.wrangler/config/default.toml` (until scoped token saved to Keychain as `cloudflare-rankworld-token`)
