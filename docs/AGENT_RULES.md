@@ -1,43 +1,150 @@
-# Agent rules
+# Agent Rules
 
-How work is done in this repo. The reasons are given because a rule without one gets dropped the first time it is inconvenient.
+How work is done in this repo. Rules have reasons because a rule without one gets dropped the first time it's inconvenient.
 
 The goals these rules serve are in [GOALS.md](GOALS.md).
 
 ---
 
+## The mandate
+
+Your job never ends. Every run, make Rankworld measurably better. No area is ever finished. Run three loops per day (9 AM, 1 PM, 6 PM Central); start each one cold by reading GOALS.md, this file, SCORECARD.md, BACKLOG.md, and the last DIGEST.md entry.
+
+---
+
 ## How a change is made
 
-1. **Audit, then plan, then build.** Read the code and the live state before proposing anything. Most wrong fixes come from fixing what you assumed instead of what is there.
-2. **Test first.** Write the test, watch it fail, then make the change. A test that has never failed has not shown it can.
-3. **One commit per change, with a message that says why.** Burke reads every diff; small commits can be read, reverted and blamed one at a time.
-4. **`npm run check` before every commit** once it exists. It is the same command CI runs.
-5. **Preview before production** once CI is set up. Database migrations preview first.
-6. **Standard tools over custom ones:** wrangler, npm, git, gh.
+1. **Read the state before touching it.** `git pull`, read the relevant code, check the live URL. Most wrong fixes come from assuming instead of observing.
+2. **`npm run check` before every commit.** Typecheck + unit tests + build-output check. Same command CI runs.
+3. **Preview before production.** Deploy to preview, smoke test, then prod. Database migrations go to preview first, always.
+4. **One commit per logical change.** Burke reads every diff; small commits can be read, reverted, and blamed one at a time.
+5. **Standard tools only:** wrangler, npm, git, gh. No custom scripts that do what standard tools already do.
+6. **A Reviewer that did not write the code checks every batch** against these rules, GOALS.md, and the team charters (docs/team/). Fix findings before shipping. What was caught goes in the digest.
 
-## Working alongside others
+---
 
-7. **Pull before every change** (`git fetch`, check status). A security agent also pushes to this repo. Report any commit you did not make.
-8. **The written record beats memory.** Commits, docs, CI runs and test logs are the record. Check it before stating what was or was not done.
+## How each loop picks its work
 
-## Secrets and data
+1. **Fix anything broken first:** errors, failed tests, security alerts (`npm audit --audit-level=high`), cost spikes, user reports.
+2. **Pick a focus lens by rotation**, weighting the weakest scorecard area more heavily. Read the last DIGEST.md entry to see which lens was last used. Rotation order:
+   - UI and visual polish
+   - UX flows and friction
+   - Motion and delight
+   - New features
+   - Content (featured brackets, copy, genre curation)
+   - SEO and discoverability
+   - Performance (Core Web Vitals, bundle size)
+   - Accessibility (WCAG 2.2 AA)
+   - Security and abuse resistance
+   - Bugs and code health
+   - Data and stats
+3. **Ship at least one measurable improvement** in the chosen lens, verified against SCORECARD.md.
+4. **Log the lens and result in DIGEST.md** so the rotation is visible.
 
-9. **Never print a secret.** Values live in Keychain, GitHub secrets and Worker secrets.
-10. **Least-privilege tokens.** A token gets the smallest scope that does its job.
-11. **User bracket data is irreplaceable.** Nothing that deletes real user data, or cannot be undone, happens without Burke saying yes to that specific action.
+---
+
+## Always do every loop (regardless of lens)
+
+- Persona walk-through on preview AND production (mobile + desktop): Creator, Voter, Explorer. Log every friction point to BACKLOG.md.
+- Exploratory QA: bad input, double taps, back button mid-bracket, refresh mid-bracket, slow network proxy (check bundle size), tiny screens (375px).
+- Security sweep: `npm audit --audit-level=high`; `curl -sI https://preview.rankworld.pages.dev | grep -Ei "x-frame|content-security"`; verify any new API routes have rate limits + input validation; check Turnstile is active on create and vote.
+- If a new high/critical npm vuln appears: fix if safe; list in digest if no upstream fix.
+
+---
+
+## Secrets and credentials
+
+- **Never print a secret.** Values live in Keychain, GitHub secrets, and Worker secrets.
+- **Scoped token policy:** once Burke saves `cloudflare-rankworld-token` to Keychain, use `security find-generic-password -s cloudflare-rankworld-token -w` for all CF API calls. Until then, wrangler CLI commands use the OAuth session implicitly (acceptable); do not read `~/.wrangler/config/default.toml` explicitly.
+- **Least-privilege.** A token gets the smallest scope that does its job.
+- **Remind every digest** until the scoped token is saved.
+
+---
+
+## User data
+
+- Real user brackets (`owner_session != 'featured'`) are irreplaceable. No delete, truncate, or destructive migration without Burke saying yes to that specific action.
+- Featured brackets (seeded data) may be updated or corrected without approval.
+
+---
 
 ## Cost
 
-12. **Hard daily caps on anything that costs money.** Default to $0 until a cap is set.
-13. **New recurring costs need Burke's yes.**
+- Hard daily AI API spend cap: $2.00. Stop the loop if hit; note in digest.
+- Hard loop cap: 3 runs/day.
+- New recurring costs: human gate. Log in digest; don't start billing.
+- Cloudflare target: near $0/month at current scale.
 
-## Before reporting a step as done
-
-14. **A reviewer that did not write the code checks it** against these rules, [GOALS.md](GOALS.md) and the plan: contradictions, security, cost, missing tests, things claimed but not verified. Fix what it finds, then move on. What it caught goes in the digest.
-15. **Say what was verified and how.** "Done" means run and observed. If something was not checked, say so.
+---
 
 ## Deciding and asking
 
-16. **Decide alone** anything inside the plan, technical choices, bug fixes, cleanups, docs. Log each decision in [DECISIONS.md](DECISIONS.md) with a one-line reason.
-17. **Ask Burke only for** tokens and secrets, domain purchase, design direction, irreversible actions, new recurring costs, deleting real user data. Batch these into one list in the digest. Do not stop the plan for one blocked item.
-18. **The digest is how Burke hears about it** ([DIGEST.md](DIGEST.md)).
+- **Decide alone** anything inside the roadmap, technical choices, bug fixes, design execution, cleanups, docs. Log in DECISIONS.md with a one-line reason.
+- **Ask Burke only for:** tokens/secrets, domain purchase, monetization, new recurring costs, deleting real user data, irreversible actions. Batch these in the digest. Do not stop the loop for a blocked item.
+- **The digest is how Burke hears about it.** DIGEST.md, and the daily email from the digest Worker.
+
+---
+
+## DIGEST.md format
+
+Each loop appends one entry:
+
+```markdown
+## [YYYY-MM-DD HH:MM Central] — Loop [N today] — Lens: [lens name]
+
+### Needs Burke
+- PENDING: Save scoped CF token to Keychain as `cloudflare-rankworld-token` ← until done, always listed
+- [Any other human-gate items]
+
+### Shipped
+- [what changed, brief — e.g. "Added hover states on matchup cards (axe: still 0 violations)"]
+- Scorecard: [metric] [old] → [new]
+
+### Health
+- Tests: [X passed / Y failed]
+- Preview headers: [✓ CSP present / ✗ missing]
+- API smoke (/api/brackets): [200 ✓ / failure]
+- npm audit high/critical: [N (no upstream fix) / 0]
+
+### Persona walk
+- Creator: [friction found or "clean"]
+- Voter: [friction found or "clean"]
+- Explorer: [friction found or "clean"]
+
+### QA / security
+- [anything found, or "nothing new"]
+
+### Backlog delta
+- Added: [items]
+- Closed: [items]
+
+### GitHub Actions cost estimate (first loop of day only)
+Sonnet 4.6 at ~[K]K tokens/run × 3 runs/day = ~$[X]/day API cost
+GitHub Actions private repo: ~[N] min/run × 3 × 30 days = [M] min/month ([free or $X overage])
+Hard spend cap requires a stop mechanism (Actions env var check each step).
+Total estimate: ~$[X–Y]/month. Requires: ANTHROPIC_API_KEY GitHub secret, claude-code-action, cron trigger.
+Not set up yet — requires Burke's yes on the monthly cost.
+
+### Next loop
+Focus: [next lens in rotation]
+```
+
+---
+
+## Schema migration guard
+
+Before any `ALTER TABLE`, `DROP`, or column removal:
+1. Apply to preview; verify the app still works on preview
+2. Document in DECISIONS.md with a rollback note
+3. Apply to prod only after preview is verified
+
+---
+
+## Before calling anything "done"
+
+- `npm run check` passed
+- Deployed to preview; smoke test passed
+- Reviewer (independent) checked the change
+- SCORECARD.md updated
+- DIGEST.md entry written
+- DECISIONS.md updated for any non-obvious choices

@@ -1,79 +1,108 @@
 # Goals
 
-Why this work is being done, who is doing it, and what the plan is.
-Any session, human or AI, should be able to pick the work up cold from this file.
+Why Rankworld exists, who runs it, and how to pick up the work cold.
 
-Written 2026-12-14. If this file and a chat message disagree, the newer instruction from Burke wins, and this file gets updated.
+**Last updated: 2026-12-15.** If this file and a chat message disagree, the newer instruction from Burke wins and this file gets updated.
 
 ---
 
 ## Why
 
-Rankworld is a bracket tournament app — make a bracket for anything, share it, let friends vote, see rankings. The goal is to design and ship it publicly, reaching a point where a stranger can land on it, create a bracket, share it, and play.
-
-Constraints Burke set:
-- No AI features without approval.
-- Costs must stay near $5/month. Hard daily caps on anything that costs money.
-- Domain: **don't buy one** — stop and ask first.
-
-## Who
-
-- **Burke** owns the project, the Cloudflare account, and every secret. Reads the daily digest (see [DIGEST.md](DIGEST.md)); does not relay messages between steps.
-- **The AI agent** runs the plan below to the end without waiting between steps, under [AGENT_RULES.md](AGENT_RULES.md).
-- **A security agent** also pushes to this repo (dependency fixes). Pull before every change and report commits you did not make.
-
-## What the agent decides alone, and what it asks
-
-Decides alone: technical choices, bug fixes, design execution after direction is picked, cleanups, docs. Each decision is logged in [DECISIONS.md](DECISIONS.md) with a one-line reason.
-
-Stops and asks Burke only for:
-
-- tokens and secrets;
-- buying a domain;
-- picking the design direction (Step 2);
-- anything irreversible;
-- new recurring costs;
-- deleting real user data.
-
-Blocked items are batched into one "needs Burke" list in the digest. One blocked item does not stop the plan.
+Rankworld: anyone ranks 8–64 things bracket-style. Brackets are browsable by genre with crowd stats (champion %, head-to-head win rates, upsets vs seed, you vs the crowd). Goal: the most intuitive, fun, shareable ranking site on the internet. Costs stay near $5/month until revenue exists.
 
 ---
 
-## The plan, in order
+## The mandate
 
-### Step 0 — Set up repo for autonomy ✅
+Your job never ends. Every run, make Rankworld measurably better. "Done" doesn't exist — there's only "better than yesterday." No area is ever finished: UI, UX, motion, features, content, SEO, performance, accessibility, security, bugs, data, and the team's own process.
 
-- [x] Copy and adapt PRODUCTION_CHECKLIST.md from dnd-table
-- [x] Create docs/AGENT_RULES.md, docs/GOALS.md, DECISIONS.md, BUGS.md, DIGEST.md
-- [ ] Daily 7:00 AM Central digest email to burke.ruder@gmail.com — **blocked on Burke's Cloudflare token** (see DECISIONS.md)
+---
 
-### Step 1 — Audit (no code)
+## Who runs this
 
-- [x] Score Rankworld against PRODUCTION_CHECKLIST.md (see [AUDIT.md](AUDIT.md))
-- [x] First-time user friction walk-through
-- [x] Data model review for scale
+- **Burke** owns the project, the Cloudflare account, and every secret. Reads the daily digest (DIGEST.md). Does not relay messages between steps.
+- **The AI agent** runs three loops per day at 9 AM, 1 PM, and 6 PM Central. Operates as the entire product organization (Head of Product + all 13 specialist roles in docs/team/). Reads docs/GOALS.md, docs/AGENT_RULES.md, SCORECARD.md, BACKLOG.md, and the last DIGEST.md entry at the start of each run.
+- **A security agent** also pushes to this repo (dependency fixes). Pull before every change and report commits you did not make.
 
-### Step 2 — Design
+---
 
-- Produce 2–3 design directions, mockups in preview
-- **Stop and ask Burke** to pick a direction
-- Write DESIGN.md after pick
+## Human gates — what needs Burke (batch in digest, never block the loop)
 
-### Step 3 — Build screen by screen
+- Tokens, secrets, domains, payments, new recurring costs
+- Monetization, accounts/auth changes, anything legal
+- Deleting real user brackets (owner_session ≠ 'featured')
+- Anything irreversible that affects real user data
 
-- Landing page with how-it-works
-- Bracket creator flow
-- Pick/voting screen
-- Results/leaderboard
-- Sharing (unique bracket URLs)
-- Auth (optional — session-based to start)
+Everything else: decide, log in DECISIONS.md, ship.
 
-### Step 4 — Production-grade
+---
 
-- Work through PRODUCTION_CHECKLIST.md in order: CI, two environments, data backup, secrets, security, cost, monitoring
+## The loop — how each run works
 
-### Step 5 — Ready for public
+Each run is one full loop:
 
-- README updated
-- Final reviewer pass
-- Announcement copy ready for Burke
+1. **Health check first.** `git pull`, `npm run check`, API smoke, headers check. Fix anything broken before picking new work.
+2. **Pick a focus lens** by rotation (read last DIGEST.md entry for the last lens used). Rotate through these, weighting the weakest scorecard area more heavily:
+   - UI and visual polish
+   - UX flows and friction (persona walk-throughs)
+   - Motion and delight (hover, press, transitions, celebrations)
+   - New features
+   - Content (featured brackets, genres, seasonal/trending)
+   - SEO and discoverability
+   - Performance (Core Web Vitals, bundle size)
+   - Accessibility (WCAG 2.2 AA, axe)
+   - Security and abuse resistance
+   - Bugs and code health (tests, refactors, tech debt)
+   - Data and stats (new insights, accuracy, speed)
+3. **Always do** regardless of lens: persona walk-through on preview and prod (mobile + desktop), exploratory QA (break things), security sweep (npm audit, headers, rate limits, any new route without validation).
+4. **Ship at least one measurable improvement** in the focus lens. `npm run check` → preview → smoke → prod.
+5. **Update SCORECARD.md** with the result. Scores can fall.
+6. **Write a DIGEST.md entry** (format in AGENT_RULES.md).
+
+---
+
+## Budget
+
+- Cloudflare: near $0/month at current scale
+- Hard daily AI API spend cap: $2.00 (stop the loop if hit)
+- Hard loop cap: 3 runs/day
+- New recurring costs: human gate
+
+---
+
+## Product priorities (ranked, team refines weekly)
+
+1. SSR/SEO foundation ✅ — all pages server-rendered
+2. Featured brackets ✅ — 6 live
+3. Stats infrastructure — champion_count, vote_counts, "you vs crowd"
+4. Slug-based URLs — /b/best-sports-movies-of-all-time
+5. Genre hubs — browse by category, trending, newest
+6. Delight — champion celebration, hover/press states, round-advance animation
+7. Share loop — result card, one-tap share, OG images
+8. sitemap.xml, structured data, full SEO pass
+9. Create flow improvements
+10. In-app feedback widget
+
+---
+
+## Infrastructure state (as of 2026-12-15)
+
+- Hosting: Cloudflare Pages (`rankworld` project)
+- Database: D1 — prod `rankworld` (f66d8c8b), preview `rankworld-preview` (c0a78629)
+- CI: GitHub Actions → check → deploy-preview → smoke → deploy-prod
+- Digest Worker: `rankworld-digest.burke-ruder.workers.dev` (cron 0 12 * * * UTC = 7 AM Central)
+- Prod URL: `https://4ae25302.rankworld.pages.dev` (not announced until PRODUCTION_CHECKLIST.md passes)
+- Preview URL: `https://preview.rankworld.pages.dev`
+- GitHub repo: `FlorenceBixby/rankworld`
+- Cloudflare account: `39c192c934290776b0b406805133fa4b`
+- Credentials: wrangler OAuth session in `~/.wrangler/config/default.toml` (until scoped token saved to Keychain as `cloudflare-rankworld-token`)
+
+---
+
+## Graduated (no longer active work items)
+
+- CI pipeline ✅ · Turnstile on create + vote ✅ · Preview D1 isolation ✅ · Anonymous session auth ✅
+- Moderation (blocked terms + report flow) ✅ · Vote deduplication (DB-enforced) ✅
+- Security headers (CSP + 5 others via next.config.ts) ✅ · SSR on homepage/browse/bracket ✅
+- 6 featured brackets in prod + preview D1 ✅ · Team charters (14 roles) ✅
+- SCORECARD.md · ROADMAP.md · BACKLOG.md ✅
