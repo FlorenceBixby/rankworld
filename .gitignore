@@ -5,3 +5,10 @@ node_modules/
 .vercel/
 .wrangler/
 tsconfig.tsbuildinfo
+
+# Build output — never commit these
+*.tsbuildinfo
+**/cli_traces.json
+**/nop-build-log.json
+**/prerender-manifest.json
+**/_worker.js/

@@ -19,6 +19,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Fail if build output committed
+        run: |
+          BAD=$(git ls-files | grep -E '(^|/)(\.(next|vercel|wrangler)/|_worker\.js|cli_traces\.json|nop-build-log\.json|prerender-manifest\.json)' || true)
+          if [ -n "$BAD" ]; then
+            echo "ERROR: build output is tracked in git:"
+            echo "$BAD"
+            exit 1
+          fi
+          echo "OK: no build output in repo"
 
   deploy-preview:
     name: Deploy to preview
