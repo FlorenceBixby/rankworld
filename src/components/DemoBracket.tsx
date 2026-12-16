@@ -1,6 +1,5 @@
 'use client'
 import { useState } from 'react'
-import { motion } from 'framer-motion'
 
 const MATCHES = [
   { left: 'Illmatic', right: 'To Pimp a Butterfly' },
@@ -26,11 +25,12 @@ export default function DemoBracket() {
               const isWinner = winner === team
               const isElim = winner && winner !== team
               return (
-                <motion.button
+                <button
                   key={team}
+                  type="button"
+                  aria-pressed={isWinner}
+                  className={winner ? undefined : 'demo-pick'}
                   onClick={() => pick(i, team)}
-                  whileHover={!winner ? { borderColor: 'var(--accent)', color: 'var(--text)' } : {}}
-                  whileTap={!winner ? { scale: 0.98 } : {}}
                   style={{
                     flex: 1, padding: '9px 12px',
                     background: isWinner ? 'var(--accent-dim)' : 'var(--surface2)',
@@ -46,20 +46,19 @@ export default function DemoBracket() {
                   }}
                 >
                   {team}
-                </motion.button>
+                </button>
               )
             })}
           </div>
         )
       })}
       {Object.keys(picks).length === 4 && (
-        <motion.div
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
+        <div
+          className="demo-done"
           style={{ marginTop: 8, padding: '10px 14px', background: 'var(--accent-dim)', border: '1px solid var(--accent)', borderRadius: 3, fontSize: 12, color: 'var(--accent)', fontWeight: 600 }}
         >
           🏆 Round 1 complete — <a href="/create" style={{ color: 'var(--accent)' }}>create your own bracket</a>
-        </motion.div>
+        </div>
       )}
     </div>
   )
