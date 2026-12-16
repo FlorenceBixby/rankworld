@@ -11,9 +11,9 @@
   --border2: #d1d1d6;
   --text: #09090b;
   --text2: #52525b;
-  --text3: #a1a1aa;
+  --text3: #6b6b73;
   --accent: #2563eb;
-  --accent-dim: rgba(37, 99, 235, 0.07);
+  --accent-dim: rgba(37, 99, 235, 0.05);
   --accent-mid: rgba(37, 99, 235, 0.15);
 }
 
@@ -26,6 +26,12 @@ html, body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+/* !important: several inputs set outline:none inline */
+:where(a, button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
 }
 
 ::selection {

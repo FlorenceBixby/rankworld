@@ -161,7 +161,7 @@ function StepIndicator({ current }: { current: Step }) {
               background: i < currentIdx ? 'var(--accent)' : i === currentIdx ? 'var(--accent-dim)' : 'var(--surface)',
               border: `1px solid ${i <= currentIdx ? 'var(--accent)' : 'var(--border2)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11, fontWeight: 700, color: i < currentIdx ? '#000' : i === currentIdx ? 'var(--accent)' : 'var(--text3)',
+              fontSize: 11, fontWeight: 700, color: i < currentIdx ? '#fff' : i === currentIdx ? 'var(--accent)' : 'var(--text3)',
             }}>
               {i < currentIdx ? '✓' : i + 1}
             </div>
@@ -265,7 +265,7 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
         whileTap={canNext ? { scale: 0.98 } : {}}
         style={{
           width: '100%', padding: 14, fontSize: 14, fontWeight: 700, cursor: canNext ? 'pointer' : 'not-allowed',
-          background: canNext ? 'var(--accent)' : 'var(--surface)', color: canNext ? '#000' : 'var(--text3)',
+          background: canNext ? 'var(--accent)' : 'var(--surface)', color: canNext ? '#fff' : 'var(--text3)',
           border: 'none', borderRadius: 4,
         }}
       >
@@ -327,7 +327,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
           style={{
             flex: 1, padding: 12, fontSize: 14, fontWeight: 700,
             background: canNext ? 'var(--accent)' : 'var(--surface)',
-            color: canNext ? '#000' : 'var(--text3)',
+            color: canNext ? '#fff' : 'var(--text3)',
             border: 'none', borderRadius: 4, cursor: canNext ? 'pointer' : 'not-allowed',
           }}
         >
