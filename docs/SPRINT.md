@@ -9,23 +9,23 @@ After sprint end: maintenance mode (weekly Monday 9 AM — health check, securit
 
 | # | Criterion | Status |
 |---|-----------|--------|
-| 1 | All 4 personas complete core tasks on mobile with no dead ends or confusion points | 🟡 Partial (3 scripted personas pass on preview; no 4th persona, prod flows not walked) |
+| 1 | All 4 personas complete core tasks on mobile with no dead ends or confusion points | 🟡 Partial (3 scripted personas pass on preview incl. accepted votes; no 4th persona; voting still broken on prod until CI deploys) |
 | 2 | Lighthouse mobile 90+ on performance, accessibility, best practices, SEO — every key page | 🔴 Not met (homepage LCP 0.55s on preview; Lighthouse not run) |
-| 3 | axe: 0 violations; full keyboard flow works on all core flows | 🔴 Not met |
+| 3 | axe: 0 violations; full keyboard flow works on all core flows | 🟡 Partial (preview: axe WCAG 2.2 AA 0 violations on /, /browse, a bracket page, all 3 create steps; create + 8-team vote completed keyboard-only; not yet on prod, other sizes not walked) |
 | 4 | Security: 0 high/critical vulns; headers grade A; Turnstile + rate limits + moderation verified | 🟡 Partial (headers ✅, 10 vulns remain w/ no upstream fix) |
 | 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🟡 Partial (sitemap ✅, JSON-LD ✅, canonical ✅; slugs + OG images missing) |
 | 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets, no stats yet) |
 | 7 | Nightly D1 backup running; restore rehearsed and documented in RESTORE.md | 🔴 Not met |
 | 8 | PRODUCTION_CHECKLIST.md score ≥ 90% | 🔴 Not met |
 
-**Progress: 0/8 criteria fully met** (4 partial)
+**Progress: 0/8 criteria fully met** (5 partial)
 
 ---
 
 ## Progress Bar (updated each loop)
 
 ```
-Sprint [░░░░░░░░░░░░░░] 0/8 — Day 1/14 — 2026-12-15
+Sprint [░░░░░░░░░░░░░░] 0/8 — Day 2/14 — 2026-12-16
 ```
 
 ---

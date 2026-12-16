@@ -1,6 +1,6 @@
 # Rankworld Scorecard
 
-Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
+Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 
 ---
 
@@ -52,10 +52,10 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| axe critical violations | TBD | 0 | — |
-| axe serious violations | TBD | 0 | — |
-| Keyboard-complete: create flow | unknown | yes | unknown |
-| Keyboard-complete: vote flow | unknown | yes | unknown |
+| axe critical violations | TBD | 0 | 0 (preview) |
+| axe serious violations | 2 rules, failing on all 6 page states | 0 | 0 (preview) |
+| Keyboard-complete: create flow | unknown | yes | yes (preview, 8-team) |
+| Keyboard-complete: vote flow | no (slots were click-only divs) | yes | yes (preview, 8-team) |
 | Lighthouse a11y score | TBD | ≥ 90 | — |
 
 ---
@@ -78,10 +78,10 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 18 |
+| Unit tests | 12 | > 20 | 21 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | **no** (deploy job: Cloudflare auth error 10000) |
-| Bugs open P0/P1 | 0 | 0 | 1 (CI cannot deploy) |
+| Bugs open P0/P1 | 0 | 0 | 3 (CI cannot deploy; voting broken on prod until deploy; picks mutate shared bracket state) |
 
 ---
 
@@ -114,3 +114,4 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 | 2026-12-15 | Baseline | Charter + docs | TBD | 0/5 | TBD | 2/5 | 3/5 |
 | 2026-12-15 | Loop 1 (SEO) | sitemap.xml, JSON-LD, canonical | TBD | 2.5/5 | TBD | 3/5 | 3/5 |
 | 2026-12-15 | Loop 2 (Performance) | Homepage off framer-motion: LCP 1.25s→0.55s, JS 142→106KB (preview) | 3.5/5 (homepage only) | 2.5/5 | TBD | 3/5 | 2/5 (CI red) |
+| 2026-12-16 | Loop 1 (Accessibility) | axe → 0, keyboard voting, found and fixed voting being 100% broken (preview) | 3.5/5 (homepage only) | 2.5/5 | 4/5 (preview) | 3.5/5 | 2/5 (CI red, shared-state bug) |

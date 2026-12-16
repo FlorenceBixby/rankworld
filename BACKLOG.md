@@ -1,6 +1,6 @@
 # Rankworld Backlog
 
-**Last updated: 2026-12-15**
+**Last updated: 2026-12-16**
 Ranked by impact/effort. Head of Product re-ranks weekly.
 
 Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 blocked 🟡 in progress ✅ done
@@ -96,3 +96,12 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - P1: framer-motion still loads on /browse, /b/[token], /create; apply the homepage CSS treatment and check for SSR `opacity: 0` on each
 - P2: persona walk leaves a "Best Pizza Toppings" bracket on preview every run; add preview-only cleanup
 - P2: run real Lighthouse + axe baselines (neither is installed in the repo)
+
+## Loop additions (2026-12-16, accessibility)
+- P0: picks mutate the shared `brackets.data`, so the first person to play a bracket (including a featured one) fills it in for everyone. Store picks per session and replay them over the pristine bracket; blocks crowd stats and "you vs the crowd"
+- P1: PUT /api/brackets/[id] has no rate limit (POST does)
+- P2: finals slots render both finalists as winner once the final is decided (`ChampCol` synthetic match)
+- P2: focus is dropped after a keyboard pick because the slot stops being focusable; move it to the next pickable slot
+- P2: add the axe scan and keyboard create+vote run to the repo as a test (supports #27, #28)
+- P2: persona walk reports a persona as `ok: true` even when one of its steps failed
+

@@ -146,3 +146,51 @@ Focus: Performance (Lighthouse baseline) / Accessibility (axe baseline)
 
 ### Next loop
 Focus: Accessibility
+
+## [2026-12-16 09:28 Central] — Loop 1 today — Lens: Accessibility
+
+### Needs Burke
+- **Still blocking prod, and more urgent now:** voting is broken on rankworld.net (every pick gets 403 "Captcha failed"). The fix is in main, but CI can't deploy it: `Deploy to preview` fails with Cloudflare `Authentication error [code: 10000]`. Fix: create a token with Account → Cloudflare Pages → Edit on account 39c192c934290776b0b406805133fa4b, run `gh secret set CLOUDFLARE_API_TOKEN --repo FlorenceBixby/rankworld`, then `gh run rerun <latest run id> --failed`.
+- FYI before friends vote: picks are stored on the shared bracket, so once voting is live the first person to play a featured bracket fills it in for everyone. Logged as P0 for the next loops.
+- PENDING: Save scoped CF token to Keychain as `cloudflare-rankworld-token` (steps: dash.cloudflare.com/profile/api-tokens → Workers Scripts:Edit + D1:Edit + Pages:Edit → security add-generic-password -s cloudflare-rankworld-token -w)
+- FYI: the scheduled task prompt still says to deploy prod with local wrangler; AGENT_RULES says prod only through CI. This loop followed AGENT_RULES again.
+
+### Sprint progress
+`[░░░░░░░░░░░░░░] 0/8 — Day 2/14`
+1. Personas mobile: 🟡 (3/3 pass on preview with votes actually accepted; prod voting broken until deploy)
+2. Lighthouse 90+: 🔴 (not run)
+3. axe 0 violations: 🟡 (0 on preview across 6 page states; create + vote keyboard-only; not on prod yet)
+4. Security headers A: 🟡 (headers live; 6 high advisories)
+5. SEO (slugs/sitemap/OG): 🟡 (slugs + OG images missing)
+6. 10+ brackets + stats: 🟡 (6 featured, no stats)
+7. Nightly backup + restore: 🔴
+8. PRODUCTION_CHECKLIST 90%: 🔴
+
+### Shipped (preview + main; not on prod)
+- Fixed voting: the bracket page never sent the Turnstile token the API requires. Previous loops' persona walks counted clicks, so they reported it as passing; the walk now checks the API response.
+- Vote slots work with Tab + Enter/Space. Slots with no opponent yet are no longer pickable.
+- Server rejects a winner that isn't in the matchup (previously any text could be written in as a winner).
+- Contrast and focus-ring fixes. axe serious: failing on all 6 page states → 0.
+- Reviewer caught two bugs before commit: clickable finals slot with no opponent (would always 400), and voting stuck after a network error. Both fixed.
+
+### Persona walk results (from Playwright)
+- Alex (Creator, mobile): 10/10 steps passed, no friction
+- Sam (Voter, mobile): 4/4 steps passed, 7 votes accepted (full 8-team bracket), no friction
+- Jordan (Explorer, desktop): 6/6 steps passed, no friction
+- Screenshots: r2://rankworld-screenshots/walks/2026-12-16_15-24/
+- New friction logged to BACKLOG.md: 6 items (from QA and review)
+- Prod: read-only probe only (confirmed the 403 with a request rejected before any write)
+
+### Health
+- Tests: 21 passed (3 new)
+- Preview headers: ✓
+- API smoke: ✓
+- npm audit high/critical: 6 high, none fixed this loop
+- CI: ✗ deploy job auth failure
+
+### Backlog delta
+- Added: shared-state picks (P0), PUT rate limit (P1), finals winner display, focus after pick, axe/keyboard tests in repo, persona `ok` flag
+- Closed: none
+
+### Next loop
+Focus: Bugs/code health first (P0 per-session picks), then Security

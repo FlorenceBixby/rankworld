@@ -26,3 +26,9 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 | 20 | 2026-12-15 | Automated work using wrangler OAuth session until scoped token saved to Keychain | Burke asked to stop using OAuth session; will switch to `security find-generic-password -s cloudflare-rankworld-token -w` once he saves the scoped token. Digest reminds daily. |
 - 2026-12-15 Loop 1: SEO lens first (weakest scorecard area); sitemap is dynamic from D1 (no build step); canonical host defaults to rankworld.net per robots.txt, overridable via env.
 - 2026-12-15 Loop 2: homepage motion moved from framer-motion to CSS; SSR opacity:0 was gating LCP on hydration. No local prod deploy while CI is red (AGENT_RULES: prod only via CI).
+
+## 2026-12-16 — Vote fix
+- Kept Turnstile on every vote and fixed the client to send a token; relaxing the server check would have weakened abuse protection.
+- `advanceTeam` only accepts a winner present in a fully seeded match and stores the server's team record; the client-supplied name was previously written to D1 as-is.
+- `--text3` darkened #a1a1aa → #6b6b73 and `--accent-dim` 0.07 → 0.05; smallest token changes that pass 4.5:1 on every surface they're used on.
+
