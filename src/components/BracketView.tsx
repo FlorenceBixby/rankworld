@@ -16,7 +16,7 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   const rightRounds = [...bracket.right].reverse()
 
   return (
-    <div style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <div role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
@@ -98,7 +98,7 @@ function BracketColumn({ round, matches, roundCount, label, onPick, mirror = fal
 
 // ── Match slot ────────────────────────────────────────────────────────────────
 
-function MatchSlot({ match, onPick }: { match: Match; onPick: (w: Team) => void }) {
+function MatchSlot({ match, onPick, ready = !!(match.top && match.bottom) }: { match: Match; onPick: (w: Team) => void; ready?: boolean }) {
   const { top, bottom, winner } = match
 
   return (
@@ -106,12 +106,21 @@ function MatchSlot({ match, onPick }: { match: Match; onPick: (w: Team) => void 
       {[top, bottom].map((team, i) => {
         const isWinner = team && winner?.id === team.id
         const isElim = team && winner && winner.id !== team.id
+        const pickable = !!team && !winner && ready
         return (
           <motion.div
             key={i}
-            data-testid={team && !winner ? 'vote-slot' : undefined}
-            onClick={() => team && !winner && onPick(team)}
-            whileHover={team && !winner ? { x: 2 } : {}}
+            data-testid={pickable ? 'vote-slot' : undefined}
+            onClick={() => team && pickable && onPick(team)}
+            role={pickable ? 'button' : undefined}
+            tabIndex={pickable ? 0 : undefined}
+            aria-label={team && pickable ? `Pick ${team.name}` : undefined}
+            onKeyDown={(e: React.KeyboardEvent) => {
+              if (!team || !pickable || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return
+              e.preventDefault()
+              onPick(team)
+            }}
+            whileHover={pickable ? { x: 2 } : {}}
             style={{
               height: SLOT_H, width: COL_WIDTH,
               display: 'flex', alignItems: 'center',
@@ -120,7 +129,7 @@ function MatchSlot({ match, onPick }: { match: Match; onPick: (w: Team) => void 
               background: isWinner ? 'var(--accent-dim)' : 'var(--surface)',
               border: `1px solid ${isWinner ? 'var(--accent)' : 'var(--border)'}`,
               borderLeft: isWinner ? '2px solid var(--accent)' : '1px solid var(--border)',
-              cursor: team && !winner ? 'pointer' : 'default',
+              cursor: pickable ? 'pointer' : 'default',
               transition: 'all 0.1s',
               borderRadius: 2,
             }}
@@ -166,6 +175,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
         {/* Left finalist */}
         <div style={{ position: 'absolute', top: champY - SLOT_H - SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
+            ready={!!(finals.top && finals.bottom)}
             match={{ id: 'finals-top', top: finals.top, bottom: null, winner: finals.winner ? finals.top : null }}
             onPick={() => finals.top && onPick('finals', 0, 0, finals.top)}
           />
@@ -196,6 +206,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
         {/* Right finalist */}
         <div style={{ position: 'absolute', top: champY + SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
+            ready={!!(finals.top && finals.bottom)}
             match={{ id: 'finals-bot', top: finals.bottom, bottom: null, winner: finals.winner ? finals.bottom : null }}
             onPick={() => finals.bottom && onPick('finals', 0, 0, finals.bottom)}
           />

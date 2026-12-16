@@ -86,6 +86,14 @@ export function advanceTeam(
   matchIdx: number,
   winner: Team,
 ): BracketData {
+  // The pick must be one of the two teams in a fully seeded match. Use the stored
+  // team, never the caller's object, so clients can't write their own names in.
+  const match = side === 'finals' ? bracket.finals : bracket[side][round]?.[matchIdx]
+  if (!match?.top || !match.bottom) return bracket
+  const stored = [match.top, match.bottom].find(t => t.id === winner.id)
+  if (!stored) return bracket
+  winner = stored
+
   const next = structuredClone(bracket)
 
   if (side === 'finals') {

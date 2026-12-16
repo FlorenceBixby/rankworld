@@ -256,12 +256,21 @@ await runPersona('Sam (Voter, mobile)', async (browser, steps, friction) => {
 
   // Vote using data-testid="vote-slot"
   let votescast = 0;
+  const failedVotes = [];
+  p.on('response', (r) => {
+    if (r.request().method() !== 'PUT' || !r.url().includes('/api/brackets/')) return;
+    if (r.ok()) votescast++; else failedVotes.push(r.status());
+  });
   for (let round = 0; round < 15; round++) {
     const slot = p.locator('[data-testid="vote-slot"]').first();
     if (!await slot.isVisible({ timeout: 1000 }).catch(() => false)) break;
     await slot.click();
-    votescast++;
-    await p.waitForTimeout(300);
+    await p.waitForTimeout(900);
+    if (failedVotes.length) break;
+  }
+  if (failedVotes.length) {
+    friction.push(`Vote request failed: HTTP ${failedVotes.join(', ')}`);
+    steps.push({ name: 'votes accepted by API', ok: false, note: `HTTP ${failedVotes.join(', ')}` });
   }
   await shotAndUpload(p, 'sam_03_voted');
   steps.push({ name: `cast ${votescast} votes`, ok: votescast > 0, note: votescast === 0 ? 'no vote-slot testids found' : undefined });

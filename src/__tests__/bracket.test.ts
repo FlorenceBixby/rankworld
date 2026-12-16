@@ -162,3 +162,27 @@ describe('bracketProgress', () => {
     expect(bracketProgress(b).pct).toBe(100)
   })
 })
+
+describe('advanceTeam pick validation', () => {
+  const make = () => createBracket('t', 'Other', 8, Array.from({ length: 8 }, (_, i) => `T${i}`))
+
+  it('rejects a winner that is not in the match', () => {
+    const b = make()
+    expect(advanceTeam(b, 'left', 0, 0, { id: 'evil', name: 'evil', seed: 1 })).toBe(b)
+  })
+
+  it('stores the server-side team, not the caller-supplied name', () => {
+    const b = make()
+    const top = b.left[0][0].top!
+    const next = advanceTeam(b, 'left', 0, 0, { ...top, name: 'injected' })
+    expect(next.left[0][0].winner).toEqual(top)
+  })
+
+  it('rejects a finals pick before both finalists exist', () => {
+    let b = make()
+    b = advanceTeam(b, 'left', 0, 0, b.left[0][0].top!)
+    b = advanceTeam(b, 'left', 0, 1, b.left[0][1].top!)
+    b = advanceTeam(b, 'left', 1, 0, b.left[1][0].top!)
+    expect(advanceTeam(b, 'finals', 0, 0, b.finals.top!)).toBe(b)
+  })
+})

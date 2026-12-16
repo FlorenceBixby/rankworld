@@ -9,14 +9,19 @@ const IS_TEST = (process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY ?? '0x4AAAAAAGw7vf3QI
 interface Props {
   onVerify: (token: string) => void
   onExpire?: () => void
+  /** Test-key builds only: supply the test token on mount instead of waiting for the bypass click. */
+  autoTest?: boolean
 }
 
-export default function Turnstile({ onVerify, onExpire }: Props) {
+export default function Turnstile({ onVerify, onExpire, autoTest }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
 
   useEffect(() => {
-    if (IS_TEST) return // test key: bypass button handles this
+    if (IS_TEST) { // test key: bypass button handles this, unless autoTest
+      if (autoTest) onVerify('1x00000000000000000000BB')
+      return
+    }
 
     const render = () => {
       if (!ref.current || widgetId.current) return
