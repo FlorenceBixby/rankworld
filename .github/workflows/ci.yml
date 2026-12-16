@@ -43,10 +43,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build for Cloudflare Pages
-        run: npm run pages:build
+      - name: Build for Cloudflare Pages (preview — test sitekey)
+        # Uses pages:build:preview so the Turnstile widget is bypassable in
+        # headless tests. The test sitekey guard on deploy-prod catches it
+        # if it ever leaks into a production build.
+        run: npm run pages:build:preview
         env:
           NODE_ENV: production
+          NEXT_PUBLIC_DEPLOY_SHA: ${{ github.sha }}
       - name: Deploy to preview environment
         id: deploy
         run: |
@@ -62,6 +66,10 @@ jobs:
             exit $EXIT
           fi
           URL=$(echo "$OUTPUT" | grep -o 'https://[^ ]*\.pages\.dev' | tail -1)
+          if [ -z "$URL" ]; then
+            echo "ERROR: could not parse preview URL from wrangler output"
+            exit 1
+          fi
           echo "preview_url=$URL" >> $GITHUB_OUTPUT
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -73,26 +81,68 @@ jobs:
     needs: deploy-preview
     if: github.ref == 'refs/heads/main'
     steps:
-      - name: Check landing page responds 200
+      - name: Fail if no preview URL
         run: |
           URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          if [ -z "$URL" ]; then echo "No URL captured, skipping"; exit 0; fi
-          echo "Testing $URL"
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
+          if [ -z "$URL" ]; then
+            echo "ERROR: deploy-preview produced no URL — cannot smoke-test"
+            exit 1
+          fi
+          echo "Smoke-testing $URL"
+
+      - name: Wait for preview to be reachable
+        run: |
+          URL="${{ needs.deploy-preview.outputs.preview_url }}"
+          for i in $(seq 1 12); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" || echo "000")
+            echo "Attempt $i: $STATUS"
+            [ "$STATUS" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "ERROR: preview never returned 200 after 2 minutes"
+          exit 1
+
+      - name: Check landing page contains expected content
+        run: |
+          URL="${{ needs.deploy-preview.outputs.preview_url }}"
+          BODY=$(curl -s --max-time 15 "$URL")
+          echo "$BODY" | grep -q "Rank anything" || { echo "ERROR: landing page missing 'Rank anything'"; exit 1; }
+          echo "$BODY" | grep -q "rankworld" || { echo "ERROR: landing page missing 'rankworld'"; exit 1; }
+          echo "OK: landing page content checks passed"
+
+      - name: Check /create page loads
+        run: |
+          URL="${{ needs.deploy-preview.outputs.preview_url }}"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL/create")
           echo "Status: $STATUS"
-          [ "$STATUS" = "200" ] || exit 1
+          [ "$STATUS" = "200" ] || { echo "ERROR: /create returned $STATUS"; exit 1; }
+
       - name: Check brackets API responds
         run: |
           URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          if [ -z "$URL" ]; then exit 0; fi
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/brackets")
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL/api/brackets")
           echo "API status: $STATUS"
-          [ "$STATUS" = "200" ] || exit 1
+          [ "$STATUS" = "200" ] || { echo "ERROR: /api/brackets returned $STATUS"; exit 1; }
+
+      - name: Check security headers present
+        run: |
+          URL="${{ needs.deploy-preview.outputs.preview_url }}"
+          HEADERS=$(curl -sI --max-time 15 "$URL")
+          echo "$HEADERS" | grep -qi "x-frame-options" || { echo "ERROR: X-Frame-Options missing"; exit 1; }
+          echo "$HEADERS" | grep -qi "x-content-type-options" || { echo "ERROR: X-Content-Type-Options missing"; exit 1; }
+          echo "OK: security headers present"
+
+      - name: Check preview is noindex
+        run: |
+          URL="${{ needs.deploy-preview.outputs.preview_url }}"
+          HEADERS=$(curl -sI --max-time 15 "$URL")
+          echo "$HEADERS" | grep -qi "x-robots-tag.*noindex" || { echo "ERROR: preview is missing noindex X-Robots-Tag"; exit 1; }
+          echo "OK: preview is noindex"
 
   deploy-prod:
     name: Deploy to production
     runs-on: ubuntu-latest
-    needs: smoke-test
+    needs: [check, smoke-test]
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
@@ -101,10 +151,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build for Cloudflare Pages
+      - name: Build for Cloudflare Pages (production — real sitekey)
         run: npm run pages:build
         env:
           NODE_ENV: production
+          NEXT_PUBLIC_DEPLOY_SHA: ${{ github.sha }}
       - name: Fail if Turnstile test sitekey is in prod bundle
         # Checks for the CF test sitekey literal — the actual risk.
         # "turnstile-bypass" can appear as inert dead code when the sitekey is
@@ -120,6 +171,7 @@ jobs:
           fi
           echo "OK: no Turnstile test sitekey in prod bundle"
       - name: Deploy to production
+        id: deploy-prod
         run: |
           set +e
           OUTPUT=$(npx wrangler pages deploy .vercel/output/static \
@@ -133,3 +185,22 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify rankworld.net serves new version
+        # Reads the x-deploy-sha meta tag baked in at build time.
+        # CF's automatic publishing is OFF so only CI can update prod.
+        run: |
+          SHA="${{ github.sha }}"
+          echo "Checking rankworld.net for deploy SHA $SHA"
+          # Allow up to 90s for CF edge to propagate
+          for i in $(seq 1 9); do
+            BODY=$(curl -s --max-time 15 https://rankworld.net/ || echo "")
+            if echo "$BODY" | grep -q "x-deploy-sha" && echo "$BODY" | grep -q "$SHA"; then
+              echo "OK: rankworld.net shows deploy SHA $SHA"
+              exit 0
+            fi
+            echo "Attempt $i: SHA not visible yet, waiting 10s..."
+            sleep 10
+          done
+          echo "ERROR: rankworld.net did not reflect SHA $SHA after 90s"
+          exit 1

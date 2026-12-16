@@ -16,9 +16,14 @@ export const metadata: Metadata = {
   },
 }
 
+const DEPLOY_SHA = process.env.NEXT_PUBLIC_DEPLOY_SHA ?? 'dev'
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <meta name="x-deploy-sha" content={DEPLOY_SHA} />
+      </head>
       <body>{children}</body>
     </html>
   )
