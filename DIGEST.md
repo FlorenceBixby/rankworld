@@ -102,3 +102,47 @@ How Burke hears about what happened and what is blocked.
 
 ### Next loop
 Focus: Performance (Lighthouse baseline) / Accessibility (axe baseline)
+
+## [2026-12-15 18:20 Central] — Loop 2 today — Lens: Performance
+
+### Needs Burke
+- **NEW, blocking prod:** CI has failed on every deploy attempt since this morning. `Deploy to preview` gets Cloudflare `Authentication error [code: 10000]`, even after the token was updated at 10:39. Prod deploys only through CI, so this loop's work is on preview and in main but NOT on rankworld.net. Fix: create a token with Account → Cloudflare Pages → Edit on account 39c192c934290776b0b406805133fa4b, run `gh secret set CLOUDFLARE_API_TOKEN --repo FlorenceBixby/rankworld`, then `gh run rerun <latest run id> --failed`.
+- PENDING: Save scoped CF token to Keychain as `cloudflare-rankworld-token` (steps: dash.cloudflare.com/profile/api-tokens → Workers Scripts:Edit + D1:Edit + Pages:Edit → security add-generic-password -s cloudflare-rankworld-token -w)
+- FYI: the scheduled task prompt still says to deploy prod with local wrangler; AGENT_RULES says prod only through CI. This loop followed AGENT_RULES. The task prompt should be updated to match.
+
+### Sprint progress
+`[░░░░░░░░░░░░░░] 0/8 — Day 1/14`
+1. Personas mobile: 🟡 (3/3 scripted personas pass on preview)
+2. Lighthouse 90+: 🔴 (homepage LCP now 0.55s on preview; Lighthouse itself not run)
+3. axe 0 violations: 🔴 (no baseline)
+4. Security headers A: 🟡 (CSP + XFO live; 6 high advisories)
+5. SEO: 🟡 (slugs + OG images missing)
+6. 10+ brackets + stats: 🟡 (6 featured, no stats)
+7. Nightly backup + restore: 🔴
+8. PRODUCTION_CHECKLIST 90%: 🔴
+
+### Shipped
+- Homepage no longer loads framer-motion, and the headline is no longer invisible until JS hydrates. Hero/demo motion is CSS and respects reduced motion. Also removed a button nested inside the hero link.
+- Scorecard (preview, throttled mobile Chromium, median of 5): LCP 1252ms → 552ms; homepage JS 142KB → 106KB; CLS 0 → 0.
+
+### Persona walk results (from Playwright)
+- Alex (Creator, mobile): 10/10 steps passed, no friction
+- Sam (Voter, mobile): 4/4 steps passed, no friction
+- Jordan (Explorer, desktop): 6/6 steps passed, no friction
+- Screenshots: r2://rankworld-screenshots/walks/2026-12-16_00-16/ (the script uploads to R2)
+- New friction logged to BACKLOG.md: 0 items
+- Prod: GET smoke only (/, /browse, /create, /sitemap.xml, /api/brackets all 200); scripted walk not run on prod because it writes brackets and votes
+
+### Health
+- Tests: 18 passed
+- Preview headers: ✓
+- API smoke: ✓
+- npm audit high/critical: 6 high, none fixed this loop
+- CI: ✗ deploy job auth failure (see Needs Burke)
+
+### Backlog delta
+- Added: CI token failure, CI preview sitekey bug, framer-motion on remaining pages, preview bracket cleanup, Lighthouse/axe baselines
+- Closed: none
+
+### Next loop
+Focus: Accessibility

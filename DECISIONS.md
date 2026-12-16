@@ -25,3 +25,4 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 | 19 | 2026-12-15 | 6 featured brackets seeded in D1 (prod + preview) | Site had no content; strangers bounced. Featured brackets from cited sources (RT, IMDb, Rolling Stone, AFI) provide credible seeding debate. Research in docs/research/. |
 | 20 | 2026-12-15 | Automated work using wrangler OAuth session until scoped token saved to Keychain | Burke asked to stop using OAuth session; will switch to `security find-generic-password -s cloudflare-rankworld-token -w` once he saves the scoped token. Digest reminds daily. |
 - 2026-12-15 Loop 1: SEO lens first (weakest scorecard area); sitemap is dynamic from D1 (no build step); canonical host defaults to rankworld.net per robots.txt, overridable via env.
+- 2026-12-15 Loop 2: homepage motion moved from framer-motion to CSS; SSR opacity:0 was gating LCP on hydration. No local prod deploy while CI is red (AGENT_RULES: prod only via CI).

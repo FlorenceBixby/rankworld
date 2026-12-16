@@ -25,12 +25,14 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
 | Performance score | TBD* | ≥ 85 | — |
-| LCP (s) | TBD | < 2.5 | — |
-| CLS | TBD | < 0.1 | — |
+| LCP (s) | 1.25 (homepage, preview, throttled Chromium 375px)† | < 2.5 | 0.55 (homepage, preview) |
+| CLS | 0 (homepage)† | < 0.1 | 0 (homepage) |
 | INP (ms) | TBD | < 200 | — |
-| JS bundle (KB gzip) | TBD | ≤ 150 | — |
+| JS bundle (KB gzip) | 142 (homepage)† | ≤ 150 | 106 (homepage) |
 
-*Baseline Lighthouse run pending (loop 1)
+*Lighthouse itself not run yet (not installed locally); score still TBD.
+
+†Playwright + CDP, 4x CPU, 150ms RTT, ~1.6 Mbps down, median of 5 cold loads. Not comparable to Lighthouse numbers.
 
 ---
 
@@ -78,8 +80,8 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 |--------|----------|--------|---------|
 | Unit tests | 12 | > 20 | 18 |
 | Flow tests | 0 | > 5 | 0 |
-| CI green | yes | always | yes |
-| Bugs open P0/P1 | 0 | 0 | 0 |
+| CI green | yes | always | **no** (deploy job: Cloudflare auth error 10000) |
+| Bugs open P0/P1 | 0 | 0 | 1 (CI cannot deploy) |
 
 ---
 
@@ -111,3 +113,4 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-15 (baseline).
 |------|------|-----------|-------------|-----|------|----------|---------|
 | 2026-12-15 | Baseline | Charter + docs | TBD | 0/5 | TBD | 2/5 | 3/5 |
 | 2026-12-15 | Loop 1 (SEO) | sitemap.xml, JSON-LD, canonical | TBD | 2.5/5 | TBD | 3/5 | 3/5 |
+| 2026-12-15 | Loop 2 (Performance) | Homepage off framer-motion: LCP 1.25s→0.55s, JS 142→106KB (preview) | 3.5/5 (homepage only) | 2.5/5 | TBD | 3/5 | 2/5 (CI red) |

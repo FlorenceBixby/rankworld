@@ -89,3 +89,10 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - sitemap lists share_token URLs; move to slugs when #7 ships
 - Persona walks via real browser/mobile not done this loop (curl-level only) — do next loop
 - Lighthouse/axe baselines still TBD
+
+## Loop 2 additions (2026-12-15)
+- P0 (Burke): CI deploy-preview fails with Cloudflare auth error 10000; no push to main reaches prod until CLOUDFLARE_API_TOKEN works
+- P1: CI deploy-preview builds with `pages:build` (real sitekey) and will overwrite preview with a build the persona walk can't pass Turnstile on; should use `pages:build:preview`
+- P1: framer-motion still loads on /browse, /b/[token], /create; apply the homepage CSS treatment and check for SSR `opacity: 0` on each
+- P2: persona walk leaves a "Best Pizza Toppings" bracket on preview every run; add preview-only cleanup
+- P2: run real Lighthouse + axe baselines (neither is installed in the repo)
