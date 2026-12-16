@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# Prevent two production deploys running at the same time or out of order.
+# A new push queues behind any in-progress run; it does not cancel it.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   check:
     name: Type check + tests
@@ -65,9 +71,14 @@ jobs:
             echo "wrangler exited $EXIT"
             exit $EXIT
           fi
-          URL=$(echo "$OUTPUT" | grep -o 'https://[^ ]*\.pages\.dev' | tail -1)
+          # Capture the unique deployment URL (hash-prefixed), not the branch alias.
+          # The branch alias (preview.rankworld.pages.dev) may serve the previous
+          # build for a short time; the unique URL is always this deploy.
+          URL=$(echo "$OUTPUT" | grep -o 'https://[0-9a-f]*\.rankworld\.pages\.dev' | head -1)
           if [ -z "$URL" ]; then
-            echo "ERROR: could not parse preview URL from wrangler output"
+            echo "ERROR: could not parse unique deployment URL from wrangler output"
+            echo "Full output was:"
+            echo "$OUTPUT"
             exit 1
           fi
           echo "preview_url=$URL" >> $GITHUB_OUTPUT
@@ -80,62 +91,65 @@ jobs:
     runs-on: ubuntu-latest
     needs: deploy-preview
     if: github.ref == 'refs/heads/main'
+    env:
+      DEPLOY_SHA: ${{ github.sha }}
+      PREVIEW_URL: ${{ needs.deploy-preview.outputs.preview_url }}
     steps:
       - name: Fail if no preview URL
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          if [ -z "$URL" ]; then
+          if [ -z "$PREVIEW_URL" ]; then
             echo "ERROR: deploy-preview produced no URL — cannot smoke-test"
             exit 1
           fi
-          echo "Smoke-testing $URL"
+          echo "Smoke-testing $PREVIEW_URL (sha $DEPLOY_SHA)"
 
-      - name: Wait for preview to be reachable
+      - name: Wait for this deploy's SHA to appear on the preview URL
+        # Polls the x-deploy-sha meta tag until it matches this run's SHA.
+        # This prevents the smoke test from passing on the previous build
+        # while CF propagates the new one to the unique deployment URL.
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          for i in $(seq 1 12); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" || echo "000")
-            echo "Attempt $i: $STATUS"
-            [ "$STATUS" = "200" ] && exit 0
+          for i in $(seq 1 18); do
+            BODY=$(curl -s --max-time 15 "$PREVIEW_URL" || echo "")
+            if echo "$BODY" | grep -qF "content=\"$DEPLOY_SHA\""; then
+              echo "OK: preview shows SHA $DEPLOY_SHA"
+              exit 0
+            fi
+            STATUS=$(echo "$BODY" | grep -c "Rank anything" || true)
+            echo "Attempt $i: SHA not visible yet (page content present: $STATUS), waiting 10s..."
             sleep 10
           done
-          echo "ERROR: preview never returned 200 after 2 minutes"
+          echo "ERROR: preview never showed SHA $DEPLOY_SHA after 3 minutes"
           exit 1
 
       - name: Check landing page contains expected content
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          BODY=$(curl -s --max-time 15 "$URL")
+          BODY=$(curl -s --max-time 15 "$PREVIEW_URL")
           echo "$BODY" | grep -q "Rank anything" || { echo "ERROR: landing page missing 'Rank anything'"; exit 1; }
           echo "$BODY" | grep -q "rankworld" || { echo "ERROR: landing page missing 'rankworld'"; exit 1; }
           echo "OK: landing page content checks passed"
 
       - name: Check /create page loads
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL/create")
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/create")
           echo "Status: $STATUS"
           [ "$STATUS" = "200" ] || { echo "ERROR: /create returned $STATUS"; exit 1; }
 
       - name: Check brackets API responds
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL/api/brackets")
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/api/brackets")
           echo "API status: $STATUS"
           [ "$STATUS" = "200" ] || { echo "ERROR: /api/brackets returned $STATUS"; exit 1; }
 
       - name: Check security headers present
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          HEADERS=$(curl -sI --max-time 15 "$URL")
+          HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL")
           echo "$HEADERS" | grep -qi "x-frame-options" || { echo "ERROR: X-Frame-Options missing"; exit 1; }
           echo "$HEADERS" | grep -qi "x-content-type-options" || { echo "ERROR: X-Content-Type-Options missing"; exit 1; }
           echo "OK: security headers present"
 
       - name: Check preview is noindex
         run: |
-          URL="${{ needs.deploy-preview.outputs.preview_url }}"
-          HEADERS=$(curl -sI --max-time 15 "$URL")
+          HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL")
           echo "$HEADERS" | grep -qi "x-robots-tag.*noindex" || { echo "ERROR: preview is missing noindex X-Robots-Tag"; exit 1; }
           echo "OK: preview is noindex"
 
@@ -171,7 +185,6 @@ jobs:
           fi
           echo "OK: no Turnstile test sitekey in prod bundle"
       - name: Deploy to production
-        id: deploy-prod
         run: |
           set +e
           OUTPUT=$(npx wrangler pages deploy .vercel/output/static \
@@ -189,13 +202,14 @@ jobs:
       - name: Verify rankworld.net serves new version
         # Reads the x-deploy-sha meta tag baked in at build time.
         # CF's automatic publishing is OFF so only CI can update prod.
+        # Uses the same grep as the preview SHA check for consistency.
         run: |
           SHA="${{ github.sha }}"
           echo "Checking rankworld.net for deploy SHA $SHA"
           # Allow up to 90s for CF edge to propagate
           for i in $(seq 1 9); do
             BODY=$(curl -s --max-time 15 https://rankworld.net/ || echo "")
-            if echo "$BODY" | grep -q "x-deploy-sha" && echo "$BODY" | grep -q "$SHA"; then
+            if echo "$BODY" | grep -qF "content=\"$SHA\""; then
               echo "OK: rankworld.net shows deploy SHA $SHA"
               exit 0
             fi
