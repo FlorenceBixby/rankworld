@@ -158,6 +158,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: [check, smoke-test]
     if: github.ref == 'refs/heads/main'
+    # issues:write is scoped to this job only — only the rollback step needs it.
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -165,11 +169,33 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+
+      # ── record live deployment ID before anything changes ──────────────────
+      - name: Record current production deployment ID
+        id: prev-deployment
+        run: |
+          RESULT=$(curl -s \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/rankworld/deployments?env=production" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          ID=$(echo "$RESULT" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['result'][0]['id'])" 2>/dev/null || echo "")
+          if [ -z "$ID" ]; then
+            echo "ERROR: could not read current deployment ID"
+            echo "$RESULT"
+            exit 1
+          fi
+          echo "Current live deployment: $ID"
+          echo "prev_deployment_id=$ID" >> $GITHUB_OUTPUT
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # ── build ──────────────────────────────────────────────────────────────
       - name: Build for Cloudflare Pages (production — real sitekey)
         run: npm run pages:build
         env:
           NODE_ENV: production
           NEXT_PUBLIC_DEPLOY_SHA: ${{ github.sha }}
+
       - name: Fail if Turnstile test sitekey is in prod bundle
         # Checks for the CF test sitekey literal — the actual risk.
         # "turnstile-bypass" can appear as inert dead code when the sitekey is
@@ -184,6 +210,8 @@ jobs:
             exit 1
           fi
           echo "OK: no Turnstile test sitekey in prod bundle"
+
+      # ── deploy ─────────────────────────────────────────────────────────────
       - name: Deploy to production
         run: |
           set +e
@@ -199,22 +227,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Verify rankworld.net serves new version
-        # Reads the x-deploy-sha meta tag baked in at build time.
-        # CF's automatic publishing is OFF so only CI can update prod.
-        # Uses the same grep as the preview SHA check for consistency.
-        run: |
-          SHA="${{ github.sha }}"
-          echo "Checking rankworld.net for deploy SHA $SHA"
-          # Allow up to 90s for CF edge to propagate
-          for i in $(seq 1 9); do
-            BODY=$(curl -s --max-time 15 https://rankworld.net/ || echo "")
-            if echo "$BODY" | grep -qF "content=\"$SHA\""; then
-              echo "OK: rankworld.net shows deploy SHA $SHA"
-              exit 0
-            fi
-            echo "Attempt $i: SHA not visible yet, waiting 10s..."
-            sleep 10
-          done
-          echo "ERROR: rankworld.net did not reflect SHA $SHA after 90s"
-          exit 1
+      # ── live checks + rollback on failure ──────────────────────────────────
+      # CF token and GH token are injected here only, not at the job level.
+      # A cancelled or timed-out step also falls through to this step because
+      # it runs with if: always() — the script compares deployment IDs before
+      # touching anything, so a failed build that never changed prod is safe.
+      - name: Live checks and rollback
+        if: always()
+        run: node scripts/live-check.mjs
+        env:
+          DEPLOY_SHA: ${{ github.sha }}
+          PREV_DEPLOYMENT_ID: ${{ steps.prev-deployment.outputs.prev_deployment_id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ROLLBACK_DRILL: ${{ vars.ROLLBACK_DRILL }}
