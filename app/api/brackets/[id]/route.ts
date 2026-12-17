@@ -79,6 +79,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
 
   const featured = row.owner_session === 'featured'
+  const base = data
   if (featured) {
     const { results } = await env.DB.prepare(
       'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
@@ -86,7 +87,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     data = replayPicks(data, results ?? [])
   }
 
-  const updated = advanceTeam(data, side as 'left' | 'right' | 'finals', round, matchIdx, winner)
+  let updated = advanceTeam(data, side as 'left' | 'right' | 'finals', round, matchIdx, winner)
   if (updated === data) return Response.json({ error: 'Invalid pick' }, { status: 400 })
 
   const now = Math.floor(Date.now() / 1000)
@@ -95,6 +96,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   await env.DB.prepare(
     'INSERT INTO votes (bracket_id, session, side, round, match_idx, winner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bracket_id, session, side, round, match_idx) DO UPDATE SET winner_id = excluded.winner_id, created_at = excluded.created_at'
   ).bind(id, token, side, round, matchIdx, winner.id, now).run()
+
+  if (featured) {
+    // Return exactly what the next load will show (stale later picks included or cleared the same way).
+    const { results } = await env.DB.prepare(
+      'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
+    ).bind(id, token).all()
+    updated = replayPicks(base, results ?? [])
+  }
 
   // Featured brackets stay pristine; the visitor's picks live only in votes.
   if (!featured) {
