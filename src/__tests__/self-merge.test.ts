@@ -16,15 +16,25 @@ function passing_pr(overrides: Partial<Record<string, unknown>> = {}) {
   }
 }
 
-function passing_checks() {
+function passing_check_runs() {
   return [
-    { name: 'independent-review', state: 'success' },     // statuses come first (newest)
     { name: 'Type check + tests', conclusion: 'success' },
     { name: 'CodeQL', conclusion: 'success' },
     { name: 'Analyze (javascript-typescript)', conclusion: 'success' },
     { name: 'Analyze (actions)', conclusion: 'success' },
     { name: 'Cloudflare Pages', conclusion: 'success' },
   ]
+}
+
+function passing_statuses() {
+  return [
+    { name: 'independent-review', state: 'success' },
+  ]
+}
+
+/** @deprecated use passing_check_runs() / passing_statuses() */
+function passing_checks() {
+  return [...passing_statuses(), ...passing_check_runs()]
 }
 
 function passing_main_run() {
@@ -42,18 +52,27 @@ function clean_diff(files: { filename: string; patch?: string; status?: string; 
 }
 
 function call_decide(overrides: {
-  pr?: object; checks?: object[]; issues?: object[];
-  main_run?: object | null; merges?: object[]; diff?: object; behind_by?: number;
+  pr?: object;
+  check_run_items?: object[];
+  status_items?: object[];
+  issues?: object[];
+  main_run?: object | null;
+  merges?: object[];
+  diff?: object;
+  behind_by?: number;
+  main_run_rolled_back?: boolean;
 } = {}) {
   return decide(
     overrides.pr ?? passing_pr(),
-    overrides.checks ?? passing_checks(),
+    overrides.check_run_items ?? passing_check_runs(),
+    overrides.status_items ?? passing_statuses(),
     overrides.issues ?? no_issues(),
     overrides.main_run !== undefined ? overrides.main_run : passing_main_run(),
     overrides.merges ?? no_recent_merges(),
     overrides.diff ?? clean_diff(),
     'FlorenceBixby/rankworld',
     overrides.behind_by ?? 0,
+    overrides.main_run_rolled_back ?? false,
   )
 }
 
@@ -181,51 +200,70 @@ describe('decide — PR shape', () => {
 
 describe('decide — required checks', () => {
   it('refuses when a required check is missing', () => {
-    const checks = passing_checks().filter(c => c.name !== 'CodeQL')
-    const { allowed, reasons } = call_decide({ checks })
+    const check_run_items = passing_check_runs().filter(c => c.name !== 'CodeQL')
+    const { allowed, reasons } = call_decide({ check_run_items })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('"CodeQL"') && r.includes('missing'))).toBe(true)
   })
 
   it('refuses when a required check failed', () => {
-    const checks = passing_checks().map(c =>
+    const check_run_items = passing_check_runs().map(c =>
       c.name === 'Type check + tests' ? { ...c, conclusion: 'failure' } : c,
     )
-    const { allowed, reasons } = call_decide({ checks })
+    const { allowed, reasons } = call_decide({ check_run_items })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('"Type check + tests"') && r.includes('failure'))).toBe(true)
   })
 
   it('refuses when independent-review status is missing', () => {
-    const checks = passing_checks().filter(c => c.name !== 'independent-review')
-    const { allowed, reasons } = call_decide({ checks })
+    const { allowed, reasons } = call_decide({ status_items: [] })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('independent-review') && r.includes('missing'))).toBe(true)
   })
 
   it('refuses when independent-review is pending', () => {
-    const checks = passing_checks().map(c =>
-      c.name === 'independent-review' ? { ...c, state: 'pending' } : c,
-    )
-    const { allowed, reasons } = call_decide({ checks })
+    const status_items = [{ name: 'independent-review', state: 'pending' }]
+    const { allowed, reasons } = call_decide({ status_items })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('independent-review') && r.includes('pending'))).toBe(true)
   })
 
-  // item 9: newest status wins (statuses return newest first)
+  // newest status wins (statuses return newest first)
   it('refuses when independent-review is failure (newest) even if older success exists', () => {
-    const checks = [
+    const status_items = [
       { name: 'independent-review', state: 'failure' },   // newest
       { name: 'independent-review', state: 'success' },   // older — should be ignored
-      { name: 'Type check + tests', conclusion: 'success' },
-      { name: 'CodeQL', conclusion: 'success' },
-      { name: 'Analyze (javascript-typescript)', conclusion: 'success' },
-      { name: 'Analyze (actions)', conclusion: 'success' },
-      { name: 'Cloudflare Pages', conclusion: 'success' },
     ]
-    const { allowed, reasons } = call_decide({ checks })
+    const { allowed, reasons } = call_decide({ status_items })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('independent-review') && r.includes('failure'))).toBe(true)
+  })
+
+  // item 7: a status of the same name as a check run must NOT shadow the check run
+  it('refuses when check run fails even if a status of the same name succeeds', () => {
+    const check_run_items = passing_check_runs().map(c =>
+      c.name === 'Type check + tests' ? { ...c, conclusion: 'failure' } : c,
+    )
+    // A rogue status with the same name as a check run — should not mask the failure
+    const status_items = [
+      { name: 'independent-review', state: 'success' },
+      { name: 'Type check + tests', state: 'success' },  // same name as a required check run
+    ]
+    const { allowed, reasons } = call_decide({ check_run_items, status_items })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('"Type check + tests"') && r.includes('failure'))).toBe(true)
+  })
+
+  // item 7: a check run of the same name as independent-review must NOT shadow the status
+  it('refuses when independent-review check run passes but independent-review status is missing', () => {
+    // A check run named "independent-review" = success must NOT substitute for the status
+    const check_run_items = [
+      ...passing_check_runs(),
+      { name: 'independent-review', conclusion: 'success' },  // check run, not a status
+    ]
+    const { allowed, reasons } = call_decide({ check_run_items, status_items: [] })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('independent-review') && r.includes('missing'))).toBe(true)
   })
 })
 
@@ -258,6 +296,13 @@ describe('decide — latest main CI', () => {
     const { allowed, reasons } = call_decide({ main_run: { status: 'completed', conclusion: 'failure' } })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('failure'))).toBe(true)
+  })
+
+  // item 5: main_run_rolled_back parameter
+  it('refuses when main_run_rolled_back is true', () => {
+    const { allowed, reasons } = call_decide({ main_run_rolled_back: true })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('rollback'))).toBe(true)
   })
 })
 
@@ -293,6 +338,9 @@ describe('decide — never list paths', () => {
     'migrations/0001_init.sql',
     'src/lib/session.ts',
     'app/api/session/route.ts',
+    // item 8: all of app/api/ (not just session/)
+    'app/api/create/route.ts',
+    'app/api/admin/route.ts',
     'src/lib/turnstile.ts',
     'src/components/Turnstile.tsx',
     'middleware.ts',
@@ -303,8 +351,15 @@ describe('decide — never list paths', () => {
     'scripts/live-check.mjs',
     'docs/LOOP_INSTRUCTIONS.md',
     'docs/AGENT_RULES.md',
-    // item 13: new paths
     'package.json',
+    // item 8: new paths
+    'package-lock.json',
+    'postcss.config.js',
+    'postcss.config.mjs',
+    'tailwind.config.js',
+    'tailwind.config.ts',
+    'public/_headers',
+    'public/_redirects',
     'vitest.config.ts',
     'tsconfig.json',
     '.eslintrc.json',
@@ -342,6 +397,30 @@ describe('decide — never list paths', () => {
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('test file') && r.includes('being deleted'))).toBe(true)
   })
+
+  // item 9: test file with removed lines (not deleted, just weakened)
+  it('refuses when a test file has removed lines', () => {
+    const diff = clean_diff([{
+      filename: 'src/__tests__/bracket.test.ts',
+      status: 'modified',
+      patch: '-  expect(result).toBe(true)\n+  // assertion removed',
+    }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('bracket.test.ts') && r.includes('removed line'))).toBe(true)
+  })
+
+  // item 9: adding new tests to a test file is allowed
+  it('allows adding new tests to a test file (only additions)', () => {
+    const diff = clean_diff([{
+      filename: 'src/__tests__/bracket.test.ts',
+      status: 'modified',
+      patch: '+  it("new test", () => { expect(1).toBe(1) })',
+    }])
+    const { allowed, reasons } = call_decide({ diff })
+    // No test-file-related reason
+    expect(reasons.some(r => r.includes('bracket.test.ts') && r.includes('removed'))).toBe(false)
+  })
 })
 
 // ── diff: never list — content ────────────────────────────────────────────────
@@ -373,6 +452,9 @@ describe('decide — never list content', () => {
     ['session keyword',       '+const tok = session.token'],
     ['login',                 '+await login(user, password)'],
     ['skip test',             '+  it.skip("disabled test", () => null)'],
+    // item 9: .only and .todo
+    ['only test',             '+  it.only("focused test", () => null)'],
+    ['todo test',             '+  it.todo("planned test")'],
   ]
 
   for (const [label, patch] of cases) {

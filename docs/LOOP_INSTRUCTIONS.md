@@ -51,13 +51,13 @@ clears.
 
 ```bash
 git fetch origin main
-TMPFILE=$(mktemp /tmp/self-merge-XXXXXX.mjs) && \
-  git show origin/main:scripts/self-merge.mjs > "$TMPFILE" && \
-  node "$TMPFILE" <pr_number>; rm -f "$TMPFILE"
+D=$(mktemp -d); git show origin/main:scripts/self-merge.mjs > "$D/self-merge.mjs"; node "$D/self-merge.mjs" <pr_number>; rm -rf "$D"
 ```
 
 Do NOT use `node <(git show ...)` — process substitution creates a `/dev/fd/N` path that
-doesn't match `import.meta.url`, so `main()` never runs.
+doesn't match `import.meta.url`, so `main()` never runs. Do NOT use `mktemp` with a `.mjs`
+suffix — macOS ignores suffixes with the `-d` form, and a suffix-only `mktemp /tmp/XXXX.mjs`
+doesn't expand on macOS. The `mktemp -d` approach works on both macOS and Linux.
 
 Never edit `self-merge.mjs` or its test to make a merge pass. Record any
 exception Burke grants in `docs/DECISIONS.md`.

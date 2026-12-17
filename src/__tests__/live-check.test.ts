@@ -438,6 +438,24 @@ describe('run_rollback', () => {
     expect(result.error).toContain('CF API down')
   })
 
+  // item 4: CodeQL — CF error message must NOT appear in issue body
+  it('does not include CF API error text in issue body', async () => {
+    const { fetcher: gh_fetcher, calls } = make_gh()
+    const errorText = 'CF API /accounts/xxx/pages/projects/rankworld failed: code 10000'
+    const cf = vi.fn(async () => { throw new Error(errorText) })
+
+    await run_rollback({
+      prev_id: PREV, deploy_sha: SHA_FULL, is_drill: false,
+      run_id: 'run-123', server_url: 'https://github.com', repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any, gh_fetcher: gh_fetcher as any,
+      failures: ['test failure'], poll_delay_ms: 0, sleep_fn: async () => {},
+    })
+
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls[0].body).not.toContain(errorText)
+    expect(calls[0].body).not.toContain('CF API')
+  })
+
   it('skips rollback when current ID equals prev ID (deploy failed before changing prod)', async () => {
     const { fetcher: gh_fetcher, calls } = make_gh()
     // canonical_deployment returns same ID as PREV → nothing changed

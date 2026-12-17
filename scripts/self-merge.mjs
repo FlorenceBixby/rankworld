@@ -6,17 +6,14 @@
  *
  * Working command (use this form — process substitution breaks import.meta.url):
  *
- *   TMPFILE=$(mktemp /tmp/self-merge-XXXXXX.mjs)
- *   trap "rm -f '$TMPFILE'" EXIT
- *   git show origin/main:scripts/self-merge.mjs > "$TMPFILE"
- *   node "$TMPFILE" <pr-number>
+ *   D=$(mktemp -d); git show origin/main:scripts/self-merge.mjs > "$D/self-merge.mjs"; node "$D/self-merge.mjs" <pr-number>; rm -rf "$D"
  *
  * gh CLI handles auth — no token env var needed.
  * Optional env: GITHUB_REPOSITORY (defaults to FlorenceBixby/rankworld)
  */
 
 import { execSync } from 'child_process'
-import { writeFileSync, unlinkSync } from 'fs'
+import { writeFileSync, unlinkSync, realpathSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -47,7 +44,7 @@ const REQUIRED_CHECKS = [
 const NEVER_PATHS = [
   /^migrations\//,
   /^src\/lib\/session\.ts$/,
-  /^app\/api\/session\//,
+  /^app\/api\//,
   /^src\/lib\/turnstile\.ts$/,
   /^src\/components\/Turnstile\.tsx$/,
   /^middleware\.ts$/,
@@ -60,6 +57,11 @@ const NEVER_PATHS = [
   /^docs\/AGENT_RULES\.md$/,
   // Toolchain and config files the gate depends on
   /^package\.json$/,
+  /^package-lock\.json$/,
+  /^postcss\.config\./,
+  /^tailwind\.config\./,
+  /^public\/_headers$/,
+  /^public\/_redirects$/,
   /^vitest\.config\./,
   /^tsconfig[^/]*\.json$/,
   /^\.eslintrc/,
@@ -91,8 +93,9 @@ const NEVER_CONTENT = [
   // Storage deletes
   /\bR2\.delete\b|\bKV\.delete\b|\b\.delete\(.*bucket\b/i,
   /\benv\.[A-Za-z_][A-Za-z0-9_]*\.delete\s*\(/,
-  // Skipped tests (the gate relies on these passing)
-  /\.skip\s*\(|^[+-]\s*(xit|xdescribe|xtest)\s*\(/,
+  // Skipped/focused/todo tests (the gate relies on these passing and covering everything)
+  /\.skip\s*\(|\.only\s*\(|\.todo\s*\(/,
+  /^[+-]\s*(xit|xdescribe|xtest)\s*\(/,
 ]
 
 const TEST_FILE_RE = /\/__tests__\/|\.test\.[jt]sx?$|\.spec\.[jt]sx?$/
@@ -129,17 +132,19 @@ export function central_midnight() {
 // ── decision function (pure) ──────────────────────────────────────────────────
 
 /**
- * @param {object}   pr                — GitHub PR object
- * @param {object[]} check_runs        — combined check runs + statuses (newest first)
- * @param {object[]} open_issues       — open issues with label release-rolled-back
+ * @param {object}   pr                 — GitHub PR object
+ * @param {object[]} check_run_items    — check runs only (from /check-runs), newest first
+ * @param {object[]} status_items       — commit statuses only (from /statuses), newest first
+ * @param {object[]} open_issues        — open issues with label release-rolled-back
  * @param {object|null} latest_main_run — latest CI workflow push run on main
  * @param {object[]} recent_loop_merges — loop/ PRs merged since today Central midnight
- * @param {object}   diff_meta         — { files: [{filename, patch, status, previous_filename?}], truncated: bool }
- * @param {string}   own_repo          — "owner/repo"
- * @param {number}   behind_by         — commits the PR head is behind main (from compare API)
+ * @param {object}   diff_meta          — { files: [{filename, patch, status, previous_filename?}], truncated: bool }
+ * @param {string}   own_repo           — "owner/repo"
+ * @param {number}   behind_by          — commits the PR head is behind main (from compare API)
+ * @param {boolean}  main_run_rolled_back — true if the latest main CI run triggered a rollback
  * @returns {{ allowed: bool, reasons: string[] }}
  */
-export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop_merges, diff_meta, own_repo, behind_by = 0) {
+export function decide(pr, check_run_items, status_items, open_issues, latest_main_run, recent_loop_merges, diff_meta, own_repo, behind_by = 0, main_run_rolled_back = false) {
   const reasons = []
 
   // ── PR shape ────────────────────────────────────────────────────────────────
@@ -154,23 +159,31 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
   // null means GitHub hasn't computed it yet — refuse to be safe
   if (pr.mergeable !== true) reasons.push(`PR is not mergeable (mergeable=${pr.mergeable})`)
 
-  // ── Required checks (keep only newest result per check name) ────────────────
-  // The statuses endpoint returns newest first; Map.set only keeps the first (newest).
-  const check_map = new Map()
-  for (const c of check_runs) {
-    const result = c.conclusion ?? c.state
-    if (!check_map.has(c.name)) check_map.set(c.name, result)
+  // ── Required checks (check runs only; keep newest per name) ─────────────────
+  // Statuses are a separate GitHub API and use different field names. Keeping
+  // them in separate maps prevents a status named "Type check + tests" = success
+  // from hiding a failing check run of the same name.
+  const cr_map = new Map()
+  for (const c of check_run_items) {
+    if (!cr_map.has(c.name)) cr_map.set(c.name, c.conclusion)
   }
+  // "Cloudflare Pages" may appear as either a check run or a status; check runs first.
+  const st_map = new Map()
+  for (const s of status_items) {
+    if (!st_map.has(s.name)) st_map.set(s.name, s.state)
+  }
+
   for (const name of REQUIRED_CHECKS) {
-    if (!check_map.has(name)) {
+    const result = cr_map.has(name) ? cr_map.get(name) : st_map.get(name)
+    if (result === undefined) {
       reasons.push(`required check "${name}" is missing`)
-    } else if (check_map.get(name) !== 'success') {
-      reasons.push(`required check "${name}" is ${check_map.get(name)}, not success`)
+    } else if (result !== 'success') {
+      reasons.push(`required check "${name}" is ${result}, not success`)
     }
   }
 
-  // ── Independent review status ────────────────────────────────────────────────
-  const review_status = check_map.get('independent-review')
+  // ── Independent review status (from commit statuses only) ───────────────────
+  const review_status = st_map.get('independent-review')
   if (review_status === undefined)   reasons.push('independent-review commit status is missing')
   else if (review_status !== 'success') reasons.push(`independent-review is ${review_status}, not success`)
 
@@ -179,7 +192,9 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
     reasons.push(`self-merge is off: ${open_issues.length} open release-rolled-back issue(s)`)
 
   // ── Latest main CI ───────────────────────────────────────────────────────────
-  if (!latest_main_run) {
+  if (main_run_rolled_back) {
+    reasons.push('latest CI on main triggered a rollback — self-merge suspended until Burke re-approves')
+  } else if (!latest_main_run) {
     reasons.push('no CI run found on main')
   } else if (latest_main_run.status === 'in_progress' || latest_main_run.status === 'queued') {
     reasons.push(`CI on main is ${latest_main_run.status} — wait for it to finish`)
@@ -226,6 +241,14 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
       // Deleted test files
       if (file.status === 'removed' && TEST_FILE_RE.test(file.filename)) {
         reasons.push(`test file ${file.filename} is being deleted`)
+      }
+
+      // Test files with removed lines (loop may add tests, never weaken them)
+      if (file.status !== 'removed' && TEST_FILE_RE.test(file.filename)) {
+        const removed = (file.patch ?? '').split('\n').filter(l => l.startsWith('-') && !l.startsWith('---'))
+        if (removed.length > 0) {
+          reasons.push(`test file ${file.filename} has ${removed.length} removed line(s) — only additions allowed`)
+        }
       }
 
       // Content: check only added/removed lines (not context lines)
@@ -294,7 +317,7 @@ async function main() {
   console.log(`\n=== self-merge guard: ${OWNER}/${REPO_NAME}#${pr_number} ===\n`)
 
   // Fetch all data, treating any API error as a refusal
-  let pr, check_runs_raw, open_issues, main_run, recent_loop_merges, all_files, compare
+  let pr, check_run_items_raw, status_items_raw, open_issues, main_run, recent_loop_merges, all_files, compare
 
   try {
     pr = gh_get(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}`)
@@ -303,13 +326,11 @@ async function main() {
   const sha = pr.head.sha
 
   try {
-    // Fetch check runs and statuses; combine newest-first (statuses endpoint returns newest first)
     const cr = gh_get(`/repos/${OWNER}/${REPO_NAME}/commits/${sha}/check-runs?per_page=100`)
     const st = gh_get(`/repos/${OWNER}/${REPO_NAME}/commits/${sha}/statuses?per_page=100`)
-    check_runs_raw = [
-      ...(st ?? []).map(s => ({ name: s.context, state: s.state })),          // statuses first (newest)
-      ...(cr.check_runs ?? []).map(c => ({ name: c.name, conclusion: c.conclusion })),
-    ]
+    // Keep separate to prevent a status shadowing a check run of the same name.
+    status_items_raw    = (st ?? []).map(s => ({ name: s.context, state: s.state }))
+    check_run_items_raw = (cr.check_runs ?? []).map(c => ({ name: c.name, conclusion: c.conclusion }))
   } catch (e) { console.error(`REFUSE: could not fetch checks — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
   try {
@@ -333,7 +354,7 @@ async function main() {
       const prs = gh_get(`/repos/${OWNER}/${REPO_NAME}/pulls?state=closed&per_page=100&page=${page}&sort=updated&direction=desc`)
       for (const p of prs) {
         if (!p.merged_at) continue
-        if (new Date(p.merged_at) < midnight) { done = true; break }
+        if (new Date(p.updated_at) < midnight) { done = true; break }
         if (p.head.ref.startsWith('loop/')) loop_merges.push(p)
       }
       if (prs.length < 100) break
@@ -369,7 +390,7 @@ async function main() {
 
   // ── decision ─────────────────────────────────────────────────────────────────
   const { allowed, reasons } = decide(
-    pr, check_runs_raw, open_issues, main_run,
+    pr, check_run_items_raw, status_items_raw, open_issues, main_run,
     recent_loop_merges, diff_meta, `${OWNER}/${REPO_NAME}`, behind_by,
   )
 
@@ -457,6 +478,10 @@ async function main() {
   }
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+// Use realpathSync so macOS /tmp → /private/tmp symlink doesn't break detection.
+const _is_main_sm = (() => {
+  try { return realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url).pathname) } catch { return false }
+})()
+if (_is_main_sm) {
   main().catch(e => { console.error(e); console.log(RESULT_LINES.unknown); process.exit(1) })
 }

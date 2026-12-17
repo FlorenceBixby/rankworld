@@ -17,6 +17,8 @@
  *     Optional env: GITHUB_SERVER_URL, ROLLBACK_DRILL
  */
 
+import { realpathSync } from 'fs'
+
 const CF_ACCOUNT  = process.env.CLOUDFLARE_ACCOUNT_ID
 const CF_TOKEN    = process.env.CLOUDFLARE_API_TOKEN
 const DEPLOY_SHA  = process.env.DEPLOY_SHA
@@ -330,7 +332,7 @@ export async function run_rollback({
       `**Commit:** ${deploy_sha}`,
       `**Run:** ${run_url}`,
       ``,
-      `**Error:** ${id_error?.message}`,
+      `**Error:** could not read deployment ID — see run log for details`,
       ``,
       `**Failed checks:**`,
       ...failures.map(f => `- ${f}`),
@@ -371,7 +373,7 @@ export async function run_rollback({
     ``,
     rb.success
       ? `**Rollback:** ✅ Reverted to deployment \`${prev_id}\``
-      : `**Rollback:** ❌ Failed — ${rb.error}`,
+      : `**Rollback:** ❌ Failed — see run log for details`,
     ``,
     rb.success
       ? `Self-merge is now disabled until Burke closes this issue (re-approval).`
@@ -392,7 +394,11 @@ export async function run_rollback({
 
 // ── main ──────────────────────────────────────────────────────────────────────
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+// Use realpathSync so macOS /tmp → /private/tmp symlink doesn't break detection.
+const _is_main_lc = (() => {
+  try { return realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url).pathname) } catch { return false }
+})()
+if (_is_main_lc) {
   const sub = process.argv[2]
 
   if (sub === 'check') {
@@ -415,23 +421,38 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
       'GITHUB_RUN_ID', 'GITHUB_REPOSITORY',
     )
 
-    // Collect failures list from env (CI passes them via env var if desired,
-    // but the rollback step doesn't re-run checks — it uses what check step reported).
-    // For the issue body, we note that live checks failed (details are in the run log).
     const failures = [`Live checks failed — see run ${RUN_ID} for details`]
 
     const result = await run_rollback({ failures })
 
     if (result.error && !result.issue_url) {
       // Fatal: couldn't read ID and couldn't open issue
-      console.error(`FATAL: ${result.error}`)
+      console.error('FATAL: could not read deployment ID and could not open issue — see run log')
+      process.exit(1)
+    }
+
+    if (result.rolled_back && !result.success) {
+      // Rollback was attempted but failed — site may still be on broken deployment
+      console.error('Rollback failed — site may still be on broken deployment. See GitHub issue.')
       process.exit(1)
     }
 
     process.exit(0)
 
+  } else if (sub === 'current-id') {
+    require_env('CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID')
+
+    try {
+      const id = await get_canonical_deployment_id()
+      console.log(id)
+      process.exit(0)
+    } catch (e) {
+      console.error(`ERROR: could not read canonical deployment ID — see log for details`)
+      process.exit(1)
+    }
+
   } else {
-    console.error('Usage: node scripts/live-check.mjs <check|rollback>')
+    console.error('Usage: node scripts/live-check.mjs <check|rollback|current-id>')
     process.exit(1)
   }
 }

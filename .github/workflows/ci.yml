@@ -177,13 +177,9 @@ jobs:
       - name: Record current production deployment ID
         id: prev-deployment
         run: |
-          RESULT=$(curl -s \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/rankworld/deployments?env=production" \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
-          ID=$(echo "$RESULT" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['result']['canonical_deployment']['id'])" 2>/dev/null || echo "")
+          ID=$(node scripts/live-check.mjs current-id)
           if [ -z "$ID" ]; then
             echo "ERROR: could not read current deployment ID"
-            echo "$RESULT"
             exit 1
           fi
           echo "Current live deployment: $ID"
@@ -237,6 +233,7 @@ jobs:
         run: node scripts/live-check.mjs check
         env:
           DEPLOY_SHA: ${{ github.sha }}
+          ROLLBACK_DRILL: ${{ vars.ROLLBACK_DRILL }}
 
       # ── rollback on live-check failure ────────────────────────────────────
       # Runs even if the live-check step was cancelled or timed out.
