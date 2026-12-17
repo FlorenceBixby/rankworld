@@ -105,3 +105,6 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - P2: add the axe scan and keyboard create+vote run to the repo as a test (supports #27, #28)
 - P2: persona walk reports a persona as `ok: true` even when one of its steps failed
 
+
+
+- 2026-12-17: DONE per-visitor picks on featured brackets (loop/2026-12-17-per-visitor-picks). Follow-up: crowd stats should read from `votes`, not bracket data.

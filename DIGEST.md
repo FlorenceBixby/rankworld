@@ -194,3 +194,24 @@ Focus: Accessibility
 
 ### Next loop
 Focus: Bugs/code health first (P0 per-session picks), then Security
+
+
+## [2026-12-17 10:15 Central] — Loop 1 today — Lens: Bugs and code health
+
+### Needs Burke
+- Nothing new from this loop (no migration; existing `votes` table is used).
+
+### Shipped
+- Featured brackets now keep picks per visitor: the shared bracket row is never written for featured brackets; GET and PUT rebuild each visitor's bracket from their own votes (`replayPicks`).
+- Tests: 2 new (`replayPicks`), bracket suite 23 passed.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (51f873f), CI on main green.
+- `npm audit` could not reach the registry at the start (network outage); not re-run.
+- Full `npm run check` had 1 timing-out test in live-check.test.ts (5s timeout, machine was slow/offline); not touched.
+
+### Persona walk
+- Not run this loop (time lost to a network outage). Friction: none new.
+
+### Next loop
+Focus: Security (PUT rate limit), then UX

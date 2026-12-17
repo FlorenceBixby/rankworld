@@ -55,3 +55,5 @@ Burke approved the loop self-merging its own PRs when ALL of the following hold:
 - If any release is rolled back, self-merge turns off until Burke re-approves
 
 Implemented in `scripts/self-merge.mjs`, invoked from the loop in `docs/LOOP_INSTRUCTIONS.md`.
+
+- 2026-12-17: Featured bracket picks live only in `votes`; bracket row stays pristine. No migration. Rollback: revert the PR (old shared rows were already polluted by earlier picks and are not repaired here).

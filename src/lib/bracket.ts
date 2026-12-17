@@ -161,3 +161,27 @@ export function nanoid(len = 12): string {
   const bytes = crypto.getRandomValues(new Uint8Array(len))
   return Array.from(bytes, b => ALPHABET[b % ALPHABET.length]).join('')
 }
+
+// ─── Per-visitor picks (featured brackets) ───────────────────────────────────
+
+export interface StoredPick {
+  side: string
+  round: number
+  match_idx: number
+  winner_id: string
+}
+
+// Rebuild one visitor's bracket from the untouched base bracket plus their own
+// votes. Earlier rounds replay first so later matchups are seeded before use;
+// picks that no longer fit (e.g. an earlier pick was changed) are skipped.
+export function replayPicks(base: BracketData, picks: StoredPick[]): BracketData {
+  const sideOrder = (s: string) => (s === 'finals' ? 1 : 0)
+  const sorted = [...picks].sort((a, b) =>
+    sideOrder(a.side) - sideOrder(b.side) || a.round - b.round || a.match_idx - b.match_idx)
+  let out = base
+  for (const p of sorted) {
+    if (p.side !== 'left' && p.side !== 'right' && p.side !== 'finals') continue
+    out = advanceTeam(out, p.side, p.round, p.match_idx, { id: p.winner_id, name: '', seed: 0 })
+  }
+  return out
+}

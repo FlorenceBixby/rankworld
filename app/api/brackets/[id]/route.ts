@@ -2,9 +2,10 @@ export const runtime = 'edge'
 
 import { getOrCreateSession, sessionCookie } from '@/lib/session'
 import { getRequestContext } from '@cloudflare/next-on-pages'
-import { advanceTeam } from '@/lib/bracket'
+import { advanceTeam, replayPicks } from '@/lib/bracket'
 import type { Env, BracketData, BracketRow, Team } from '@/lib/types'
 import { verifyTurnstile } from '@/lib/turnstile'
+import { getSessionToken } from '@/lib/session'
 
 const BODY_LIMIT = 32_768
 
@@ -21,6 +22,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   let data: BracketData
   try { data = JSON.parse(row.data) }
   catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
+
+  // Featured brackets are shared starting points: each visitor sees only their own picks.
+  if (row.owner_session === 'featured') {
+    const token = getSessionToken(_req)
+    if (token) {
+      const { results } = await env.DB.prepare(
+        'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
+      ).bind(row.id, token).all()
+      data = replayPicks(data, results ?? [])
+    }
+  }
 
   return Response.json({ bracket: { ...row, data } })
 }
@@ -66,6 +78,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   try { data = JSON.parse(row.data) }
   catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
 
+  const featured = row.owner_session === 'featured'
+  if (featured) {
+    const { results } = await env.DB.prepare(
+      'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
+    ).bind(id, token).all()
+    data = replayPicks(data, results ?? [])
+  }
+
   const updated = advanceTeam(data, side as 'left' | 'right' | 'finals', round, matchIdx, winner)
   if (updated === data) return Response.json({ error: 'Invalid pick' }, { status: 400 })
 
@@ -76,9 +96,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     'INSERT INTO votes (bracket_id, session, side, round, match_idx, winner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bracket_id, session, side, round, match_idx) DO UPDATE SET winner_id = excluded.winner_id, created_at = excluded.created_at'
   ).bind(id, token, side, round, matchIdx, winner.id, now).run()
 
-  await env.DB.prepare('UPDATE brackets SET data = ?, updated_at = ? WHERE id = ?')
-    .bind(JSON.stringify(updated), now, id)
-    .run()
+  // Featured brackets stay pristine; the visitor's picks live only in votes.
+  if (!featured) {
+    await env.DB.prepare('UPDATE brackets SET data = ?, updated_at = ? WHERE id = ?')
+      .bind(JSON.stringify(updated), now, id)
+      .run()
+  }
 
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (isNew) headers.set('Set-Cookie', sessionCookie(token))

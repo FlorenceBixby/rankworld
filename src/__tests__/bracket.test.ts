@@ -186,3 +186,30 @@ describe('advanceTeam pick validation', () => {
     expect(advanceTeam(b, 'finals', 0, 0, b.finals.top!)).toBe(b)
   })
 })
+
+import { replayPicks } from '../lib/bracket'
+
+describe('replayPicks (per-visitor featured picks)', () => {
+  it('applies one visitor picks without touching the base bracket', () => {
+    const base = createBracket('T', 'Other', 8, items(8))
+    const snapshot = JSON.stringify(base)
+    const a = replayPicks(base, [
+      { side: 'left', round: 0, match_idx: 0, winner_id: base.left[0][0].top!.id },
+      { side: 'left', round: 0, match_idx: 1, winner_id: base.left[0][1].top!.id },
+      { side: 'left', round: 1, match_idx: 0, winner_id: base.left[0][0].top!.id },
+    ])
+    expect(a.left[0][0].winner?.id).toBe(base.left[0][0].top!.id)
+    expect(a.finals.top?.id).toBe(base.left[0][0].top!.id)
+    expect(JSON.stringify(base)).toBe(snapshot)
+    // another visitor with no picks sees an empty bracket
+    expect(replayPicks(base, []).left[0][0].winner).toBeNull()
+  })
+  it('skips picks that no longer fit and out-of-order input', () => {
+    const base = createBracket('T', 'Other', 8, items(8))
+    const out = replayPicks(base, [
+      { side: 'left', round: 1, match_idx: 0, winner_id: 'L-t0' },
+      { side: 'bogus', round: 0, match_idx: 0, winner_id: 'x' },
+    ])
+    expect(out.left[1][0].winner).toBeNull()
+  })
+})
