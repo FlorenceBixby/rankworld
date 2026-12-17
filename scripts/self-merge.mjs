@@ -100,28 +100,25 @@ const NEVER_CONTENT = [
 
 const TEST_FILE_RE = /\/__tests__\/|\.test\.[jt]sx?$|\.spec\.[jt]sx?$/
 
-// ── has_uncleared_rollback ────────────────────────────────────────────────────
+// ── uncleared_rollbacks ───────────────────────────────────────────────────────
 
 /**
- * Returns true if CI jobs show that the rollback step ran but no issue was opened.
- * Handles the edge case where rollback_to succeeded but open_issue failed — the
- * off switch (release-rolled-back issue) would be missing even though a rollback happened.
+ * Returns the head SHAs of releases that were rolled back but not yet cleared
+ * by a closed release-rolled-back issue.
  *
- * @param {object[]} ci_jobs     — job objects from the latest main CI run (each has .steps[])
- * @param {object[]} open_issues — open issues with label release-rolled-back
+ * @param {{ head_sha: string, jobs: object[] }[]} runs   — CI runs (each with jobs)
+ * @param {{ state: string, body: string }[]}      issues — release-rolled-back issues (any state)
+ * @returns {string[]} uncleared head SHAs (non-empty → refuse self-merge)
  */
-export function has_uncleared_rollback(ci_jobs, open_issues) {
-  if (open_issues.length > 0) return false
-  for (const job of ci_jobs) {
-    for (const step of (job.steps ?? [])) {
-      if (
-        step.name === 'Rollback if live checks failed' &&
-        step.conclusion !== 'skipped' &&
-        step.conclusion !== null
-      ) return true
-    }
-  }
-  return false
+export function uncleared_rollbacks(runs, issues) {
+  return runs.filter(({ jobs }) => jobs.some(job => {
+    const step = name => (job.steps ?? []).find(s => s.name === name)?.conclusion
+    const rb = step('Rollback if live checks failed')
+    return step('Deploy to production') === 'success' && rb != null && rb !== 'skipped'
+  })).filter(({ head_sha }) => {
+    const mine = issues.filter(i => i.body?.includes(head_sha))
+    return mine.length === 0 || mine.some(i => i.state !== 'closed')
+  }).map(r => r.head_sha)
 }
 
 // ── central midnight ──────────────────────────────────────────────────────────
@@ -216,10 +213,13 @@ export function decide(pr, check_run_items, status_items, open_issues, latest_ma
   if (open_issues.length > 0)
     reasons.push(`self-merge is off: ${open_issues.length} open release-rolled-back issue(s)`)
 
-  // ── Latest main CI ───────────────────────────────────────────────────────────
+  // ── Uncleared rollback ───────────────────────────────────────────────────────
   if (main_run_rolled_back) {
-    reasons.push('latest CI on main triggered a rollback — self-merge suspended until Burke re-approves')
-  } else if (!latest_main_run) {
+    reasons.push("a release was rolled back and Burke hasn't re-approved")
+  }
+
+  // ── Latest main CI ───────────────────────────────────────────────────────────
+  if (!latest_main_run) {
     reasons.push('no CI run found on main')
   } else if (latest_main_run.status === 'in_progress' || latest_main_run.status === 'queued') {
     reasons.push(`CI on main is ${latest_main_run.status} — wait for it to finish`)
@@ -416,14 +416,26 @@ async function main() {
     console.error(`File count mismatch: fetched ${all_files.length}, PR reports ${pr.changed_files}`)
   }
 
-  // Check for uncleared rollback: fetch CI job steps for the latest main run,
-  // then verify the rollback step didn't run without opening an issue.
+  // Check for uncleared rollbacks across all recent main runs (not just latest).
+  // If any release was rolled back and no closed issue covers it, refuse.
+  // Any API error → refuse (never silently skip).
   let main_run_rolled_back = false
-  if (main_run?.id) {
-    try {
-      const jobs_data = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/runs/${main_run.id}/jobs`)
-      main_run_rolled_back = has_uncleared_rollback(jobs_data?.jobs ?? [], open_issues)
-    } catch (_) { /* ignore — conservative: will not set main_run_rolled_back */ }
+  try {
+    const all_runs_data = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=20`)
+    const workflow_runs = all_runs_data.workflow_runs ?? []
+    const runs_with_jobs = await Promise.all(
+      workflow_runs.map(async r => {
+        const jobs_data = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/runs/${r.id}/jobs?filter=all&per_page=100`)
+        return { head_sha: r.head_sha, jobs: jobs_data.jobs ?? [] }
+      })
+    )
+    const all_issues_data = gh_get(`/repos/${OWNER}/${REPO_NAME}/issues?state=all&labels=release-rolled-back&per_page=100`)
+    const all_issues = Array.isArray(all_issues_data) ? all_issues_data : []
+    main_run_rolled_back = uncleared_rollbacks(runs_with_jobs, all_issues).length > 0
+  } catch (e) {
+    console.error(`REFUSE: could not check for uncleared rollbacks — ${e.message}`)
+    console.log(RESULT_LINES.refused)
+    process.exit(1)
   }
 
   // ── decision ─────────────────────────────────────────────────────────────────

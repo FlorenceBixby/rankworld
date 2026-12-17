@@ -433,15 +433,15 @@ if (_is_main_lc) {
 
     const result = await run_rollback({ failures })
 
-    if (result.error && !result.issue_url) {
-      // Fatal: couldn't read ID and couldn't open issue
-      console.error('FATAL: could not read deployment ID and could not open issue — see run log')
+    if (result.rolled_back && !result.success) {
+      // Rollback succeeded but issue couldn't be opened — off switch never tripped
+      console.error('Rolled back, but the issue could not be opened')
       process.exit(1)
     }
 
-    if (result.rolled_back && !result.success) {
-      // Rollback was attempted but failed — site may still be on broken deployment
-      console.error('Rollback failed — site may still be on broken deployment. See GitHub issue.')
+    if (!result.rolled_back && result.error) {
+      // Fatal: couldn't read deployment ID and/or couldn't open issue
+      console.error('FATAL: could not read deployment ID and could not open issue — see run log')
       process.exit(1)
     }
 

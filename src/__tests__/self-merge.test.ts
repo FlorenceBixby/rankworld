@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decide, RESULT_LINES, central_midnight, has_uncleared_rollback } from '../../scripts/self-merge.mjs'
+import { decide, RESULT_LINES, central_midnight, uncleared_rollbacks } from '../../scripts/self-merge.mjs'
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
@@ -302,7 +302,7 @@ describe('decide — latest main CI', () => {
   it('refuses when main_run_rolled_back is true', () => {
     const { allowed, reasons } = call_decide({ main_run_rolled_back: true })
     expect(allowed).toBe(false)
-    expect(reasons.some(r => r.includes('rollback'))).toBe(true)
+    expect(reasons.some(r => r.includes("a release was rolled back and Burke hasn't re-approved"))).toBe(true)
   })
 })
 
@@ -499,35 +499,57 @@ describe('decide — truncated diff', () => {
   })
 })
 
-// ── has_uncleared_rollback (item 1) ───────────────────────────────────────────
+// ── uncleared_rollbacks (item 1) ─────────────────────────────────────────────
 
-describe('has_uncleared_rollback', () => {
-  const rollback_step = { name: 'Rollback if live checks failed', conclusion: 'success', status: 'completed' }
-  const other_step    = { name: 'Live checks', conclusion: 'failure', status: 'completed' }
-  const skipped_step  = { name: 'Rollback if live checks failed', conclusion: 'skipped', status: 'completed' }
+describe('uncleared_rollbacks', () => {
+  const deploy_step   = { name: 'Deploy to production', conclusion: 'success' }
+  const rollback_step = { name: 'Rollback if live checks failed', conclusion: 'success' }
+  const skipped_rb    = { name: 'Rollback if live checks failed', conclusion: 'skipped' }
+  const skipped_dep   = { name: 'Deploy to production', conclusion: 'skipped' }
 
-  it('returns false when ci_jobs is empty', () => {
-    expect(has_uncleared_rollback([], [])).toBe(false)
+  function make_run(sha: string, dep_conclusion: string, rb_conclusion: string | null) {
+    const steps = [{ ...deploy_step, conclusion: dep_conclusion }]
+    if (rb_conclusion !== null) steps.push({ name: 'Rollback if live checks failed', conclusion: rb_conclusion })
+    return { head_sha: sha, jobs: [{ steps }] }
+  }
+
+  it('1. returns [] when no rollback runs', () => {
+    const runs = [make_run('sha_a', 'success', 'skipped'), make_run('sha_b', 'success', 'skipped')]
+    expect(uncleared_rollbacks(runs, [])).toEqual([])
   })
 
-  it('returns false when rollback step was skipped (live checks passed)', () => {
-    const jobs = [{ steps: [other_step, skipped_step] }]
-    expect(has_uncleared_rollback(jobs, [])).toBe(false)
+  it('2. returns [sha] when rollback ran and issue is open (must refuse)', () => {
+    const runs = [make_run('sha_a', 'success', 'success')]
+    const issues = [{ state: 'open', body: 'sha_a' }]
+    expect(uncleared_rollbacks(runs, issues)).toEqual(['sha_a'])
   })
 
-  it('returns true when rollback step ran and no open issue', () => {
-    const jobs = [{ steps: [other_step, rollback_step] }]
-    expect(has_uncleared_rollback(jobs, [])).toBe(true)
+  it('3. returns [] when rollback ran but issue is closed (cleared)', () => {
+    const runs = [make_run('sha_a', 'success', 'success')]
+    const issues = [{ state: 'closed', body: 'sha_a' }]
+    expect(uncleared_rollbacks(runs, issues)).toEqual([])
   })
 
-  it('returns false when rollback step ran but issue IS open (off switch already set)', () => {
-    const jobs = [{ steps: [other_step, rollback_step] }]
-    expect(has_uncleared_rollback(jobs, [{ number: 1 }])).toBe(false)
+  it('4. returns [sha] when rollback ran and NO issue exists (must refuse)', () => {
+    const runs = [make_run('sha_a', 'success', 'success')]
+    expect(uncleared_rollbacks(runs, [])).toEqual(['sha_a'])
   })
 
-  it('returns false when only non-rollback steps ran', () => {
-    const jobs = [{ steps: [other_step, { name: 'Build', conclusion: 'success', status: 'completed' }] }]
-    expect(has_uncleared_rollback(jobs, [])).toBe(false)
+  it('5. rollback two releases ago (sha_A) + good run (sha_B) + no issue → returns [sha_A]', () => {
+    // sha_B is newer (index 0), sha_A is older; sha_A had rollback; sha_B was clean
+    const runs = [make_run('sha_b', 'success', 'skipped'), make_run('sha_a', 'success', 'success')]
+    expect(uncleared_rollbacks(runs, [])).toEqual(['sha_a'])
+  })
+
+  it('6. npm ci failed so Deploy step was skipped — does not count as rollback', () => {
+    const runs = [{ head_sha: 'sha_a', jobs: [{ steps: [skipped_dep, rollback_step] }] }]
+    expect(uncleared_rollbacks(runs, [])).toEqual([])
+  })
+
+  it('7. closed issue for a DIFFERENT sha — sha_A still counts as uncleared (must refuse)', () => {
+    const runs = [make_run('abc123', 'success', 'success')]
+    const issues = [{ state: 'closed', body: 'def456' }]  // body mentions a different sha
+    expect(uncleared_rollbacks(runs, issues)).toEqual(['abc123'])
   })
 })
 
