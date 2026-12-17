@@ -1,54 +1,51 @@
 /**
  * scripts/live-check.mjs
  *
- * Runs read-only live checks against https://rankworld.net and optionally
- * rolls back the Cloudflare Pages production deployment if any check fails.
+ * Two subcommands (called from CI as separate steps):
  *
- * Usage (called from CI):
- *   node scripts/live-check.mjs
+ *   node scripts/live-check.mjs check
+ *     Runs live checks against https://rankworld.net.
+ *     Required env: DEPLOY_SHA, ROLLBACK_DRILL (optional)
+ *     Exit 0 = all checks passed. Exit 1 = checks failed.
  *
- * Required env vars:
- *   DEPLOY_SHA              — the full commit SHA baked into this release
- *   PREV_DEPLOYMENT_ID      — CF Pages deployment ID that was live before this deploy
- *   CLOUDFLARE_API_TOKEN    — CF API token with Cloudflare Pages:Edit scope
- *   CLOUDFLARE_ACCOUNT_ID
- *   GH_TOKEN                — GitHub token with issues:write
- *   GITHUB_RUN_ID           — set by GitHub Actions
- *   GITHUB_SHA              — set by GitHub Actions (same as DEPLOY_SHA, used for issue)
- *   GITHUB_SERVER_URL       — set by GitHub Actions
- *   GITHUB_REPOSITORY       — set by GitHub Actions
- *   ROLLBACK_DRILL          — optional; if "on", checks fail on purpose to prove rollback
- *
- * Exit codes:
- *   0 — all checks passed (or drill was deliberately triggered and rollback succeeded)
- *   1 — checks failed; rollback attempted
+ *   node scripts/live-check.mjs rollback
+ *     Reads current deployment ID, rolls back to PREV_DEPLOYMENT_ID if changed,
+ *     and opens a GitHub issue.  Does NOT re-run live checks.
+ *     Required env: PREV_DEPLOYMENT_ID, CLOUDFLARE_API_TOKEN,
+ *       CLOUDFLARE_ACCOUNT_ID, GH_TOKEN (or GITHUB_TOKEN), GITHUB_RUN_ID,
+ *       GITHUB_REPOSITORY, DEPLOY_SHA
+ *     Optional env: GITHUB_SERVER_URL, ROLLBACK_DRILL
  */
 
-import { execSync } from 'child_process'
+const CF_ACCOUNT  = process.env.CLOUDFLARE_ACCOUNT_ID
+const CF_TOKEN    = process.env.CLOUDFLARE_API_TOKEN
+const DEPLOY_SHA  = process.env.DEPLOY_SHA
+const PREV_ID     = process.env.PREV_DEPLOYMENT_ID
+const GH_TOKEN    = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
+const REPO        = process.env.GITHUB_REPOSITORY
+const RUN_ID      = process.env.GITHUB_RUN_ID
+const SERVER_URL  = process.env.GITHUB_SERVER_URL ?? 'https://github.com'
+const IS_DRILL    = process.env.ROLLBACK_DRILL === 'on'
+const PROJECT     = 'rankworld'
+const PROD_URL    = 'https://rankworld.net'
+const CF_API      = 'https://api.cloudflare.com/client/v4'
+const RETRY_MAX   = 30   // 30 × 10s = 5 minutes (SHA wait)
+const RETRY_WAIT  = 10_000
 
-const CF_ACCOUNT   = process.env.CLOUDFLARE_ACCOUNT_ID
-const CF_TOKEN     = process.env.CLOUDFLARE_API_TOKEN
-const DEPLOY_SHA   = process.env.DEPLOY_SHA
-const PREV_ID      = process.env.PREV_DEPLOYMENT_ID
-const GH_TOKEN     = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
-const REPO         = process.env.GITHUB_REPOSITORY          // owner/repo
-const RUN_ID       = process.env.GITHUB_RUN_ID
-const SERVER_URL   = process.env.GITHUB_SERVER_URL ?? 'https://github.com'
-const IS_DRILL     = process.env.ROLLBACK_DRILL === 'on'
-const PROJECT      = 'rankworld'
-const PROD_URL     = 'https://rankworld.net'
-const CF_API       = 'https://api.cloudflare.com/client/v4'
-const RETRY_MAX    = 30   // 30 × 10s = 5 minutes
-const RETRY_WAIT   = 10_000
+// ── helpers ───────────────────────────────────────────────────────────────────
 
-function require_env(name) {
-  if (!process.env[name]) {
-    console.error(`ERROR: missing required env var ${name}`)
-    process.exit(1)
+function require_env(...names) {
+  for (const name of names) {
+    if (!process.env[name]) {
+      console.error(`ERROR: missing required env var ${name}`)
+      process.exit(1)
+    }
   }
 }
 
-// ── helpers ──────────────────────────────────────────────────────────────────
+async function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms))
+}
 
 async function fetch_cf(path, opts = {}) {
   const r = await fetch(`${CF_API}${path}`, {
@@ -60,9 +57,7 @@ async function fetch_cf(path, opts = {}) {
     },
   })
   const body = await r.json()
-  if (!body.success) {
-    throw new Error(`CF API ${path} failed: ${JSON.stringify(body.errors)}`)
-  }
+  if (!body.success) throw new Error(`CF API ${path} failed: ${JSON.stringify(body.errors)}`)
   return body.result
 }
 
@@ -83,17 +78,35 @@ async function fetch_gh(path, opts = {}) {
   return r.json()
 }
 
-async function sleep(ms) {
-  return new Promise(r => setTimeout(r, ms))
+/** Retry a fn up to `attempts` times, returning its result or throwing after the last. */
+async function with_retries(fn, attempts, delay_ms = 0) {
+  let last_err
+  for (let i = 0; i < attempts; i++) {
+    try { return await fn() } catch (e) {
+      last_err = e
+      if (i < attempts - 1 && delay_ms > 0) await sleep(delay_ms)
+    }
+  }
+  throw last_err
 }
 
-// ── live checks ──────────────────────────────────────────────────────────────
+// ── live checks ───────────────────────────────────────────────────────────────
 
 /**
  * Returns { passed: bool, failures: string[] }
- * Pure-ish: takes a fetcher and retry_delay_ms for testability.
+ * @param {Function} fetcher        - injectable for tests
+ * @param {string}   sha            - expected deploy SHA
+ * @param {boolean}  is_drill       - deliberately fail to prove rollback
+ * @param {number}   retry_delay_ms - delay between SHA poll attempts
+ * @param {number}   check_retries  - retries per individual check (~3 gives blip tolerance)
  */
-export async function run_live_checks(fetcher = fetch, sha = DEPLOY_SHA, is_drill = IS_DRILL, retry_delay_ms = RETRY_WAIT) {
+export async function run_live_checks(
+  fetcher = fetch,
+  sha = DEPLOY_SHA,
+  is_drill = IS_DRILL,
+  retry_delay_ms = RETRY_WAIT,
+  check_retries = 3,
+) {
   const failures = []
 
   if (is_drill) {
@@ -115,76 +128,110 @@ export async function run_live_checks(fetcher = fetch, sha = DEPLOY_SHA, is_dril
     }
     if (i < RETRY_MAX - 1) await sleep(retry_delay_ms)
   }
-  if (!sha_seen) failures.push(`SHA ${sha} never appeared in x-deploy-sha meta tag after ${RETRY_MAX * RETRY_WAIT / 1000}s`)
+  if (!sha_seen) {
+    failures.push(`SHA ${sha} never appeared in x-deploy-sha meta tag after ${RETRY_MAX * RETRY_WAIT / 1000}s`)
+  }
+
+  // helper: run a check with retries; push to failures on final failure
+  async function checked(label, fn) {
+    try {
+      await with_retries(fn, check_retries)
+    } catch (e) {
+      failures.push(`${label}: ${e.message}`)
+    }
+  }
 
   // 2. Real content on /
-  try {
+  await checked('/ content', async () => {
     const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
     const body = await r.text()
-    if (!body.includes('Rank anything')) failures.push('/ missing "Rank anything"')
-    if (!body.includes('rankworld'))    failures.push('/ missing "rankworld"')
-  } catch (e) { failures.push(`/ fetch failed: ${e.message}`) }
+    if (!body.includes('Rank anything')) throw new Error('missing "Rank anything"')
+    if (!body.includes('rankworld'))    throw new Error('missing "rankworld"')
+  })
 
-  // 3. /create
-  try {
+  // 3. /create — check real content
+  await checked('/create content', async () => {
     const r = await fetcher(`${PROD_URL}/create`, { signal: AbortSignal.timeout(15_000) })
-    if (r.status !== 200) failures.push(`/create returned ${r.status}`)
-  } catch (e) { failures.push(`/create fetch failed: ${e.message}`) }
+    if (r.status !== 200) throw new Error(`returned ${r.status}`)
+    const body = await r.text()
+    if (!body.includes('Create')) throw new Error('missing "Create"')
+  })
 
-  // 4. /browse
-  try {
+  // 4. /browse — check real content
+  await checked('/browse content', async () => {
     const r = await fetcher(`${PROD_URL}/browse`, { signal: AbortSignal.timeout(15_000) })
-    if (r.status !== 200) failures.push(`/browse returned ${r.status}`)
-  } catch (e) { failures.push(`/browse fetch failed: ${e.message}`) }
+    if (r.status !== 200) throw new Error(`returned ${r.status}`)
+    const body = await r.text()
+    if (!body.toLowerCase().includes('browse')) throw new Error('missing browse content')
+  })
 
   // 5. /api/brackets — 200 + valid JSON + at least one bracket
-  try {
+  let first_bracket = null
+  await checked('/api/brackets', async () => {
     const r = await fetcher(`${PROD_URL}/api/brackets`, { signal: AbortSignal.timeout(15_000) })
-    if (r.status !== 200) {
-      failures.push(`/api/brackets returned ${r.status}`)
-    } else {
-      const data = await r.json()
-      if (!Array.isArray(data?.brackets)) failures.push('/api/brackets response missing brackets array')
-      else if (data.brackets.length === 0) failures.push('/api/brackets returned empty brackets array')
-    }
-  } catch (e) { failures.push(`/api/brackets fetch failed: ${e.message}`) }
+    if (r.status !== 200) throw new Error(`returned ${r.status}`)
+    const data = await r.json()
+    if (!Array.isArray(data?.brackets)) throw new Error('response missing brackets array')
+    if (data.brackets.length === 0)     throw new Error('returned empty brackets array')
+    first_bracket = data.brackets[0]
+  })
 
-  // 6. One real bracket page — use the first bracket from the API
-  try {
-    const r = await fetcher(`${PROD_URL}/api/brackets`, { signal: AbortSignal.timeout(15_000) })
-    if (r.ok) {
-      const data = await r.json()
-      const first = data?.brackets?.[0]
-      if (first?.id) {
-        const br = await fetcher(`${PROD_URL}/b/${first.id}`, { signal: AbortSignal.timeout(15_000) })
-        if (br.status !== 200) failures.push(`/b/${first.id} returned ${br.status}`)
-      }
+  // 6. One real bracket page — use share_token, verify title on page
+  if (first_bracket !== null) {
+    if (!first_bracket.share_token) {
+      failures.push('bracket page check: first bracket has no share_token')
+    } else {
+      await checked(`bracket page /b/${first_bracket.share_token}`, async () => {
+        const br = await fetcher(`${PROD_URL}/b/${first_bracket.share_token}`, { signal: AbortSignal.timeout(15_000) })
+        if (br.status !== 200) throw new Error(`returned ${br.status}`)
+        if (first_bracket.title) {
+          const body = await br.text()
+          if (!body.includes(first_bracket.title)) throw new Error(`title "${first_bracket.title}" not found on page`)
+        }
+      })
     }
-  } catch (e) { failures.push(`bracket page fetch failed: ${e.message}`) }
+  }
 
   // 7. Security headers
-  try {
+  await checked('security headers', async () => {
     const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
-    if (!r.headers.get('x-frame-options'))        failures.push('X-Frame-Options header missing')
-    if (!r.headers.get('x-content-type-options')) failures.push('X-Content-Type-Options header missing')
-    if (!r.headers.get('strict-transport-security')) failures.push('Strict-Transport-Security header missing')
-  } catch (e) { failures.push(`security header check failed: ${e.message}`) }
+    if (!r.headers.get('x-frame-options'))           throw new Error('X-Frame-Options header missing')
+    if (!r.headers.get('x-content-type-options'))    throw new Error('X-Content-Type-Options header missing')
+    if (!r.headers.get('strict-transport-security')) throw new Error('Strict-Transport-Security header missing')
+  })
 
   // 8. No Turnstile test sitekey on prod
-  try {
+  await checked('no Turnstile test sitekey', async () => {
     const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
     const body = await r.text()
-    if (body.includes('1x00000000000000000000AA')) failures.push('Turnstile TEST sitekey found on rankworld.net')
-  } catch (e) { failures.push(`Turnstile sitekey check failed: ${e.message}`) }
+    if (body.includes('1x00000000000000000000AA')) throw new Error('Turnstile TEST sitekey found on rankworld.net')
+  })
 
   return { passed: failures.length === 0, failures }
 }
 
-// ── rollback ─────────────────────────────────────────────────────────────────
+// ── get canonical deployment ID ───────────────────────────────────────────────
 
 /**
+ * Returns the live canonical deployment ID from the CF Pages project endpoint.
+ * Uses /pages/projects/{project} → result.canonical_deployment.id
+ * This is reliable: unlike the deployments list, `canonical_deployment` reflects
+ * what CF considers currently live (skipped push events don't displace it).
+ */
+export async function get_canonical_deployment_id(cf_fetcher = fetch_cf) {
+  const project = await cf_fetcher(
+    `/accounts/${CF_ACCOUNT}/pages/projects/${PROJECT}`,
+  )
+  const id = project?.canonical_deployment?.id
+  if (!id) throw new Error('Could not read canonical_deployment.id from CF Pages project')
+  return id
+}
+
+// ── rollback ──────────────────────────────────────────────────────────────────
+
+/**
+ * Rolls back to deployment_id and confirms via the project's canonical_deployment.
  * Returns { success: bool, error?: string }
- * Exported for tests; takes optional CF fetcher.
  */
 export async function rollback_to(deployment_id, cf_fetcher = fetch_cf, poll_delay_ms = 5_000) {
   try {
@@ -193,17 +240,13 @@ export async function rollback_to(deployment_id, cf_fetcher = fetch_cf, poll_del
       `/accounts/${CF_ACCOUNT}/pages/projects/${PROJECT}/deployments/${deployment_id}/rollback`,
       { method: 'POST' },
     )
-    // Confirm it's live
+    // Confirm via canonical_deployment.id (not deployments[0])
     for (let i = 0; i < 12; i++) {
       await sleep(poll_delay_ms)
       try {
-        const deployments = await cf_fetcher(
-          `/accounts/${CF_ACCOUNT}/pages/projects/${PROJECT}/deployments?env=production`,
-        )
-        const live = Array.isArray(deployments) ? deployments[0] : deployments
-        if (live?.id === deployment_id && live?.latest_stage?.status === 'success') {
+        const live_id = await get_canonical_deployment_id(cf_fetcher)
+        if (live_id === deployment_id) {
           console.log(`Rollback confirmed: deployment ${deployment_id} is live`)
-          // Quick site check
           const r = await fetch(`${PROD_URL}/`, { signal: AbortSignal.timeout(10_000) })
           if (r.ok) return { success: true }
           return { success: false, error: 'rollback deployed but site not answering' }
@@ -216,80 +259,118 @@ export async function rollback_to(deployment_id, cf_fetcher = fetch_cf, poll_del
   }
 }
 
-// ── get current deployment ID ─────────────────────────────────────────────────
+// ── open issue with retry ─────────────────────────────────────────────────────
 
-export async function get_live_deployment_id(cf_fetcher = fetch_cf) {
-  const deployments = await cf_fetcher(
-    `/accounts/${CF_ACCOUNT}/pages/projects/${PROJECT}/deployments?env=production`,
-  )
-  const live = Array.isArray(deployments) ? deployments[0] : deployments
-  if (!live?.id) throw new Error('Could not determine live deployment ID')
-  return live.id
-}
-
-// ── open GitHub issue ─────────────────────────────────────────────────────────
-
-async function open_issue(title, body) {
-  const [owner, repo] = REPO.split('/')
-  return fetch_gh(`/repos/${owner}/${repo}/issues`, {
-    method: 'POST',
-    body: JSON.stringify({
-      title,
-      body,
-      labels: ['release-rolled-back'],
+async function open_issue_with_retry(title, body, gh_fetcher, retries = 3) {
+  const [owner, repo] = (REPO ?? '').split('/')
+  return with_retries(
+    () => gh_fetcher(`/repos/${owner}/${repo}/issues`, {
+      method: 'POST',
+      body: JSON.stringify({ title, body, labels: ['release-rolled-back'] }),
     }),
-  })
+    retries,
+    2_000,
+  )
 }
 
-// ── main ──────────────────────────────────────────────────────────────────────
+// ── run_rollback (exported for tests) ────────────────────────────────────────
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
-  ;['DEPLOY_SHA','PREV_DEPLOYMENT_ID','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID',
-    'GH_TOKEN','GITHUB_RUN_ID','GITHUB_REPOSITORY'].forEach(require_env)
+/**
+ * Full post-deploy rollback flow: compare IDs, rollback if changed, open issue.
+ * Does NOT re-run live checks (the caller / CI step already has the failures list).
+ *
+ * @param {object} opts
+ *   prev_id        — deployment ID that was live before the deploy
+ *   deploy_sha     — commit SHA of the deploy (for issue body)
+ *   is_drill       — if true, prefix issue title with "DRILL: "
+ *   run_id         — CI run ID for issue body link
+ *   server_url     — GitHub server URL
+ *   repo           — "owner/repo"
+ *   cf_fetcher     — injectable CF API fetcher (for tests)
+ *   gh_fetcher     — injectable GitHub API fetcher (for tests)
+ *   failures       — string[] of live check failures
+ *   poll_delay_ms  — delay between rollback confirmation polls
+ *   sleep_fn       — injectable sleep (for tests)
+ * @returns {{ rolled_back: bool, issue_url?: string, error?: string }}
+ */
+export async function run_rollback({
+  prev_id = PREV_ID,
+  deploy_sha = DEPLOY_SHA,
+  is_drill = IS_DRILL,
+  run_id = RUN_ID,
+  server_url = SERVER_URL,
+  repo = REPO,
+  cf_fetcher = fetch_cf,
+  gh_fetcher = fetch_gh,
+  failures = [],
+  poll_delay_ms = 5_000,
+  sleep_fn = sleep,
+} = {}) {
+  const run_url = repo ? `${server_url}/${repo}/actions/runs/${run_id}` : `run ${run_id}`
+  const sha_short = (deploy_sha ?? '').slice(0, 7) || 'unknown'
+  const prefix = is_drill ? 'DRILL: ' : ''
 
-  const run_url = `${SERVER_URL}/${REPO}/actions/runs/${RUN_ID}`
-
-  const { passed, failures } = await run_live_checks()
-
-  if (passed) {
-    console.log('✅ All live checks passed.')
-    process.exit(0)
-  }
-
-  console.error(`\n❌ Live checks failed:\n${failures.map(f => `  - ${f}`).join('\n')}`)
-
-  // Only roll back if the new deployment actually landed.
-  // If PREV_DEPLOYMENT_ID is still live, nothing changed — don't touch it.
+  // Read current canonical deployment ID with 3 retries
   let current_id
-  try {
-    current_id = await get_live_deployment_id()
-  } catch (e) {
-    console.error(`Could not read current deployment ID: ${e.message}`)
-    console.error('Skipping rollback (cannot confirm anything changed)')
-    process.exit(1)
+  let id_error
+  for (let i = 0; i < 3; i++) {
+    try {
+      current_id = await get_canonical_deployment_id(cf_fetcher)
+      break
+    } catch (e) {
+      id_error = e
+      if (i < 2) await sleep_fn(2_000)
+    }
   }
 
-  if (current_id === PREV_ID) {
-    console.log(`Live deployment is still ${PREV_ID} — wrangler deploy failed; no rollback needed`)
-    process.exit(1)
+  if (!current_id) {
+    // Could not read live ID — open a loud issue, then fail
+    const title = `${prefix}ROLLBACK SKIPPED — could not read current deployment`
+    const body = [
+      `**Commit:** ${deploy_sha}`,
+      `**Run:** ${run_url}`,
+      ``,
+      `**Error:** ${id_error?.message}`,
+      ``,
+      `**Failed checks:**`,
+      ...failures.map(f => `- ${f}`),
+      ``,
+      `⚠️  Could not determine whether the new deployment is live. Manual intervention required.`,
+    ].join('\n')
+
+    let issue_url
+    try {
+      const issue = await open_issue_with_retry(title, body, gh_fetcher, 3)
+      issue_url = issue.html_url
+      console.error(`LOUD ISSUE OPENED: ${issue_url}`)
+    } catch (ie) {
+      console.error(`CRITICAL: could not read deployment ID AND could not open issue: ${ie.message}`)
+      return { rolled_back: false, error: `could not read deployment ID: ${id_error?.message}; also failed to open issue: ${ie.message}` }
+    }
+    return { rolled_back: false, error: `could not read deployment ID: ${id_error?.message}`, issue_url }
   }
 
-  const rb = await rollback_to(PREV_ID)
+  if (current_id === prev_id) {
+    console.log(`Live deployment is still ${prev_id} — deploy failed before changing prod; no rollback needed`)
+    return { rolled_back: false }
+  }
 
-  const prefix = IS_DRILL ? 'DRILL: ' : ''
+  // Rollback
+  const rb = await rollback_to(prev_id, cf_fetcher, poll_delay_ms)
+
   const title = rb.success
-    ? `${prefix}Release rolled back — ${GITHUB_SHA?.slice(0, 7) ?? DEPLOY_SHA.slice(0, 7)}`
-    : `${prefix}Rollback FAILED — ${GITHUB_SHA?.slice(0, 7) ?? DEPLOY_SHA.slice(0, 7)}`
+    ? `${prefix}Release rolled back — ${sha_short}`
+    : `${prefix}Rollback FAILED — ${sha_short}`
 
-  const body = [
-    `**Commit:** ${DEPLOY_SHA}`,
+  const issue_body = [
+    `**Commit:** ${deploy_sha}`,
     `**Run:** ${run_url}`,
     ``,
     `**Failed checks:**`,
     ...failures.map(f => `- ${f}`),
     ``,
     rb.success
-      ? `**Rollback:** ✅ Reverted to deployment \`${PREV_ID}\``
+      ? `**Rollback:** ✅ Reverted to deployment \`${prev_id}\``
       : `**Rollback:** ❌ Failed — ${rb.error}`,
     ``,
     rb.success
@@ -297,12 +378,60 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
       : `⚠️  Rollback failed. Manual intervention required.`,
   ].join('\n')
 
+  let issue_url
   try {
-    const issue = await open_issue(title, body)
-    console.log(`Issue opened: ${issue.html_url}`)
+    const issue = await open_issue_with_retry(title, issue_body, gh_fetcher, 3)
+    issue_url = issue.html_url
+    console.log(`Issue opened: ${issue_url}`)
   } catch (e) {
     console.error(`Could not open issue: ${e.message}`)
   }
 
-  process.exit(1)
+  return { rolled_back: true, success: rb.success, issue_url }
+}
+
+// ── main ──────────────────────────────────────────────────────────────────────
+
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  const sub = process.argv[2]
+
+  if (sub === 'check') {
+    require_env('DEPLOY_SHA')
+
+    const { passed, failures } = await run_live_checks()
+
+    if (passed) {
+      console.log('✅ All live checks passed.')
+      process.exit(0)
+    }
+
+    console.error(`\n❌ Live checks failed:\n${failures.map(f => `  - ${f}`).join('\n')}`)
+    process.exit(1)
+
+  } else if (sub === 'rollback') {
+    require_env(
+      'DEPLOY_SHA', 'PREV_DEPLOYMENT_ID',
+      'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
+      'GITHUB_RUN_ID', 'GITHUB_REPOSITORY',
+    )
+
+    // Collect failures list from env (CI passes them via env var if desired,
+    // but the rollback step doesn't re-run checks — it uses what check step reported).
+    // For the issue body, we note that live checks failed (details are in the run log).
+    const failures = [`Live checks failed — see run ${RUN_ID} for details`]
+
+    const result = await run_rollback({ failures })
+
+    if (result.error && !result.issue_url) {
+      // Fatal: couldn't read ID and couldn't open issue
+      console.error(`FATAL: ${result.error}`)
+      process.exit(1)
+    }
+
+    process.exit(0)
+
+  } else {
+    console.error('Usage: node scripts/live-check.mjs <check|rollback>')
+    process.exit(1)
+  }
 }

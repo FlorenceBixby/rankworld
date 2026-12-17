@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
-import { run_live_checks, rollback_to } from '../../scripts/live-check.mjs'
+import {
+  run_live_checks,
+  rollback_to,
+  get_canonical_deployment_id,
+  run_rollback,
+} from '../../scripts/live-check.mjs'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -9,7 +14,6 @@ const GOOD_HEADERS = {
   'strict-transport-security': 'max-age=63072000',
 }
 
-// No default security headers — callers pass exactly what they want.
 function make_response(status: number, body: string, headers: Record<string, string> = {}) {
   const h = new Headers(headers)
   return {
@@ -33,30 +37,31 @@ function good_home(sha = SHA) {
 
 function good_api() {
   return make_response(200,
-    JSON.stringify({ brackets: [{ id: 'test-id', title: 'Test' }] }))
+    JSON.stringify({ brackets: [{ id: 'test-id', share_token: 'tok123', title: 'Test Bracket' }] }))
 }
 
 function good_bracket() {
-  return make_response(200, '<html><body>bracket page</body></html>')
+  return make_response(200, '<html><body>Test Bracket page content</body></html>')
 }
 
 /** Fetcher that returns good responses for all URLs. */
 function good_fetcher() {
   return vi.fn(async (url: string) => {
     if (url.includes('/api/brackets')) return good_api()
-    if (url.includes('/b/')) return good_bracket()
-    if (url.includes('/create') || url.includes('/browse')) return make_response(200, 'ok')
+    if (url.includes('/b/tok123')) return good_bracket()
+    if (url.includes('/create')) return make_response(200, '<html>Create a Tournament</html>', GOOD_HEADERS)
+    if (url.includes('/browse')) return make_response(200, '<html>Browse Brackets</html>', GOOD_HEADERS)
     return good_home()
   })
 }
 
-// ── live checks ───────────────────────────────────────────────────────────────
-
 const FAST = 0  // zero retry delay for unit tests
+
+// ── run_live_checks ───────────────────────────────────────────────────────────
 
 describe('run_live_checks', () => {
   it('passes when all checks succeed', async () => {
-    const { passed, failures } = await run_live_checks(good_fetcher() as any, SHA, false, FAST)
+    const { passed, failures } = await run_live_checks(good_fetcher() as any, SHA, false, FAST, 1)
     expect(passed).toBe(true)
     expect(failures).toHaveLength(0)
   })
@@ -65,14 +70,14 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/')) return good_bracket()
-      if (url.includes('/create') || url.includes('/browse')) return make_response(200, 'ok')
-      // Home page never shows the SHA
+      if (url.includes('/create')) return make_response(200, 'Create something', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse here', GOOD_HEADERS)
       return make_response(200,
         '<html><body>Rank anything, rankworld</body></html>',
-        { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'x' },
+        GOOD_HEADERS,
       )
     })
-    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST)
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
     expect(passed).toBe(false)
     expect(failures.some(f => f.includes('never appeared'))).toBe(true)
   })
@@ -80,15 +85,16 @@ describe('run_live_checks', () => {
   it('fails when "Rank anything" is absent', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
-      if (url.includes('/b/') || url.includes('/create') || url.includes('/browse'))
-        return make_response(200, 'ok')
+      if (url.includes('/b/')) return good_bracket()
+      if (url.includes('/create')) return make_response(200, 'Create something', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse here', GOOD_HEADERS)
       return make_response(200,
         `<meta name="x-deploy-sha" content="${SHA}"/>` +
         '<html><body>Welcome to rankworld</body></html>',
-        { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'x' },
+        GOOD_HEADERS,
       )
     })
-    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST)
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
     expect(passed).toBe(false)
     expect(failures.some(f => f.includes('"Rank anything"'))).toBe(true)
   })
@@ -96,11 +102,12 @@ describe('run_live_checks', () => {
   it('fails when /api/brackets returns empty array', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return make_response(200, JSON.stringify({ brackets: [] }))
-      if (url.includes('/b/') || url.includes('/create') || url.includes('/browse'))
-        return make_response(200, 'ok')
+      if (url.includes('/b/')) return good_bracket()
+      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
       return good_home()
     })
-    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST)
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
     expect(passed).toBe(false)
     expect(failures.some(f => f.includes('empty brackets array'))).toBe(true)
   })
@@ -108,15 +115,15 @@ describe('run_live_checks', () => {
   it('fails when a security header is missing', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
-      if (url.includes('/b/') || url.includes('/create') || url.includes('/browse'))
-        return make_response(200, 'ok')
-      // Missing strict-transport-security
+      if (url.includes('/b/')) return good_bracket()
+      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
       return make_response(200,
         `<meta name="x-deploy-sha" content="${SHA}"/>Rank anything rankworld`,
         { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' },
       )
     })
-    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST)
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
     expect(passed).toBe(false)
     expect(failures.some(f => f.includes('Strict-Transport-Security'))).toBe(true)
   })
@@ -124,43 +131,148 @@ describe('run_live_checks', () => {
   it('fails when Turnstile test sitekey is present', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
-      if (url.includes('/b/') || url.includes('/create') || url.includes('/browse'))
-        return make_response(200, 'ok')
+      if (url.includes('/b/')) return good_bracket()
+      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
       return make_response(200,
         `<meta name="x-deploy-sha" content="${SHA}"/>` +
         `Rank anything rankworld 1x00000000000000000000AA`,
-        { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'x' },
+        GOOD_HEADERS,
       )
     })
-    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST)
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
     expect(passed).toBe(false)
     expect(failures.some(f => f.includes('TEST sitekey'))).toBe(true)
   })
 
   it('fails deliberately in drill mode', async () => {
-    const { passed, failures } = await run_live_checks(good_fetcher() as any, SHA, true, FAST)
+    const { passed, failures } = await run_live_checks(good_fetcher() as any, SHA, true, FAST, 1)
     expect(passed).toBe(false)
     expect(failures.some(f => f.startsWith('DRILL:'))).toBe(true)
   })
+
+  // item 4: single blip tolerated (check_retries=3)
+  it('tolerates a single blip per check and still passes', async () => {
+    let call_count = 0
+    const fetcher = vi.fn(async (url: string) => {
+      call_count++
+      if (url.includes('/api/brackets')) return good_api()
+      if (url.includes('/b/tok123')) return good_bracket()
+      if (url.includes('/create')) {
+        // Fail the first attempt for /create, succeed on retry
+        if (call_count <= 3) throw new Error('temporary blip')
+        return make_response(200, 'Create something', GOOD_HEADERS)
+      }
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      return good_home()
+    })
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 3)
+    // With 3 retries the blip should be absorbed
+    expect(failures.filter(f => f.includes('/create'))).toHaveLength(0)
+  })
+
+  // item 6: bracket uses share_token and verifies title
+  it('uses share_token for bracket URL and checks title', async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('/api/brackets')) return good_api()
+      if (url.includes('/b/tok123'))
+        return make_response(200, '<html>Test Bracket</html>', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      return good_home()
+    })
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
+    // Should have been called with /b/tok123
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/b/tok123'), expect.anything())
+    expect(failures.filter(f => f.includes('tok123'))).toHaveLength(0)
+  })
+
+  it('fails when bracket has no share_token', async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('/api/brackets'))
+        return make_response(200, JSON.stringify({ brackets: [{ id: 'test-id', title: 'No Token' }] }))
+      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      return good_home()
+    })
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
+    expect(passed).toBe(false)
+    expect(failures.some(f => f.includes('no share_token'))).toBe(true)
+  })
+
+  it('fails when /create is missing "Create"', async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('/api/brackets')) return good_api()
+      if (url.includes('/b/tok123')) return good_bracket()
+      if (url.includes('/create')) return make_response(200, '<html>Welcome!</html>', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      return good_home()
+    })
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
+    expect(passed).toBe(false)
+    expect(failures.some(f => f.includes('/create') && f.includes('Create'))).toBe(true)
+  })
+
+  it('fails when /browse is missing browse content', async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('/api/brackets')) return good_api()
+      if (url.includes('/b/tok123')) return good_bracket()
+      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, '<html>Welcome!</html>', GOOD_HEADERS)
+      return good_home()
+    })
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
+    expect(passed).toBe(false)
+    expect(failures.some(f => f.includes('/browse'))).toBe(true)
+  })
 })
 
-// ── rollback ──────────────────────────────────────────────────────────────────
+// ── get_canonical_deployment_id ───────────────────────────────────────────────
+
+describe('get_canonical_deployment_id', () => {
+  // item 2: fixture shaped like real CF API — skipped entries first
+  it('returns canonical_deployment.id from project endpoint, not deployments[0]', async () => {
+    const cf_fetcher = vi.fn(async (path: string) => {
+      if (path.includes('/deployments')) {
+        // Real-world: github:push skipped deployment appears first
+        return [
+          { id: 'deploy-skipped-push', latest_stage: { status: 'skipped' } },
+          { id: 'deploy-real-live',    latest_stage: { status: 'success' } },
+        ]
+      }
+      // Project endpoint: canonical_deployment points to the real live one
+      return {
+        canonical_deployment: { id: 'deploy-real-live' },
+        name: 'rankworld',
+      }
+    })
+    const id = await get_canonical_deployment_id(cf_fetcher as any)
+    expect(id).toBe('deploy-real-live')
+    // Must have called the project endpoint, not the deployments list
+    expect(cf_fetcher).toHaveBeenCalledWith(expect.stringContaining('/pages/projects/rankworld'))
+    expect(cf_fetcher).not.toHaveBeenCalledWith(expect.stringContaining('/deployments'), expect.anything())
+  })
+
+  it('throws if canonical_deployment.id is absent', async () => {
+    const cf_fetcher = vi.fn(async () => ({ name: 'rankworld' }))
+    await expect(get_canonical_deployment_id(cf_fetcher as any)).rejects.toThrow('canonical_deployment')
+  })
+})
+
+// ── rollback_to ───────────────────────────────────────────────────────────────
 
 describe('rollback_to', () => {
   const TARGET_ID = 'deploy-abc123'
 
-  it('succeeds when CF confirms the deployment is live and site answers', async () => {
+  it('succeeds when CF confirms via canonical_deployment that target is live', async () => {
     const cf_fetcher = vi.fn(async (path: string, opts?: unknown) => {
-      if ((opts as any)?.method === 'POST') return {}  // rollback call
-      // Status check: returns target deployment as live
-      return [{ id: TARGET_ID, latest_stage: { status: 'success' } }]
+      if ((opts as any)?.method === 'POST') return {}
+      // Project endpoint: canonical_deployment reflects the rolled-back deployment
+      return { canonical_deployment: { id: TARGET_ID } }
     })
-    // Patch global fetch for the site check inside rollback_to
     const orig = global.fetch
     global.fetch = vi.fn(async () => ({ ok: true } as Response))
-
     const result = await rollback_to(TARGET_ID, cf_fetcher as any, 0)
-
     global.fetch = orig
     expect(result.success).toBe(true)
   })
@@ -175,25 +287,177 @@ describe('rollback_to', () => {
   it('fails when site does not answer after rollback', async () => {
     const cf_fetcher = vi.fn(async (path: string, opts?: unknown) => {
       if ((opts as any)?.method === 'POST') return {}
-      return [{ id: TARGET_ID, latest_stage: { status: 'success' } }]
+      return { canonical_deployment: { id: TARGET_ID } }
     })
     const orig = global.fetch
     global.fetch = vi.fn(async () => ({ ok: false, status: 503 } as Response))
-
     const result = await rollback_to(TARGET_ID, cf_fetcher as any, 0)
-
     global.fetch = orig
     expect(result.success).toBe(false)
     expect(result.error).toContain('not answering')
   })
+})
 
-  it('no rollback when deploy failed and live ID matches prev ID (nothing changed)', async () => {
-    // This tests the guard in live-check.mjs main():
-    // if current_id === PREV_ID, skip rollback.
-    // We test it indirectly via the rollback_to function not being called.
-    // The logic lives in main() so we just document the invariant here and
-    // verify rollback_to itself does the right thing when called with the target.
-    // (The main()-level guard is integration-tested in CI.)
-    expect(true).toBe(true)  // invariant is documented above
+// ── run_rollback ──────────────────────────────────────────────────────────────
+
+describe('run_rollback', () => {
+  const PREV = 'deploy-prev-id'
+  const SHA_FULL = 'abc1234567890abc1234567890abc1234567890ab'
+
+  function make_cf(canonical_id: string) {
+    return vi.fn(async (path: string, opts?: unknown) => {
+      if ((opts as any)?.method === 'POST') return {}   // rollback POST
+      return { canonical_deployment: { id: canonical_id } }  // project GET
+    })
+  }
+
+  function make_gh() {
+    const calls: { title: string; body: string; labels: string[] }[] = []
+    const fetcher = vi.fn(async (_path: string, opts?: unknown) => {
+      const b = JSON.parse((opts as any)?.body ?? '{}')
+      calls.push(b)
+      return { html_url: 'https://github.com/issues/1', number: 1 }
+    })
+    return { fetcher, calls }
+  }
+
+  // item 1: check fails → rollback → issue with correct title/label/body
+  it('opens issue with rolled-back title containing deploy_sha when rollback succeeds', async () => {
+    const { fetcher: gh_fetcher, calls } = make_gh()
+    // Before rollback: canonical shows new deploy (not PREV) → rollback needed
+    // After rollback: canonical shows PREV → confirmed
+    let call_count = 0
+    const cf = vi.fn(async (path: string, opts?: unknown) => {
+      call_count++
+      if ((opts as any)?.method === 'POST') return {}   // rollback POST
+      // First call: check current ID → different from PREV (new deploy is live)
+      // Subsequent calls: canonical shows PREV (rollback confirmed)
+      if (call_count === 1) return { canonical_deployment: { id: 'deploy-new-id' } }
+      return { canonical_deployment: { id: PREV } }
+    })
+    const orig = global.fetch
+    global.fetch = vi.fn(async () => ({ ok: true } as Response))
+
+    const result = await run_rollback({
+      prev_id: PREV,
+      deploy_sha: SHA_FULL,
+      is_drill: false,
+      run_id: 'run-123',
+      server_url: 'https://github.com',
+      repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any,
+      gh_fetcher: gh_fetcher as any,
+      failures: ['/ content: missing "Rank anything"'],
+      poll_delay_ms: 0,
+      sleep_fn: async () => {},
+    })
+
+    global.fetch = orig
+    expect(result.rolled_back).toBe(true)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls[0].title).toMatch(/rolled back/i)
+    expect(calls[0].labels).toContain('release-rolled-back')
+    expect(calls[0].body).toContain(SHA_FULL)
+  })
+
+  it('opens ROLLBACK FAILED issue when rollback times out', async () => {
+    const { fetcher: gh_fetcher, calls } = make_gh()
+    // CF: canonical_deployment always returns a different ID → rollback never confirmed
+    const cf = vi.fn(async (path: string, opts?: unknown) => {
+      if ((opts as any)?.method === 'POST') return {}
+      return { canonical_deployment: { id: 'some-other-id' } }
+    })
+    const orig = global.fetch
+    global.fetch = vi.fn(async () => ({ ok: true } as Response))
+
+    await run_rollback({
+      prev_id: PREV,
+      deploy_sha: SHA_FULL,
+      is_drill: false,
+      run_id: 'run-123',
+      server_url: 'https://github.com',
+      repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any,
+      gh_fetcher: gh_fetcher as any,
+      failures: ['test failure'],
+      poll_delay_ms: 0,
+      sleep_fn: async () => {},
+    })
+
+    global.fetch = orig
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls[0].title).toMatch(/FAILED/i)
+    expect(calls[0].labels).toContain('release-rolled-back')
+  })
+
+  // item 3: can't read live ID → loud issue
+  it('opens loud issue when CF API always fails to return canonical deployment ID', async () => {
+    const { fetcher: gh_fetcher, calls } = make_gh()
+    const cf = vi.fn(async () => { throw new Error('CF API down') })
+
+    const result = await run_rollback({
+      prev_id: PREV,
+      deploy_sha: SHA_FULL,
+      is_drill: false,
+      run_id: 'run-123',
+      server_url: 'https://github.com',
+      repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any,
+      gh_fetcher: gh_fetcher as any,
+      failures: ['test failure'],
+      poll_delay_ms: 0,
+      sleep_fn: async () => {},
+    })
+
+    expect(result.rolled_back).toBe(false)
+    expect(result.issue_url).toBeTruthy()
+    expect(calls[0].title).toMatch(/ROLLBACK SKIPPED/i)
+  })
+
+  // item 3: gh also fails → error without issue_url
+  it('returns error when both CF and GH fail', async () => {
+    const cf = vi.fn(async () => { throw new Error('CF API down') })
+    const gh_fetcher = vi.fn(async () => { throw new Error('GH API down') })
+
+    const result = await run_rollback({
+      prev_id: PREV,
+      deploy_sha: SHA_FULL,
+      is_drill: false,
+      run_id: 'run-123',
+      server_url: 'https://github.com',
+      repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any,
+      gh_fetcher: gh_fetcher as any,
+      failures: [],
+      poll_delay_ms: 0,
+      sleep_fn: async () => {},
+    })
+
+    expect(result.rolled_back).toBe(false)
+    expect(result.issue_url).toBeUndefined()
+    expect(result.error).toContain('CF API down')
+  })
+
+  it('skips rollback when current ID equals prev ID (deploy failed before changing prod)', async () => {
+    const { fetcher: gh_fetcher, calls } = make_gh()
+    // canonical_deployment returns same ID as PREV → nothing changed
+    const cf = make_cf(PREV)
+
+    const result = await run_rollback({
+      prev_id: PREV,
+      deploy_sha: SHA_FULL,
+      is_drill: false,
+      run_id: 'run-123',
+      server_url: 'https://github.com',
+      repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any,
+      gh_fetcher: gh_fetcher as any,
+      failures: [],
+      poll_delay_ms: 0,
+      sleep_fn: async () => {},
+    })
+
+    expect(result.rolled_back).toBe(false)
+    expect(calls).toHaveLength(0)  // no issue opened
   })
 })

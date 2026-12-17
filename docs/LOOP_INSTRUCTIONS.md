@@ -51,18 +51,26 @@ clears.
 
 ```bash
 git fetch origin main
-node <(git show origin/main:scripts/self-merge.mjs) <pr_number>
+TMPFILE=$(mktemp /tmp/self-merge-XXXXXX.mjs) && \
+  git show origin/main:scripts/self-merge.mjs > "$TMPFILE" && \
+  node "$TMPFILE" <pr_number>; rm -f "$TMPFILE"
 ```
+
+Do NOT use `node <(git show ...)` — process substitution creates a `/dev/fd/N` path that
+doesn't match `import.meta.url`, so `main()` never runs.
 
 Never edit `self-merge.mjs` or its test to make a merge pass. Record any
 exception Burke grants in `docs/DECISIONS.md`.
 
 ## Live checks and rollback
 
-After every production deploy, CI runs `scripts/live-check.mjs`. If live
-checks fail:
+After every production deploy, CI runs `node scripts/live-check.mjs check`.
+If live checks fail, CI runs `node scripts/live-check.mjs rollback`. If a
+rollback occurs:
 
-1. CI automatically rolls back to the previous deployment.
+1. CI rolls back to the deployment ID recorded before the deploy started.
+   The ID comes from the CF Pages project's `canonical_deployment.id` (not
+   `deployments[0]`, which can be a skipped push entry).
 2. CI opens a GitHub issue with the `release-rolled-back` label.
 3. **Self-merge turns off** until Burke explicitly re-approves it and the
    issue is closed. Record this in `docs/DECISIONS.md`.

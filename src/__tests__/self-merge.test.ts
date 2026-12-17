@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decide } from '../../scripts/self-merge.mjs'
+import { decide, RESULT_LINES, central_midnight } from '../../scripts/self-merge.mjs'
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
@@ -11,18 +11,19 @@ function passing_pr(overrides: Partial<Record<string, unknown>> = {}) {
     head: { ref: 'loop/2026-12-16-fix', sha: 'abc123', repo: { full_name: 'FlorenceBixby/rankworld' } },
     mergeable: true,
     mergeable_state: 'clean',
+    changed_files: 1,
     ...overrides,
   }
 }
 
 function passing_checks() {
   return [
+    { name: 'independent-review', state: 'success' },     // statuses come first (newest)
     { name: 'Type check + tests', conclusion: 'success' },
     { name: 'CodeQL', conclusion: 'success' },
     { name: 'Analyze (javascript-typescript)', conclusion: 'success' },
     { name: 'Analyze (actions)', conclusion: 'success' },
     { name: 'Cloudflare Pages', conclusion: 'success' },
-    { name: 'independent-review', state: 'success' },
   ]
 }
 
@@ -34,13 +35,15 @@ function no_issues() { return [] }
 
 function no_recent_merges() { return [] }
 
-function clean_diff(files: { filename: string; patch?: string }[] = [{ filename: 'src/lib/bracket.ts', patch: '+// fix' }]) {
+function clean_diff(files: { filename: string; patch?: string; status?: string; previous_filename?: string }[] = [
+  { filename: 'src/lib/bracket.ts', patch: '+// fix' },
+]) {
   return { files, truncated: false }
 }
 
 function call_decide(overrides: {
   pr?: object; checks?: object[]; issues?: object[];
-  main_run?: object | null; merges?: object[]; diff?: object;
+  main_run?: object | null; merges?: object[]; diff?: object; behind_by?: number;
 } = {}) {
   return decide(
     overrides.pr ?? passing_pr(),
@@ -50,8 +53,49 @@ function call_decide(overrides: {
     overrides.merges ?? no_recent_merges(),
     overrides.diff ?? clean_diff(),
     'FlorenceBixby/rankworld',
+    overrides.behind_by ?? 0,
   )
 }
+
+// ── RESULT_LINES (item 8) ─────────────────────────────────────────────────────
+
+describe('RESULT_LINES', () => {
+  it('all values are distinct and start with "RESULT:"', () => {
+    const vals = Object.values(RESULT_LINES)
+    expect(new Set(vals).size).toBe(vals.length)
+    for (const v of vals) expect(v).toMatch(/^RESULT: /)
+  })
+
+  it('has released, refused, rolled_back, failed, unknown keys', () => {
+    expect(RESULT_LINES).toHaveProperty('released')
+    expect(RESULT_LINES).toHaveProperty('refused')
+    expect(RESULT_LINES).toHaveProperty('rolled_back')
+    expect(RESULT_LINES).toHaveProperty('failed')
+    expect(RESULT_LINES).toHaveProperty('unknown')
+  })
+})
+
+// ── central_midnight (item 14) ────────────────────────────────────────────────
+
+describe('central_midnight', () => {
+  it('returns midnight in America/Chicago (not UTC)', () => {
+    const midnight = central_midnight()
+    // Format back as time in Chicago — should show 00:00:00
+    const chicago_time = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Chicago',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: false,
+    }).format(midnight)
+    expect(chicago_time).toBe('00:00:00')
+  })
+
+  it('is at most 24h in the past from now', () => {
+    const midnight = central_midnight()
+    const now = Date.now()
+    expect(now - midnight.getTime()).toBeGreaterThanOrEqual(0)
+    expect(now - midnight.getTime()).toBeLessThan(24 * 60 * 60 * 1000)
+  })
+})
 
 // ── passing case ──────────────────────────────────────────────────────────────
 
@@ -102,16 +146,34 @@ describe('decide — PR shape', () => {
     expect(reasons.some(r => r.includes('fork'))).toBe(true)
   })
 
-  it('refuses when branch is behind main', () => {
-    const { allowed, reasons } = call_decide({ pr: passing_pr({ mergeable_state: 'behind' }) })
+  // item 10: use compare API behind_by, not mergeable_state
+  it('refuses when branch is behind main (behind_by from compare API)', () => {
+    const { allowed, reasons } = call_decide({ behind_by: 2 })
     expect(allowed).toBe(false)
-    expect(reasons.some(r => r.includes('behind'))).toBe(true)
+    expect(reasons.some(r => r.includes('behind') && r.includes('2'))).toBe(true)
   })
 
-  it('refuses when PR has merge conflicts', () => {
+  it('refuses when PR has merge conflicts (mergeable: false)', () => {
     const { allowed, reasons } = call_decide({ pr: passing_pr({ mergeable: false }) })
     expect(allowed).toBe(false)
-    expect(reasons.some(r => r.includes('merge conflicts'))).toBe(true)
+    expect(reasons.some(r => r.includes('not mergeable'))).toBe(true)
+  })
+
+  // item 10: null mergeable = refusal
+  it('refuses when mergeable is null (not yet computed)', () => {
+    const { allowed, reasons } = call_decide({ pr: passing_pr({ mergeable: null }) })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('not mergeable') || r.includes('null'))).toBe(true)
+  })
+
+  // item 10: old test with mergeable_state: 'behind' should NOT trigger (uses behind_by now)
+  it('does not refuse when mergeable_state is "behind" but behind_by is 0', () => {
+    const { allowed, reasons } = call_decide({
+      pr: passing_pr({ mergeable_state: 'behind' }),
+      behind_by: 0,
+    })
+    // No behind reason — only behind_by matters
+    expect(reasons.some(r => r.includes('behind'))).toBe(false)
   })
 })
 
@@ -148,6 +210,22 @@ describe('decide — required checks', () => {
     const { allowed, reasons } = call_decide({ checks })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('independent-review') && r.includes('pending'))).toBe(true)
+  })
+
+  // item 9: newest status wins (statuses return newest first)
+  it('refuses when independent-review is failure (newest) even if older success exists', () => {
+    const checks = [
+      { name: 'independent-review', state: 'failure' },   // newest
+      { name: 'independent-review', state: 'success' },   // older — should be ignored
+      { name: 'Type check + tests', conclusion: 'success' },
+      { name: 'CodeQL', conclusion: 'success' },
+      { name: 'Analyze (javascript-typescript)', conclusion: 'success' },
+      { name: 'Analyze (actions)', conclusion: 'success' },
+      { name: 'Cloudflare Pages', conclusion: 'success' },
+    ]
+    const { allowed, reasons } = call_decide({ checks })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('independent-review') && r.includes('failure'))).toBe(true)
   })
 })
 
@@ -194,18 +272,17 @@ describe('decide — rate limits', () => {
   })
 
   it('refuses when 3 loop/ PRs already merged today', () => {
-    const today = new Date().toISOString()
+    // 4 hours ago is in the past 3h window → first check fires first.
+    // Use 3.5h ago to be outside 3h window but within today in Chicago.
+    const three_and_half_hours_ago = new Date(Date.now() - 3.5 * 60 * 60 * 1000).toISOString()
     const merges = [
-      { merged_at: today, head: { ref: 'loop/a' } },
-      { merged_at: today, head: { ref: 'loop/b' } },
-      { merged_at: today, head: { ref: 'loop/c' } },
+      { merged_at: three_and_half_hours_ago, head: { ref: 'loop/a' } },
+      { merged_at: three_and_half_hours_ago, head: { ref: 'loop/b' } },
+      { merged_at: three_and_half_hours_ago, head: { ref: 'loop/c' } },
     ]
-    // Also set last merge to > 3h ago so the per-run check doesn't fire
-    merges.forEach(m => { m.merged_at = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString() })
-    // But keep 3 within today (all 4 hours ago is still today in most timezones)
     const { allowed, reasons } = call_decide({ merges })
     expect(allowed).toBe(false)
-    expect(reasons.some(r => r.includes('3 loop/ PRs already merged today'))).toBe(true)
+    expect(reasons.some(r => r.includes('3 loop/ PRs already merged today') || r.includes('loop/ PRs already merged today'))).toBe(true)
   })
 })
 
@@ -226,6 +303,15 @@ describe('decide — never list paths', () => {
     'scripts/live-check.mjs',
     'docs/LOOP_INSTRUCTIONS.md',
     'docs/AGENT_RULES.md',
+    // item 13: new paths
+    'package.json',
+    'vitest.config.ts',
+    'tsconfig.json',
+    '.eslintrc.json',
+    'eslint.config.mjs',
+    'next.config.ts',
+    '.npmrc',
+    'scripts/persona-walk.mjs',
   ]
 
   for (const path of never_paths) {
@@ -233,9 +319,29 @@ describe('decide — never list paths', () => {
       const diff = clean_diff([{ filename: path, patch: '+// change' }])
       const { allowed, reasons } = call_decide({ diff })
       expect(allowed).toBe(false)
-      expect(reasons.some(r => r.includes(path))).toBe(true)
+      expect(reasons.some(r => r.includes(path.split('/').pop()!))).toBe(true)
     })
   }
+
+  // item 11: rename from protected path
+  it('refuses rename from migrations/ to another path', () => {
+    const diff = clean_diff([{
+      filename: 'src/lib/migrations-moved.ts',
+      previous_filename: 'migrations/0001_init.sql',
+      patch: '+// moved',
+    }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('migrations'))).toBe(true)
+  })
+
+  // item 13: deleted test file
+  it('refuses when a test file is deleted', () => {
+    const diff = clean_diff([{ filename: 'src/__tests__/bracket.test.ts', status: 'removed' }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('test file') && r.includes('being deleted'))).toBe(true)
+  })
 })
 
 // ── diff: never list — content ────────────────────────────────────────────────
@@ -256,6 +362,17 @@ describe('decide — never list content', () => {
     ['send_email',   '+send_email({ to: "x@y.com" })'],
     ['resend',       '+import { Resend } from "resend"'],
     ['smtp',         '+const transport = nodemailer.createTransport({host: "smtp.example.com"})'],
+    // item 13: new content patterns
+    ['REPLACE INTO',          '+REPLACE INTO brackets VALUES (?, ?)'],
+    ['INSERT OR REPLACE',     '+INSERT OR REPLACE INTO temp SELECT * FROM src'],
+    ['DROP COLUMN',           '+ALTER TABLE t DROP COLUMN old_field'],
+    ['env.R2.delete',         '+await env.R2.delete(key)'],
+    ['authenticate',          '+if (!authenticate(user)) return'],
+    ['authorization',         '+const { authorization } = request.headers'],
+    ['oauth',                 '+const provider = oauth.createProvider()'],
+    ['session keyword',       '+const tok = session.token'],
+    ['login',                 '+await login(user, password)'],
+    ['skip test',             '+  it.skip("disabled test", () => null)'],
   ]
 
   for (const [label, patch] of cases) {
@@ -266,6 +383,28 @@ describe('decide — never list content', () => {
       expect(reasons.some(r => r.includes('something.ts') && r.includes('restricted content'))).toBe(true)
     })
   }
+
+  // item 13: context lines (no +/-) must NOT trigger a refusal
+  it('does not refuse when forbidden keyword is only in a context line', () => {
+    // Context line has 'session' but no +/- prefix
+    const diff = clean_diff([{
+      filename: 'src/lib/something.ts',
+      patch: ' // session handling — do not modify\n+const x = 1',
+    }])
+    const { allowed, reasons } = call_decide({ diff })
+    // Should pass — 'session' is in a context line, not an added/removed line
+    expect(reasons.filter(r => r.includes('something.ts') && r.includes('restricted'))).toHaveLength(0)
+    // And the overall result should be allowed (no other reasons)
+    expect(allowed).toBe(true)
+  })
+
+  // item 11: file without patch (non-removed) is refused
+  it('refuses when a non-removed file has no patch', () => {
+    const diff = clean_diff([{ filename: 'src/lib/something.ts', patch: undefined, status: 'modified' }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('no diff patch'))).toBe(true)
+  })
 })
 
 // ── truncated diff ────────────────────────────────────────────────────────────

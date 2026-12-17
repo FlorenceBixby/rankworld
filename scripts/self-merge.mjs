@@ -1,27 +1,39 @@
 /**
  * scripts/self-merge.mjs  —  the ONLY way the loop may merge a pull request.
  *
- * IMPORTANT: The loop must run this script from origin/main, never from its
- * own branch. A pull request cannot loosen its own gate.
+ * IMPORTANT: Run this script from origin/main, never from your own branch.
+ * A pull request cannot loosen its own gate.
  *
- *   git fetch origin main
- *   node origin/main:scripts/self-merge.mjs <pr-number>
+ * Working command (use this form — process substitution breaks import.meta.url):
  *
- * Or, equivalently, check out the script from origin/main before calling it:
- *   git show origin/main:scripts/self-merge.mjs | node - <pr-number>
+ *   TMPFILE=$(mktemp /tmp/self-merge-XXXXXX.mjs)
+ *   trap "rm -f '$TMPFILE'" EXIT
+ *   git show origin/main:scripts/self-merge.mjs > "$TMPFILE"
+ *   node "$TMPFILE" <pr-number>
  *
- * Required env vars: GH_TOKEN (issues:read + pull_requests:write + statuses:read)
- * Optional:          GITHUB_REPOSITORY (defaults to FlorenceBixby/rankworld)
+ * gh CLI handles auth — no token env var needed.
+ * Optional env: GITHUB_REPOSITORY (defaults to FlorenceBixby/rankworld)
  */
 
 import { execSync } from 'child_process'
+import { writeFileSync, unlinkSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
 const REPO        = process.env.GITHUB_REPOSITORY ?? 'FlorenceBixby/rankworld'
-const GH_TOKEN    = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
 const [OWNER, REPO_NAME] = REPO.split('/')
 
+// ── result lines (exported so the loop can verify what success looks like) ────
+
+export const RESULT_LINES = {
+  released:        'RESULT: released',
+  refused:         'RESULT: refused',
+  rolled_back:     'RESULT: rolled back',
+  failed:          'RESULT: failed before release',
+  unknown:         'RESULT: unknown',
+}
+
 // Required checks that must be present AND successful on the PR head commit.
-// Deploy jobs are expected to skip on PR branches — they are not listed here.
 const REQUIRED_CHECKS = [
   'Type check + tests',
   'CodeQL',
@@ -30,7 +42,8 @@ const REQUIRED_CHECKS = [
   'Cloudflare Pages',
 ]
 
-// Paths that require Burke's approval (never self-merge)
+// Paths that require Burke's approval (never self-merge).
+// Also checks file.previous_filename for renames out of protected paths.
 const NEVER_PATHS = [
   /^migrations\//,
   /^src\/lib\/session\.ts$/,
@@ -45,77 +58,88 @@ const NEVER_PATHS = [
   /^scripts\/live-check/,
   /^docs\/LOOP_INSTRUCTIONS\.md$/,
   /^docs\/AGENT_RULES\.md$/,
+  // Toolchain and config files the gate depends on
+  /^package\.json$/,
+  /^vitest\.config\./,
+  /^tsconfig[^/]*\.json$/,
+  /^\.eslintrc/,
+  /^eslint\.config\./,
+  /^next\.config\./,
+  /^\.npmrc$/,
+  /^scripts\/persona-walk\.mjs$/,
 ]
 
-// Content patterns in diff lines that require Burke's approval
+// Content patterns in added/removed diff lines that require Burke's approval.
+// These are checked against `+` and `-` lines only (not context lines).
 const NEVER_CONTENT = [
   // Schema-changing or destructive SQL
   /\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX)\b/i,
   /\bDELETE\s+FROM\b/i,
   /\bTRUNCATE\b/i,
+  /\bREPLACE\s+INTO\b/i,
+  /\bINSERT\s+OR\s+REPLACE\b/i,
+  /\bDROP\s+COLUMN\b/i,
   // Session / auth
   /\bowner_session\b/,
   /\b(cookie|cookies)\b/i,
   /\b(auth|sign[\s_-]?in|signin)\b/i,
+  /\b(authenticate|authorization|oauth|session|login)\b/i,
   // Turnstile / captcha (no word boundary — appears in camelCase identifiers)
   /turnstile|captcha/i,
   // Email sending
   /\b(mailchannels|send_email|resend|smtp)\b/i,
   // Storage deletes
   /\bR2\.delete\b|\bKV\.delete\b|\b\.delete\(.*bucket\b/i,
+  /\benv\.[A-Za-z_][A-Za-z0-9_]*\.delete\s*\(/,
+  // Skipped tests (the gate relies on these passing)
+  /\.skip\s*\(|^[+-]\s*(xit|xdescribe|xtest)\s*\(/,
 ]
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+const TEST_FILE_RE = /\/__tests__\/|\.test\.[jt]sx?$|\.spec\.[jt]sx?$/
 
-function require_env() {
-  if (!GH_TOKEN) { console.error('ERROR: GH_TOKEN not set'); process.exit(1) }
-}
-
-async function gh(path, opts = {}) {
-  const r = await fetch(`https://api.github.com${path}`, {
-    ...opts,
-    headers: {
-      Authorization: `Bearer ${GH_TOKEN}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(opts.headers ?? {}),
-    },
-  })
-  if (!r.ok) {
-    const text = await r.text()
-    throw new Error(`GitHub API ${path} returned ${r.status}: ${text.slice(0, 300)}`)
-  }
-  return r.json()
-}
-
-/** Returns current Central time as a Date (approximation via UTC offset). */
-function central_now() {
-  // Central is UTC-6 (CST) or UTC-5 (CDT). Use UTC-6 for conservative daily count.
-  const offset_ms = 6 * 60 * 60 * 1000
-  return new Date(Date.now() - offset_ms)
-}
-
-/** Returns midnight Central today as a Date. */
-function central_midnight() {
-  const c = central_now()
-  return new Date(Date.UTC(c.getUTCFullYear(), c.getUTCMonth(), c.getUTCDate()))
-}
-
-// ── decision function (pure — takes all data, returns refusal reasons) ─────────
+// ── central midnight ──────────────────────────────────────────────────────────
 
 /**
- * Decides whether a merge is allowed.
- *
- * @param {object} pr           — GitHub PR object
- * @param {object[]} check_runs — combined check runs + statuses on pr.head.sha
- * @param {object[]} open_issues — open issues with label release-rolled-back
- * @param {object|null} latest_main_run — latest CI run on main
- * @param {object[]} recent_loop_merges — loop/ PRs merged today / in last 3h
- * @param {object} diff_meta    — { files: [{filename, patch}], truncated: bool }
- * @param {string} own_repo     — "owner/repo" of this repository
+ * Returns a Date representing midnight (00:00:00) today in America/Chicago.
+ * Uses Intl to get the current Chicago date, then computes elapsed time since
+ * midnight to subtract from now. This handles both CST (UTC-6) and CDT (UTC-5).
+ */
+export function central_midnight() {
+  const tz = 'America/Chicago'
+  const now = new Date()
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+
+  const p = {}
+  for (const part of parts) p[part.type] = part.value
+
+  const hour   = Number(p.hour === '24' ? '0' : p.hour)
+  const minute = Number(p.minute)
+  const second = Number(p.second)
+
+  const elapsed_ms = (hour * 3600 + minute * 60 + second) * 1000
+  return new Date(now.getTime() - elapsed_ms)
+}
+
+// ── decision function (pure) ──────────────────────────────────────────────────
+
+/**
+ * @param {object}   pr                — GitHub PR object
+ * @param {object[]} check_runs        — combined check runs + statuses (newest first)
+ * @param {object[]} open_issues       — open issues with label release-rolled-back
+ * @param {object|null} latest_main_run — latest CI workflow push run on main
+ * @param {object[]} recent_loop_merges — loop/ PRs merged since today Central midnight
+ * @param {object}   diff_meta         — { files: [{filename, patch, status, previous_filename?}], truncated: bool }
+ * @param {string}   own_repo          — "owner/repo"
+ * @param {number}   behind_by         — commits the PR head is behind main (from compare API)
  * @returns {{ allowed: bool, reasons: string[] }}
  */
-export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop_merges, diff_meta, own_repo) {
+export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop_merges, diff_meta, own_repo, behind_by = 0) {
   const reasons = []
 
   // ── PR shape ────────────────────────────────────────────────────────────────
@@ -123,19 +147,19 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
   if (pr.draft)              reasons.push('PR is a draft')
   if (pr.base.ref !== 'main') reasons.push(`PR targets ${pr.base.ref}, not main`)
   if (!pr.head.ref.startsWith('loop/')) reasons.push(`branch ${pr.head.ref} does not start with loop/`)
-  // Fork check: head repo full_name must equal base repo full_name
   if (pr.head.repo?.full_name !== pr.base.repo?.full_name)
     reasons.push('PR comes from a fork — only same-repo loop/ branches allowed')
-  // Up to date with main
-  if (pr.mergeable_state === 'behind') reasons.push('branch is behind main (needs rebase)')
-  if (pr.mergeable === false)          reasons.push('branch has merge conflicts')
+  // Use compare API result (not mergeable_state which only works on protected branches)
+  if (behind_by > 0) reasons.push(`branch is ${behind_by} commit(s) behind main (needs rebase)`)
+  // null means GitHub hasn't computed it yet — refuse to be safe
+  if (pr.mergeable !== true) reasons.push(`PR is not mergeable (mergeable=${pr.mergeable})`)
 
-  // ── Required checks ─────────────────────────────────────────────────────────
-  const check_map = new Map() // name → { conclusion, state }
+  // ── Required checks (keep only newest result per check name) ────────────────
+  // The statuses endpoint returns newest first; Map.set only keeps the first (newest).
+  const check_map = new Map()
   for (const c of check_runs) {
-    // check_runs use conclusion; commit statuses use state
     const result = c.conclusion ?? c.state
-    check_map.set(c.name, result)
+    if (!check_map.has(c.name)) check_map.set(c.name, result)
   }
   for (const name of REQUIRED_CHECKS) {
     if (!check_map.has(name)) {
@@ -150,7 +174,7 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
   if (review_status === undefined)   reasons.push('independent-review commit status is missing')
   else if (review_status !== 'success') reasons.push(`independent-review is ${review_status}, not success`)
 
-  // ── Off switch: open release-rolled-back issue ───────────────────────────────
+  // ── Off switch ───────────────────────────────────────────────────────────────
   if (open_issues.length > 0)
     reasons.push(`self-merge is off: ${open_issues.length} open release-rolled-back issue(s)`)
 
@@ -176,7 +200,7 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
   )
 
   if (merged_last_3h.length >= 1)
-    reasons.push(`a loop/ PR was merged ${Math.round((now - new Date(merged_last_3h[0].merged_at).getTime()) / 60000)}m ago — 1 merge per run, runs are 4-5h apart`)
+    reasons.push(`a loop/ PR was merged ${Math.round((now - new Date(merged_last_3h[0].merged_at).getTime()) / 60000)}m ago — 1 merge per run`)
   if (merged_today.length >= 3)
     reasons.push(`${merged_today.length} loop/ PRs already merged today (max 3)`)
 
@@ -185,15 +209,37 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
     reasons.push('diff is too large for the API to return whole — refusing for safety')
   } else {
     for (const file of diff_meta.files) {
-      for (const pattern of NEVER_PATHS) {
-        if (pattern.test(file.filename)) {
-          reasons.push(`file ${file.filename} is on the never-self-merge list`)
-          break
+      // Check both current filename and rename source
+      const paths_to_check = [file.filename]
+      if (file.previous_filename) paths_to_check.push(file.previous_filename)
+
+      for (const fpath of paths_to_check) {
+        for (const pattern of NEVER_PATHS) {
+          if (pattern.test(fpath)) {
+            const label = fpath === file.filename ? file.filename : `${file.previous_filename} → ${file.filename} (rename)`
+            reasons.push(`file ${label} is on the never-self-merge list`)
+            break
+          }
         }
       }
-      const patch = file.patch ?? ''
+
+      // Deleted test files
+      if (file.status === 'removed' && TEST_FILE_RE.test(file.filename)) {
+        reasons.push(`test file ${file.filename} is being deleted`)
+      }
+
+      // Content: check only added/removed lines (not context lines)
+      if (file.status !== 'removed' && file.patch === undefined) {
+        reasons.push(`file ${file.filename} has no diff patch — cannot verify content`)
+      }
+
+      const changed_lines = (file.patch ?? '')
+        .split('\n')
+        .filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---'))
+        .join('\n')
+
       for (const pattern of NEVER_CONTENT) {
-        if (pattern.test(patch)) {
+        if (pattern.test(changed_lines)) {
           reasons.push(`file ${file.filename} contains restricted content (${pattern.source.slice(0, 40)})`)
           break
         }
@@ -204,85 +250,134 @@ export function decide(pr, check_runs, open_issues, latest_main_run, recent_loop
   return { allowed: reasons.length === 0, reasons }
 }
 
+// ── gh CLI helper ─────────────────────────────────────────────────────────────
+
+// gh CLI handles auth — no token env var needed.
+
+function gh_get(endpoint) {
+  const out = execSync(`gh api '${endpoint}'`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
+  return JSON.parse(out)
+}
+
+function gh_post(endpoint, body_obj) {
+  const tmp = join(tmpdir(), `gh-body-${Date.now()}.json`)
+  try {
+    writeFileSync(tmp, JSON.stringify(body_obj))
+    const out = execSync(`gh api -X POST '${endpoint}' --input '${tmp}'`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
+    return JSON.parse(out)
+  } finally {
+    try { unlinkSync(tmp) } catch {}
+  }
+}
+
+function gh_put(endpoint, body_obj) {
+  const tmp = join(tmpdir(), `gh-body-${Date.now()}.json`)
+  try {
+    writeFileSync(tmp, JSON.stringify(body_obj))
+    const out = execSync(`gh api -X PUT '${endpoint}' --input '${tmp}'`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
+    return JSON.parse(out)
+  } finally {
+    try { unlinkSync(tmp) } catch {}
+  }
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
-  require_env()
-
   const pr_number = parseInt(process.argv[2], 10)
   if (isNaN(pr_number)) {
     console.error('Usage: node scripts/self-merge.mjs <pr-number>')
+    console.log(RESULT_LINES.unknown)
     process.exit(1)
   }
 
   console.log(`\n=== self-merge guard: ${OWNER}/${REPO_NAME}#${pr_number} ===\n`)
 
   // Fetch all data, treating any API error as a refusal
-  let pr, check_runs_raw, statuses_raw, open_issues, main_runs, recent_prs, diff_raw
+  let pr, check_runs_raw, open_issues, main_run, recent_loop_merges, all_files, compare
 
   try {
-    pr = await gh(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}`)
-  } catch (e) { console.error(`REFUSE: could not fetch PR — ${e.message}`); process.exit(1) }
+    pr = gh_get(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}`)
+  } catch (e) { console.error(`REFUSE: could not fetch PR — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
   const sha = pr.head.sha
 
   try {
-    const [cr, st] = await Promise.all([
-      gh(`/repos/${OWNER}/${REPO_NAME}/commits/${sha}/check-runs?per_page=100`),
-      gh(`/repos/${OWNER}/${REPO_NAME}/commits/${sha}/statuses?per_page=100`),
-    ])
-    // Normalize: check_runs have {name, conclusion}, statuses have {context→name, state}
+    // Fetch check runs and statuses; combine newest-first (statuses endpoint returns newest first)
+    const cr = gh_get(`/repos/${OWNER}/${REPO_NAME}/commits/${sha}/check-runs?per_page=100`)
+    const st = gh_get(`/repos/${OWNER}/${REPO_NAME}/commits/${sha}/statuses?per_page=100`)
     check_runs_raw = [
+      ...(st ?? []).map(s => ({ name: s.context, state: s.state })),          // statuses first (newest)
       ...(cr.check_runs ?? []).map(c => ({ name: c.name, conclusion: c.conclusion })),
-      ...(st ?? []).map(s => ({ name: s.context, state: s.state })),
     ]
-  } catch (e) { console.error(`REFUSE: could not fetch checks — ${e.message}`); process.exit(1) }
+  } catch (e) { console.error(`REFUSE: could not fetch checks — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
   try {
-    open_issues = await gh(
-      `/repos/${OWNER}/${REPO_NAME}/issues?state=open&labels=release-rolled-back&per_page=10`,
-    )
-  } catch (e) { console.error(`REFUSE: could not fetch issues — ${e.message}`); process.exit(1) }
+    open_issues = gh_get(`/repos/${OWNER}/${REPO_NAME}/issues?state=open&labels=release-rolled-back&per_page=10`)
+  } catch (e) { console.error(`REFUSE: could not fetch issues — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
   try {
-    main_runs = await gh(
-      `/repos/${OWNER}/${REPO_NAME}/actions/runs?branch=main&per_page=5`,
-    )
-  } catch (e) { console.error(`REFUSE: could not fetch main CI runs — ${e.message}`); process.exit(1) }
+    // CI workflow push runs only (not CodeQL or other workflows)
+    const runs = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1`)
+    main_run = runs?.workflow_runs?.[0] ?? null
+  } catch (e) { console.error(`REFUSE: could not fetch main CI runs — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
-  const latest_main_run = main_runs?.workflow_runs?.[0] ?? null
-
+  // Page through recent PRs until we're past today's Central midnight
   try {
-    // Fetch recently merged PRs from loop/ branches
-    recent_prs = await gh(
-      `/repos/${OWNER}/${REPO_NAME}/pulls?state=closed&per_page=20&sort=updated&direction=desc`,
-    )
-  } catch (e) { console.error(`REFUSE: could not fetch recent PRs — ${e.message}`); process.exit(1) }
+    const midnight = central_midnight()
+    all_files = []
+    let page = 1
+    let done = false
+    const loop_merges = []
+    while (!done) {
+      const prs = gh_get(`/repos/${OWNER}/${REPO_NAME}/pulls?state=closed&per_page=100&page=${page}&sort=updated&direction=desc`)
+      for (const p of prs) {
+        if (!p.merged_at) continue
+        if (new Date(p.merged_at) < midnight) { done = true; break }
+        if (p.head.ref.startsWith('loop/')) loop_merges.push(p)
+      }
+      if (prs.length < 100) break
+      page++
+    }
+    recent_loop_merges = loop_merges
+  } catch (e) { console.error(`REFUSE: could not fetch recent PRs — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
-  const recent_loop_merges = (recent_prs ?? []).filter(
-    p => p.merged_at && p.head.ref.startsWith('loop/'),
-  )
-
+  // Page through PR files; require count matches pr.changed_files
   try {
-    diff_raw = await gh(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}/files?per_page=300`)
-  } catch (e) { console.error(`REFUSE: could not fetch diff — ${e.message}`); process.exit(1) }
+    let file_page = 1
+    while (true) {
+      const files = gh_get(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}/files?per_page=100&page=${file_page}`)
+      all_files = all_files.concat(files)
+      if (files.length < 100) break
+      file_page++
+    }
+  } catch (e) { console.error(`REFUSE: could not fetch diff — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
-  // GitHub marks the list as incomplete if there are > 300 files
-  const diff_meta = {
-    files: Array.isArray(diff_raw) ? diff_raw : [],
-    truncated: !Array.isArray(diff_raw) || diff_raw.length >= 300,
+  // Compare to get behind_by
+  let behind_by = 0
+  try {
+    compare = gh_get(`/repos/${OWNER}/${REPO_NAME}/compare/main...${sha}`)
+    behind_by = compare.behind_by ?? 0
+  } catch (e) { console.error(`REFUSE: could not fetch compare — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
+
+  const truncated = all_files.length !== pr.changed_files
+  const diff_meta = { files: all_files, truncated }
+
+  if (truncated) {
+    console.error(`File count mismatch: fetched ${all_files.length}, PR reports ${pr.changed_files}`)
   }
 
   // ── decision ─────────────────────────────────────────────────────────────────
   const { allowed, reasons } = decide(
-    pr, check_runs_raw, open_issues, latest_main_run,
-    recent_loop_merges, diff_meta, `${OWNER}/${REPO_NAME}`,
+    pr, check_runs_raw, open_issues, main_run,
+    recent_loop_merges, diff_meta, `${OWNER}/${REPO_NAME}`, behind_by,
   )
 
   if (!allowed) {
     console.log('REFUSED. Reasons:')
     reasons.forEach(r => console.log(`  ✗ ${r}`))
-    console.log('\nThis pull request must wait for Burke.')
+    console.log(`\nThis pull request must wait for Burke.`)
+    console.log(RESULT_LINES.refused)
     process.exit(1)
   }
 
@@ -291,72 +386,77 @@ async function main() {
 
   let merge_result
   try {
-    merge_result = await gh(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}/merge`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        merge_method: 'squash',
-        sha: sha,  // --match-head-commit equivalent
-      }),
+    merge_result = gh_put(`/repos/${OWNER}/${REPO_NAME}/pulls/${pr_number}/merge`, {
+      merge_method: 'squash',
+      sha,
     })
   } catch (e) {
     console.error(`Merge failed: ${e.message}`)
+    console.log(RESULT_LINES.failed)
     process.exit(1)
   }
 
   console.log(`Merged: ${merge_result.sha}`)
 
-  // ── wait for CI on main and report ───────────────────────────────────────────
+  // ── wait for CI on main (CI workflow push runs, exact SHA match) ──────────────
+  // After merge, look for a CI run whose head_sha matches the merge commit exactly.
+  // No time-based fallback — that could match a concurrent unrelated run.
   console.log('\nWaiting for CI run on main...')
 
   let ci_run = null
-  for (let i = 0; i < 36; i++) {  // up to 6 minutes to find the run
+  for (let i = 0; i < 36; i++) {
     await new Promise(r => setTimeout(r, 10_000))
     try {
-      const runs = await gh(
-        `/repos/${OWNER}/${REPO_NAME}/actions/runs?branch=main&per_page=5`,
-      )
-      const candidate = runs.workflow_runs?.find(
-        r => r.head_sha === merge_result.sha ||
-             new Date(r.created_at).getTime() > Date.now() - 7 * 60 * 1000,
-      )
+      const runs = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=5`)
+      const candidate = runs.workflow_runs?.find(r => r.head_sha === merge_result.sha)
       if (candidate) { ci_run = candidate; break }
     } catch (_) { /* retry */ }
   }
 
   if (!ci_run) {
     console.log('Could not find CI run on main after 6 minutes.')
-    process.exit(0)
+    console.log(RESULT_LINES.unknown)
+    process.exit(1)
   }
 
   // Wait for it to complete (up to 20 more minutes)
   for (let i = 0; i < 120; i++) {
     if (ci_run.status === 'completed') break
     await new Promise(r => setTimeout(r, 10_000))
-    try {
-      ci_run = await gh(`/repos/${OWNER}/${REPO_NAME}/actions/runs/${ci_run.id}`)
-    } catch (_) { /* retry */ }
+    try { ci_run = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/runs/${ci_run.id}`) } catch (_) {}
   }
 
   if (ci_run.status !== 'completed') {
     console.log(`CI run ${ci_run.id} did not complete in time (status: ${ci_run.status})`)
+    console.log(RESULT_LINES.unknown)
+    process.exit(1)
+  }
+
+  if (ci_run.conclusion === 'success') {
+    console.log(`\n✅ Released. CI run: ${ci_run.html_url}`)
+    console.log(RESULT_LINES.released)
     process.exit(0)
   }
 
-  const run_url = `${ci_run.html_url}`
-  if (ci_run.conclusion === 'success') {
-    console.log(`\n✅ Released. CI run: ${run_url}`)
-    process.exit(0)
-  } else if (ci_run.conclusion === 'failure') {
-    // Check if the deploy-prod job opened a release-rolled-back issue
-    console.log(`\n⚠️  CI on main concluded ${ci_run.conclusion}. CI may have rolled back.`)
-    console.log(`Run: ${run_url}`)
+  // CI failed — distinguish rolled back vs failed before release.
+  // Check for a release-rolled-back issue whose body contains the merge commit SHA.
+  let rolled_back = false
+  try {
+    const issues = gh_get(`/repos/${OWNER}/${REPO_NAME}/issues?state=open&labels=release-rolled-back&per_page=10`)
+    rolled_back = (issues ?? []).some(iss => iss.body?.includes(merge_result.sha))
+  } catch (_) {}
+
+  if (rolled_back) {
+    console.log(`\n⚠️  CI on main failed and a rollback issue was opened. Run: ${ci_run.html_url}`)
+    console.log(RESULT_LINES.rolled_back)
     process.exit(1)
   } else {
-    console.log(`\nCI concluded: ${ci_run.conclusion}. Run: ${run_url}`)
-    process.exit(ci_run.conclusion === 'success' ? 0 : 1)
+    console.log(`\n⚠️  CI on main concluded ${ci_run.conclusion}. Run: ${ci_run.html_url}`)
+    console.log(RESULT_LINES.failed)
+    process.exit(1)
   }
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  main().catch(e => { console.error(e); process.exit(1) })
+  main().catch(e => { console.error(e); console.log(RESULT_LINES.unknown); process.exit(1) })
 }
