@@ -42,3 +42,16 @@ the test sitekey from shipping to prod.
 Screenshots committed in a previous run were removed via `git rm --cached
 docs/screenshots/` (a normal commit that removes them from the index going forward).
 They remain in git history at commit `6c39186`. No rewrite, no force push.
+
+---
+
+## 2026-12-16 — Self-merge approved for loop/ PRs
+
+Burke approved the loop self-merging its own PRs when ALL of the following hold:
+- CI green AND a separate `independent-review` commit status is set to `success`
+- Max 1 merge per run; max 3 loop/ merges per calendar day (Central time)
+- Live checks run after deploy; auto-rollback if they fail
+- NEVER self-merge: database migrations, auth, sign-in, Turnstile, anything that sends email, or deletes data
+- If any release is rolled back, self-merge turns off until Burke re-approves
+
+Implemented in `scripts/self-merge.mjs`, invoked from the loop in `docs/LOOP_INSTRUCTIONS.md`.

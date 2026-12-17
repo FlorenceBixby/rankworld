@@ -1,16 +1,14 @@
 # Rankworld loop — instructions
 
-This document is the proposed replacement for the loop's task instructions.
-It is committed here for review; the task itself (`rankworld-loop`) must not
-be turned on until CI is unblocked and Burke's yes is recorded in DECISIONS.md.
+In force since 2026-12-16.
 
 ---
 
 ## What the loop does
 
 Three times a day (9 AM / 1 PM / 6 PM Central) the loop audits Rankworld,
-advances the sprint, and proposes changes — all through pull requests. It never
-deploys to production or preview by hand.
+advances the sprint, and proposes changes — all through pull requests. It
+never deploys to production or preview by hand.
 
 ## Hard limits (never override)
 
@@ -27,19 +25,66 @@ deploys to production or preview by hand.
 ## How to propose a change
 
 1. Create a branch: `git checkout -b loop/<date>-<short-description>`
-2. Make the change. Run `npm run check` and confirm it passes locally.
+2. Make the change. Run `npm run check` and confirm it passes.
 3. `git push origin loop/<date>-<short-description>`
 4. Open a pull request against `main`. Title: `[loop] <what and why>`.
-5. Add the PR URL to the loop digest so Burke can review it.
-6. **Stop.** Do not merge. CI runs automatically on the PR. A human reviews
-   before merge.
+
+## Self-merge (loop PRs only)
+
+The loop may merge its own PRs when **all** of the following hold:
+
+1. `scripts/self-merge.mjs` — run from `origin/main`, never from your own
+   branch — returns `allowed: true`.
+2. CI is green (all required checks pass on the exact head SHA).
+3. A separate reviewer has set the `independent-review` commit status to
+   `success` on the PR's head SHA.
+4. The PR is not on the never-merge list (see `scripts/self-merge.mjs`
+   `NEVER_PATHS` / `NEVER_CONTENT`).
+5. No open `release-rolled-back` issue exists on the repo.
+6. Max 1 merge per run; max 3 merges per day (Central time).
+
+**If the guard refuses:** leave the PR open. Add the refusal reason to the
+loop digest so Burke can review it. Do not retry until the blocking condition
+clears.
+
+**Run the guard exactly once per run, from `origin/main`:**
+
+```bash
+git fetch origin main
+D=$(mktemp -d); git show origin/main:scripts/self-merge.mjs > "$D/self-merge.mjs"; node "$D/self-merge.mjs" <pr_number>; rm -rf "$D"
+```
+
+Do NOT use `node <(git show ...)` — process substitution creates a `/dev/fd/N` path that
+doesn't match `import.meta.url`, so `main()` never runs. Do NOT use `mktemp` with a `.mjs`
+suffix — macOS ignores suffixes with the `-d` form, and a suffix-only `mktemp /tmp/XXXX.mjs`
+doesn't expand on macOS. The `mktemp -d` approach works on both macOS and Linux.
+
+Never edit `self-merge.mjs` or its test to make a merge pass. Record any
+exception Burke grants in `docs/DECISIONS.md`.
+
+## Live checks and rollback
+
+After every production deploy, CI runs `node scripts/live-check.mjs check`.
+If live checks fail, CI runs `node scripts/live-check.mjs rollback`. If a
+rollback occurs:
+
+1. CI rolls back to the deployment ID recorded before the deploy started.
+   The ID comes from the CF Pages project's `canonical_deployment.id` (not
+   `deployments[0]`, which can be a skipped push entry).
+2. CI opens a GitHub issue with the `release-rolled-back` label.
+3. **Self-merge turns off** until Burke explicitly re-approves it and the
+   issue is closed. Record this in `docs/DECISIONS.md`.
+4. The loop's next task is to prepare a revert PR that fixes the root cause.
+   Do not attempt another deploy until the issue is resolved and Burke
+   re-approves self-merge.
 
 ## What belongs in the loop digest
 
-- Sprint progress bar (exit criteria status)
+- Sprint progress (exit criteria status)
 - Each PR opened this run (title + URL + CI status)
-- Any error or unexpected state
-- Reminder to save scoped CF token if still pending
+- Any refusals from `self-merge.mjs`, with reason
+- Any error, rollback, or unexpected state
+- Anything that requires Burke's input (never-list paths, auth changes, etc.)
 
 ## Maintenance mode (after sprint ends)
 
