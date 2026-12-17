@@ -478,4 +478,39 @@ describe('run_rollback', () => {
     expect(result.rolled_back).toBe(false)
     expect(calls).toHaveLength(0)  // no issue opened
   })
+
+  // item 2: rollback succeeded but issue open fails → success: false (off switch didn't trip)
+  it('returns success: false when rollback succeeded but issue open fails', async () => {
+    // CF: returns new deploy first, then PREV after rollback (confirmed)
+    let call_count = 0
+    const cf = vi.fn(async (path: string, opts?: unknown) => {
+      call_count++
+      if ((opts as any)?.method === 'POST') return {}
+      if (call_count === 1) return { canonical_deployment: { id: 'deploy-new-id' } }
+      return { canonical_deployment: { id: PREV } }
+    })
+    // GH: always fails
+    const gh_fetcher = vi.fn(async () => { throw new Error('GH API down') })
+    const orig = global.fetch
+    global.fetch = vi.fn(async () => ({ ok: true } as Response))
+
+    const result = await run_rollback({
+      prev_id: PREV,
+      deploy_sha: SHA_FULL,
+      is_drill: false,
+      run_id: 'run-123',
+      server_url: 'https://github.com',
+      repo: 'FlorenceBixby/rankworld',
+      cf_fetcher: cf as any,
+      gh_fetcher: gh_fetcher as any,
+      failures: ['live check failed'],
+      poll_delay_ms: 0,
+      sleep_fn: async () => {},
+    })
+
+    global.fetch = orig
+    expect(result.rolled_back).toBe(true)
+    expect((result as any).success).toBe(false)   // off switch didn't trip — caller should exit(1)
+    expect(result.issue_url).toBeUndefined()
+  })
 })

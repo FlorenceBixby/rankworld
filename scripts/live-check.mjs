@@ -293,7 +293,7 @@ async function open_issue_with_retry(title, body, gh_fetcher, retries = 3) {
  *   failures       — string[] of live check failures
  *   poll_delay_ms  — delay between rollback confirmation polls
  *   sleep_fn       — injectable sleep (for tests)
- * @returns {{ rolled_back: bool, issue_url?: string, error?: string }}
+ * @returns {{ rolled_back: bool, success?: bool, issue_url?: string, error?: string }}
  */
 export async function run_rollback({
   prev_id = PREV_ID,
@@ -381,12 +381,20 @@ export async function run_rollback({
   ].join('\n')
 
   let issue_url
+  let issue_open_failed = false
   try {
     const issue = await open_issue_with_retry(title, issue_body, gh_fetcher, 3)
     issue_url = issue.html_url
     console.log(`Issue opened: ${issue_url}`)
   } catch (e) {
     console.error(`Could not open issue: ${e.message}`)
+    issue_open_failed = true
+  }
+
+  // If rollback succeeded but we couldn't open the issue, the off switch never tripped.
+  // Return success: false so the caller can exit non-zero.
+  if (rb.success && issue_open_failed) {
+    return { rolled_back: true, success: false, error: 'rollback succeeded but issue open failed — off switch not set' }
   }
 
   return { rolled_back: true, success: rb.success, issue_url }

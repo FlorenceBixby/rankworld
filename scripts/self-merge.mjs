@@ -94,11 +94,35 @@ const NEVER_CONTENT = [
   /\bR2\.delete\b|\bKV\.delete\b|\b\.delete\(.*bucket\b/i,
   /\benv\.[A-Za-z_][A-Za-z0-9_]*\.delete\s*\(/,
   // Skipped/focused/todo tests (the gate relies on these passing and covering everything)
-  /\.skip\s*\(|\.only\s*\(|\.todo\s*\(/,
+  /\.(skip|only|todo)\b/,
   /^[+-]\s*(xit|xdescribe|xtest)\s*\(/,
 ]
 
 const TEST_FILE_RE = /\/__tests__\/|\.test\.[jt]sx?$|\.spec\.[jt]sx?$/
+
+// ── has_uncleared_rollback ────────────────────────────────────────────────────
+
+/**
+ * Returns true if CI jobs show that the rollback step ran but no issue was opened.
+ * Handles the edge case where rollback_to succeeded but open_issue failed — the
+ * off switch (release-rolled-back issue) would be missing even though a rollback happened.
+ *
+ * @param {object[]} ci_jobs     — job objects from the latest main CI run (each has .steps[])
+ * @param {object[]} open_issues — open issues with label release-rolled-back
+ */
+export function has_uncleared_rollback(ci_jobs, open_issues) {
+  if (open_issues.length > 0) return false
+  for (const job of ci_jobs) {
+    for (const step of (job.steps ?? [])) {
+      if (
+        step.name === 'Rollback if live checks failed' &&
+        step.conclusion !== 'skipped' &&
+        step.conclusion !== null
+      ) return true
+    }
+  }
+  return false
+}
 
 // ── central midnight ──────────────────────────────────────────────────────────
 
@@ -174,7 +198,8 @@ export function decide(pr, check_run_items, status_items, open_issues, latest_ma
   }
 
   for (const name of REQUIRED_CHECKS) {
-    const result = cr_map.has(name) ? cr_map.get(name) : st_map.get(name)
+    // Only "Cloudflare Pages" may fall back to statuses; all others must be check runs.
+    const result = cr_map.has(name) ? cr_map.get(name) : (name === 'Cloudflare Pages' ? st_map.get(name) : undefined)
     if (result === undefined) {
       reasons.push(`required check "${name}" is missing`)
     } else if (result !== 'success') {
@@ -343,9 +368,12 @@ async function main() {
     main_run = runs?.workflow_runs?.[0] ?? null
   } catch (e) { console.error(`REFUSE: could not fetch main CI runs — ${e.message}`); console.log(RESULT_LINES.refused); process.exit(1) }
 
-  // Page through recent PRs until we're past today's Central midnight
+  // Page through recent PRs until we're past today's Central midnight.
+  // Lookback = min(midnight_central, now-3h) so that at 12:30 AM we look back 3h
+  // rather than stopping at 30-min-old midnight (which could miss late-night merges).
   try {
     const midnight = central_midnight()
+    const lookback = new Date(Math.min(midnight.getTime(), Date.now() - 3 * 60 * 60 * 1000))
     all_files = []
     let page = 1
     let done = false
@@ -354,7 +382,7 @@ async function main() {
       const prs = gh_get(`/repos/${OWNER}/${REPO_NAME}/pulls?state=closed&per_page=100&page=${page}&sort=updated&direction=desc`)
       for (const p of prs) {
         if (!p.merged_at) continue
-        if (new Date(p.updated_at) < midnight) { done = true; break }
+        if (new Date(p.updated_at) < lookback) { done = true; break }
         if (p.head.ref.startsWith('loop/')) loop_merges.push(p)
       }
       if (prs.length < 100) break
@@ -388,10 +416,20 @@ async function main() {
     console.error(`File count mismatch: fetched ${all_files.length}, PR reports ${pr.changed_files}`)
   }
 
+  // Check for uncleared rollback: fetch CI job steps for the latest main run,
+  // then verify the rollback step didn't run without opening an issue.
+  let main_run_rolled_back = false
+  if (main_run?.id) {
+    try {
+      const jobs_data = gh_get(`/repos/${OWNER}/${REPO_NAME}/actions/runs/${main_run.id}/jobs`)
+      main_run_rolled_back = has_uncleared_rollback(jobs_data?.jobs ?? [], open_issues)
+    } catch (_) { /* ignore — conservative: will not set main_run_rolled_back */ }
+  }
+
   // ── decision ─────────────────────────────────────────────────────────────────
   const { allowed, reasons } = decide(
     pr, check_run_items_raw, status_items_raw, open_issues, main_run,
-    recent_loop_merges, diff_meta, `${OWNER}/${REPO_NAME}`, behind_by,
+    recent_loop_merges, diff_meta, `${OWNER}/${REPO_NAME}`, behind_by, main_run_rolled_back,
   )
 
   if (!allowed) {

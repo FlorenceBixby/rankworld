@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decide, RESULT_LINES, central_midnight } from '../../scripts/self-merge.mjs'
+import { decide, RESULT_LINES, central_midnight, has_uncleared_rollback } from '../../scripts/self-merge.mjs'
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
@@ -496,5 +496,89 @@ describe('decide — truncated diff', () => {
     const { allowed, reasons } = call_decide({ diff: { files: [], truncated: true } })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('too large'))).toBe(true)
+  })
+})
+
+// ── has_uncleared_rollback (item 1) ───────────────────────────────────────────
+
+describe('has_uncleared_rollback', () => {
+  const rollback_step = { name: 'Rollback if live checks failed', conclusion: 'success', status: 'completed' }
+  const other_step    = { name: 'Live checks', conclusion: 'failure', status: 'completed' }
+  const skipped_step  = { name: 'Rollback if live checks failed', conclusion: 'skipped', status: 'completed' }
+
+  it('returns false when ci_jobs is empty', () => {
+    expect(has_uncleared_rollback([], [])).toBe(false)
+  })
+
+  it('returns false when rollback step was skipped (live checks passed)', () => {
+    const jobs = [{ steps: [other_step, skipped_step] }]
+    expect(has_uncleared_rollback(jobs, [])).toBe(false)
+  })
+
+  it('returns true when rollback step ran and no open issue', () => {
+    const jobs = [{ steps: [other_step, rollback_step] }]
+    expect(has_uncleared_rollback(jobs, [])).toBe(true)
+  })
+
+  it('returns false when rollback step ran but issue IS open (off switch already set)', () => {
+    const jobs = [{ steps: [other_step, rollback_step] }]
+    expect(has_uncleared_rollback(jobs, [{ number: 1 }])).toBe(false)
+  })
+
+  it('returns false when only non-rollback steps ran', () => {
+    const jobs = [{ steps: [other_step, { name: 'Build', conclusion: 'success', status: 'completed' }] }]
+    expect(has_uncleared_rollback(jobs, [])).toBe(false)
+  })
+})
+
+// ── status fallback only for Cloudflare Pages (item 3) ───────────────────────
+
+describe('decide — status fallback only for Cloudflare Pages', () => {
+  it('allows when Cloudflare Pages check is in statuses (not check runs)', () => {
+    const check_run_items = passing_check_runs().filter(c => c.name !== 'Cloudflare Pages')
+    const status_items = [
+      { name: 'independent-review', state: 'success' },
+      { name: 'Cloudflare Pages', state: 'success' },
+    ]
+    const { allowed, reasons } = call_decide({ check_run_items, status_items })
+    expect(allowed).toBe(true)
+    expect(reasons).toHaveLength(0)
+  })
+
+  it('refuses when a non-CF-Pages required check is in statuses only (not check runs)', () => {
+    // "Type check + tests" appears only as a status — must NOT substitute for check run
+    const check_run_items = passing_check_runs().filter(c => c.name !== 'Type check + tests')
+    const status_items = [
+      { name: 'independent-review', state: 'success' },
+      { name: 'Type check + tests', state: 'success' },
+    ]
+    const { allowed, reasons } = call_decide({ check_run_items, status_items })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('"Type check + tests"') && r.includes('missing'))).toBe(true)
+  })
+})
+
+// ── .skip.each bypass fix (item 4) ───────────────────────────────────────────
+
+describe('decide — skip/only/todo with .each', () => {
+  it('refuses it.skip.each(...)', () => {
+    const diff = clean_diff([{ filename: 'src/lib/something.ts', patch: '+  it.skip.each([[1,2]])("test %d", () => {})' }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('restricted content'))).toBe(true)
+  })
+
+  it('refuses it.only.each(...)', () => {
+    const diff = clean_diff([{ filename: 'src/lib/something.ts', patch: '+  it.only.each([[1]])("t", () => {})' }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('restricted content'))).toBe(true)
+  })
+
+  it('still refuses plain it.skip(...)', () => {
+    const diff = clean_diff([{ filename: 'src/lib/something.ts', patch: '+  it.skip("plain skip", () => {})' }])
+    const { allowed, reasons } = call_decide({ diff })
+    expect(allowed).toBe(false)
+    expect(reasons.some(r => r.includes('restricted content'))).toBe(true)
   })
 })
