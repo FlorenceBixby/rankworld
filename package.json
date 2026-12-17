@@ -8,7 +8,7 @@
     "pages:build": "npx @cloudflare/next-on-pages",
     "pages:build:preview": "NEXT_PUBLIC_TURNSTILE_SITEKEY=1x00000000000000000000AA npx @cloudflare/next-on-pages",
     "preview": "npx wrangler pages dev",
-    "deploy": "npx wrangler pages deploy",
+    "deploy": "node -e \"if(process.env.CI!=='true'){console.error('ERROR: production deploys go through CI only. Run: git push origin main');process.exit(1)}\" && npx wrangler pages deploy",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
