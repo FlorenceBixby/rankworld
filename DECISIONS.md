@@ -32,3 +32,6 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 - `advanceTeam` only accepts a winner present in a fully seeded match and stores the server's team record; the client-supplied name was previously written to D1 as-is.
 - `--text3` darkened #a1a1aa → #6b6b73 and `--accent-dim` 0.07 → 0.05; smallest token changes that pass 4.5:1 on every surface they're used on.
 
+
+## 2026-12-18 — Pick rate limit: 120/min/IP
+A 64-team bracket is 63 picks, so 120/min leaves headroom for one person. Counted separately from bracket creation (scope 'pick'). Shared IPs (classroom, office) could hit it; revisit if 429s show up. Limit is per isolate, like the create limit.

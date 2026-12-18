@@ -6,6 +6,7 @@ import { advanceTeam, replayPicks } from '@/lib/bracket'
 import type { Env, BracketData, BracketRow, Team } from '@/lib/types'
 import { verifyTurnstile } from '@/lib/turnstile'
 import { getSessionToken } from '@/lib/session'
+import { checkRateLimit } from '@/lib/ratelimit'
 
 const BODY_LIMIT = 32_768
 
@@ -40,6 +41,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 // Anyone with the bracket ID can submit picks — anonymous-first design.
 // One vote per session per matchup enforced via the votes table.
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // 120 picks/min/IP: a 64-team bracket is 63 picks, so honest play never hits this.
+  if (!checkRateLimit(req, 120, 60_000, 'pick')) {
+    return Response.json({ error: 'Too many requests' }, { status: 429 })
+  }
+
   const env = getRequestContext().env as unknown as Env
   const { id } = await params
 
