@@ -1,5 +1,7 @@
 'use client'
+import { useRef } from 'react'
 import { motion } from 'framer-motion'
+import { nextFocusIndex } from '@/lib/focus'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -15,8 +17,27 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   const leftRounds = bracket.left
   const rightRounds = [...bracket.right].reverse()
 
+  const ref = useRef<HTMLDivElement>(null)
+
+  // A keyboard pick removes the focused slot from the tab order, which drops
+  // focus to the page. Move it to the next pickable slot once React re-renders.
+  const handleKeyDownCapture = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    const root = ref.current
+    const active = document.activeElement as HTMLElement | null
+    if (!root || !active || active.getAttribute('data-testid') !== 'vote-slot') return
+    const before = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
+    const idx = before.indexOf(active)
+    if (idx < 0) return
+    setTimeout(() => {
+      const after = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
+      const next = nextFocusIndex(idx, after.length)
+      if (next >= 0) after[next].focus()
+    }, 350)
+  }
+
   return (
-    <div role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <div ref={ref} onKeyDownCapture={handleKeyDownCapture} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
