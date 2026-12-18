@@ -194,3 +194,44 @@ Focus: Accessibility
 
 ### Next loop
 Focus: Bugs/code health first (P0 per-session picks), then Security
+
+
+## [2026-12-17 10:15 Central] — Loop 1 today — Lens: Bugs and code health
+
+### Needs Burke
+- Nothing new from this loop (no migration; existing `votes` table is used).
+
+### Shipped
+- Featured brackets now keep picks per visitor: the shared bracket row is never written for featured brackets; GET and PUT rebuild each visitor's bracket from their own votes (`replayPicks`).
+- Tests: 2 new (`replayPicks`), bracket suite 23 passed.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (51f873f), CI on main green.
+- `npm audit` could not reach the registry at the start (network outage); not re-run.
+- Full `npm run check` had 1 timing-out test in live-check.test.ts (5s timeout, machine was slow/offline); not touched.
+
+### Persona walk
+- Not run this loop (time lost to a network outage). Friction: none new.
+
+### Next loop
+Focus: Security (PUT rate limit), then UX
+
+## [2026-12-17 18:40 Central] — Loop 2 today — Lens: Bugs and code health
+
+### Needs Burke
+- Nothing new. PR waits only if the guard refuses.
+
+### Shipped
+- No new code. Merged main into the open per-visitor-picks branch (BACKLOG.md conflict, kept both sides) and finished the testing the earlier run could not do.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (25ba5b8), CI on main green, `npm run check` 150 passed. `npm audit` still lists the known no-fix items.
+
+### Persona walk
+- Preview walk (built from main): no friction.
+
+### Local test of the change
+- Built the branch and ran it against a local database: two sessions, session A picked a winner on a featured bracket; A saw it, session B and a visitor with no session saw an empty bracket. Checked over the API only, not clicked in a browser.
+
+### Next loop
+Focus: Security (PUT rate limit), then UX

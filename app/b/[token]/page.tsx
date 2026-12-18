@@ -5,19 +5,33 @@ import type { Env, BracketData, BracketRow } from '@/lib/types'
 import { Nav } from '@/components/Nav'
 import BracketPageClient from '@/components/BracketPageClient'
 import { SITE_URL } from '@/lib/site'
+import { headers } from 'next/headers'
+import { replayPicks } from '@/lib/bracket'
+import { getSessionToken } from '@/lib/session'
 
 interface Props {
   params: Promise<{ token: string }>
 }
 
-async function getBracket(token: string): Promise<{ data: BracketData; row: BracketRow } | null> {
+async function getBracket(token: string, forVisitor = false): Promise<{ data: BracketData; row: BracketRow } | null> {
   try {
     const env = getRequestContext().env as unknown as Env
     const row = await env.DB.prepare('SELECT * FROM brackets WHERE id = ? OR share_token = ?')
       .bind(token, token)
       .first() as BracketRow | null
     if (!row) return null
-    const data: BracketData = JSON.parse(row.data)
+    let data: BracketData = JSON.parse(row.data)
+    // Featured brackets are shared starting points; show only this visitor's own picks.
+    if (forVisitor && row.owner_session === 'featured') {
+      const h = await headers()
+      const session = getSessionToken(new Request('http://x', { headers: { cookie: h.get('cookie') ?? '' } }))
+      if (session) {
+        const { results } = await env.DB.prepare(
+          'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
+        ).bind(row.id, session).all()
+        data = replayPicks(data, results ?? [])
+      }
+    }
     return { data, row }
   } catch {
     return null
@@ -48,7 +62,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BracketPage({ params }: Props) {
   const { token } = await params
-  const result = await getBracket(token)
+  const result = await getBracket(token, true)
   if (!result) notFound()
 
   const { data, row } = result
