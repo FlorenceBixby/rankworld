@@ -100,7 +100,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 ## Loop additions (2026-12-16, accessibility)
 - P0: picks mutate the shared `brackets.data`, so the first person to play a bracket (including a featured one) fills it in for everyone. Store picks per session and replay them over the pristine bracket; blocks crowd stats and "you vs the crowd"
-- P1: PUT /api/brackets/[id] has no rate limit (POST does)
+- DONE 2026-12-18: PUT /api/brackets/[id] rate limit (120/min/IP)
 - P2: finals slots render both finalists as winner once the final is decided (`ChampCol` synthetic match)
 - P2: focus is dropped after a keyboard pick because the slot stops being focusable; move it to the next pickable slot
 - P2: add the axe scan and keyboard create+vote run to the repo as a test (supports #27, #28)

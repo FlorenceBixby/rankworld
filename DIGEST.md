@@ -235,3 +235,24 @@ Focus: Security (PUT rate limit), then UX
 
 ### Next loop
 Focus: Security (PUT rate limit), then UX
+
+## [2026-12-18 09:30 Central] — Loop 1 today — Lens: Security
+
+### Needs Burke
+- Nothing. No migration, auth, Turnstile or email change.
+
+### Shipped
+- Pick requests (PUT /api/brackets/[id]) now limited to 120 per minute per IP, counted separately from bracket creation. A 64-team bracket is 63 picks, so honest play is not affected.
+- Tests: 3 new (ratelimit), 153 passed.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (bdbb95c), CI on main green. `npm audit` lists only the known no-fix items.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Not tested
+- Not exercised in a browser or against a local database; unit-tested only. In-memory limit resets per isolate, as for the existing create limit.
+
+### Next loop
+Focus: UX (focus after keyboard pick, finals slot rendering)

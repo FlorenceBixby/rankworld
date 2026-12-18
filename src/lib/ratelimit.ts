@@ -4,8 +4,8 @@
 
 const counts = new Map<string, { n: number; reset: number }>()
 
-export function checkRateLimit(req: Request, limit: number, windowMs: number): boolean {
-  const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('x-forwarded-for') ?? 'unknown'
+export function checkRateLimit(req: Request, limit: number, windowMs: number, scope = ''): boolean {
+  const ip = (req.headers.get('CF-Connecting-IP') ?? req.headers.get('x-forwarded-for') ?? 'unknown') + (scope ? `|${scope}` : '')
   const now = Date.now()
   const entry = counts.get(ip)
 
