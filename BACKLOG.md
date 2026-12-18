@@ -67,6 +67,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | C | Comments on brackets | Moderation burden; defer |
 | D | Embeds / widgets | Defer post-launch |
 | E | Monetization | Defer until 100 DAU |
+| F | Tailwind v3→v4 upgrade | Not before 2026-12-29; own task with page-by-page visual check; v4 is a breaking major release |
 
 ---
 
@@ -108,3 +109,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 
 - 2026-12-17: DONE per-visitor picks on featured brackets (loop/2026-12-17-per-visitor-picks). Follow-up: crowd stats should read from `votes`, not bracket data.
+
+## Deps additions (2026-12-17)
+- Tailwind v3→v4 upgrade: **not before 2026-12-29**. Own task; requires page-by-page visual check. Add to Parking Lot or P2 sprint when sprint planning resumes after Dec 29.
+- Dependabot alerts: all 20 dismissed as tolerable_risk/no-fix-available. Monitor Next.js and wrangler releases weekly; open a PR when either fixes a pinned dep (postcss inside next, undici). Flag Burke only if a new alert affects the live site.
