@@ -215,3 +215,23 @@ Focus: Bugs/code health first (P0 per-session picks), then Security
 
 ### Next loop
 Focus: Security (PUT rate limit), then UX
+
+## [2026-12-17 18:40 Central] — Loop 2 today — Lens: Bugs and code health
+
+### Needs Burke
+- Nothing new. PR waits only if the guard refuses.
+
+### Shipped
+- No new code. Merged main into the open per-visitor-picks branch (BACKLOG.md conflict, kept both sides) and finished the testing the earlier run could not do.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (25ba5b8), CI on main green, `npm run check` 150 passed. `npm audit` still lists the known no-fix items.
+
+### Persona walk
+- Preview walk (built from main): no friction.
+
+### Local test of the change
+- Built the branch and ran it against a local database: two sessions, session A picked a winner on a featured bracket; A saw it, session B and a visitor with no session saw an empty bracket. Checked over the API only, not clicked in a browser.
+
+### Next loop
+Focus: Security (PUT rate limit), then UX
