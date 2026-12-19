@@ -33,5 +33,5 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 - `--text3` darkened #a1a1aa → #6b6b73 and `--accent-dim` 0.07 → 0.05; smallest token changes that pass 4.5:1 on every surface they're used on.
 
 
-## 2026-12-18 — Pick rate limit: 120/min/IP
-A 64-team bracket is 63 picks, so 120/min leaves headroom for one person. Counted separately from bracket creation (scope 'pick'). Shared IPs (classroom, office) could hit it; revisit if 429s show up. Limit is per isolate, like the create limit.
+## 2026-12-19 — Pick rate limit: 600/min/IP and 120/min/visitor
+A 64-team bracket is 63 picks. Burke's review: 120/min per IP would block friends sharing Wi-Fi or a mobile network (two full brackets = 126 picks), so the IP limit is 600/min and each visitor (rw_session cookie) gets 120/min, which still stops scripts. The IP is counted on every request, whatever the cookie says; requests without a cookie are limited by IP only. Counted separately from bracket creation. Limits live in each Worker instance's memory, so they are approximate and reset on a cold start, like the create limit. Over the limit the API returns 429 with Retry-After and the page says "Slow down a sec".

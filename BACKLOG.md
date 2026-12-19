@@ -100,7 +100,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 ## Loop additions (2026-12-16, accessibility)
 - P0: picks mutate the shared `brackets.data`, so the first person to play a bracket (including a featured one) fills it in for everyone. Store picks per session and replay them over the pristine bracket; blocks crowd stats and "you vs the crowd"
-- DONE 2026-12-18: PUT /api/brackets/[id] rate limit (120/min/IP)
+- DONE 2026-12-19: PUT /api/brackets/[id] rate limit (600/min/IP, 120/min/visitor)
 - P2: finals slots render both finalists as winner once the final is decided (`ChampCol` synthetic match)
 - P2: focus is dropped after a keyboard pick because the slot stops being focusable; move it to the next pickable slot. A timer-based attempt (2026-12-18) was rejected in review and reverted: picking removes both slots of a match and may add next-round slots, so reusing the index skips one, and the DOM updates only after the network round trip. Do it from an effect keyed on the pickable-slot set, and check it in a browser
 - P2: add the axe scan and keyboard create+vote run to the repo as a test (supports #27, #28)
@@ -113,4 +113,4 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 ## Deps additions (2026-12-17)
 - Tailwind v3→v4 upgrade: **not before 2026-12-29**. Own task; requires page-by-page visual check. Add to Parking Lot or P2 sprint when sprint planning resumes after Dec 29.
 - Dependabot alerts: all 20 dismissed as tolerable_risk/no-fix-available. Monitor Next.js and wrangler releases weekly; open a PR when either fixes a pinned dep (postcss inside next, undici). Flag Burke only if a new alert affects the live site.
-- P2: shared IPs (classroom, office) share one 120/min pick budget; check the client shows a sensible message on a 429 for picks
+- DONE 2026-12-19: shared IPs get 600/min and each visitor 120/min; the page shows a friendly "Slow down a sec" message on a 429

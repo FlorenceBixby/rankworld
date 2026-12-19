@@ -242,8 +242,8 @@ Focus: Security (PUT rate limit), then UX
 - Nothing. No migration, auth, Turnstile or email change.
 
 ### Shipped
-- Pick requests (PUT /api/brackets/[id]) now limited to 120 per minute per IP, counted separately from bracket creation. A 64-team bracket is 63 picks, so honest play is not affected.
-- Tests: 3 new (ratelimit), 153 passed.
+- Pick requests (PUT /api/brackets/[id]) now limited to 600 per minute per IP and 120 per minute per visitor (session cookie), counted separately from bracket creation. A 64-team bracket is 63 picks, so honest play is not affected, and friends on one Wi-Fi don't block each other. Changed from 120/min per IP after Burke's review on 2026-12-19. Over the limit, the page says "Slow down a sec" instead of an error.
+- Tests: new ratelimit tests; unit-tested and browser-tested locally.
 
 ### Health
 - Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (bdbb95c), CI on main green. `npm audit` lists only the known no-fix items.
