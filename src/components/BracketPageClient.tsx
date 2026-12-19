@@ -51,6 +51,11 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ side, round, matchIdx, winner, turnstileToken }),
       })
+      if (res.status === 429) {
+        const wait = Math.min(60, Math.max(1, Number(res.headers.get('Retry-After')) || 10))
+        setVoteMsg(`Slow down a sec. That pick didn’t save. Try again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.`)
+        return
+      }
       if (!res.ok) {
         setVoteMsg('That pick didn’t save. Try again.')
         return
@@ -142,7 +147,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       </div>
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
-        <div aria-live="polite" style={{ fontSize: 13, color: 'var(--text2)' }}>{voteMsg}</div>
+        <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>{voteMsg}</div>
         {!bracket.champion && (
           <Turnstile
             key={tsKey}
