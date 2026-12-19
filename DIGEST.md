@@ -273,3 +273,20 @@ Focus: UX (focus after keyboard pick, finals slot rendering)
 
 ### Next loop
 Focus: Accessibility (focus after keyboard pick, done properly and checked in a browser)
+
+## [2026-12-19 13:20 Central] — Loop 1 today — Lens: Accessibility
+
+### Needs Burke
+- docs/AGENT_RULES.md and docs/GOALS.md still mention hand deploys to preview (first-run docs cleanup). AGENT_RULES.md is on the guard's never list, so that change needs its own pull request that waits for Burke.
+
+### Shipped
+- Nothing new this run. The open pull request (#39, pick rate limits) was brought up to date with main and goes to the independent reviewer and the merge guard. I did not start the keyboard-focus change: it needs a real-browser check that was not set up this run.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (9c47fe2), CI on main green, `npm run check` 165 passed. `npm audit` lists only the known no-fix items.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Next loop
+Focus: Accessibility (focus after keyboard pick, checked in a browser)
