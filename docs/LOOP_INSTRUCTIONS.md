@@ -78,9 +78,27 @@ rollback occurs:
    Do not attempt another deploy until the issue is resolved and Burke
    re-approves self-merge.
 
+## Monday dependency check
+
+On the first run each Monday, check whether a newer `next` 15.x patch or a
+newer `wrangler` 4.x fixes any of the 20 Dependabot alerts dismissed on
+2026-12-17 (`gh api repos/FlorenceBixby/rankworld/dependabot/alerts?state=dismissed`):
+
+1. Run `npm audit --json` on the current lockfile and note the advisory IDs.
+2. In a scratch copy, install the newest `next` 15.x and `wrangler` 4.x
+   (`npm view next@15 version`, `npm view wrangler@4 version`) and run
+   `npm audit --json` again.
+3. Any dismissed advisory that disappears is fixed by the update. List which
+   ones in the digest.
+4. If any are fixed, put the update (`package.json` + `package-lock.json`)
+   in that run's loop pull request. Those files are on the never-self-merge
+   list, so Burke merges it. Do not reopen or dismiss alerts yourself.
+5. If nothing is fixed, or both packages are current, say so in one line.
+
 ## What belongs in the loop digest
 
 - Sprint progress (exit criteria status)
+- Monday only: the dependency check result (which dismissed advisories an update fixes)
 - Each PR opened this run (title + URL + CI status)
 - Any refusals from `self-merge.mjs`, with reason
 - Any error, rollback, or unexpected state
