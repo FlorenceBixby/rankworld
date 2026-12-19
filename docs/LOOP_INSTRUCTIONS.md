@@ -82,14 +82,17 @@ rollback occurs:
 
 On the first run each Monday, check whether a newer `next` 15.x patch or a
 newer `wrangler` 4.x fixes any of the 20 Dependabot alerts dismissed on
-2026-12-17 (`gh api repos/FlorenceBixby/rankworld/dependabot/alerts?state=dismissed`):
+2026-12-17
+(`gh api 'repos/FlorenceBixby/rankworld/dependabot/alerts?state=dismissed&per_page=100' --jq '.[]|[.number,.security_advisory.ghsa_id,.dependency.package.name]|@tsv'`):
 
-1. Run `npm audit --json` on the current lockfile and note the advisory IDs.
+1. Run `npm audit --json` on the current lockfile. Collect the GHSA IDs from
+   the `via[].url` fields.
 2. In a scratch copy, install the newest `next` 15.x and `wrangler` 4.x
-   (`npm view next@15 version`, `npm view wrangler@4 version`) and run
-   `npm audit --json` again.
-3. Any dismissed advisory that disappears is fixed by the update. List which
-   ones in the digest.
+   (`npm view 'next@^15' version | tail -1`, `npm view 'wrangler@^4' version | tail -1`)
+   and run `npm audit --json` again.
+3. Match GHSA IDs to the dismissed alerts above. Any dismissed advisory that
+   no longer appears is fixed by the update. List those alert numbers and
+   GHSA IDs in the digest.
 4. If any are fixed, put the update (`package.json` + `package-lock.json`)
    in that run's loop pull request. Those files are on the never-self-merge
    list, so Burke merges it. Do not reopen or dismiss alerts yourself.
