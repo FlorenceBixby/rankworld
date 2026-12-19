@@ -1,0 +1,83 @@
+{
+  "note": [
+    "What this project already had from the Vercel stack on 2026-12-19, by file. Entries may only be removed, never added.",
+    "When an item goes, remove its line here too: the check fails if a listed item is gone."
+  ],
+  "notVisibleToTheCheck": "Both pages:build scripts run next-on-pages, which downloads the newest version of Vercel's command-line tool (the vercel package) on every build. It is in no package file, so the check can't see it. It goes when next-on-pages goes.",
+  "allow": {
+    "app/api/brackets/[id]/report/route.ts": [
+      "import @cloudflare/next-on-pages"
+    ],
+    "app/api/brackets/[id]/route.ts": [
+      "import @cloudflare/next-on-pages"
+    ],
+    "app/api/brackets/route.ts": [
+      "import @cloudflare/next-on-pages"
+    ],
+    "app/api/session/route.ts": [
+      "import @cloudflare/next-on-pages"
+    ],
+    "app/b/[token]/page.tsx": [
+      "import next",
+      "import @cloudflare/next-on-pages"
+    ],
+    "app/browse/page.tsx": [
+      "import next",
+      "import @cloudflare/next-on-pages"
+    ],
+    "app/create/page.tsx": [
+      "import next"
+    ],
+    "app/layout.tsx": [
+      "import next"
+    ],
+    "app/page.tsx": [
+      "import next"
+    ],
+    "app/sitemap.xml/route.ts": [
+      "import @cloudflare/next-on-pages"
+    ],
+    "middleware.ts": [
+      "import next"
+    ],
+    "next-env.d.ts": [
+      "file next-env.d.ts",
+      "import next"
+    ],
+    "next.config.ts": [
+      "file next.config.ts",
+      "import next"
+    ],
+    "package-lock.json": [
+      "package @cloudflare/next-on-pages",
+      "package @next/env",
+      "package @next/eslint-plugin-next",
+      "package @next/swc-*",
+      "package eslint-config-next",
+      "package next",
+      "package styled-jsx"
+    ],
+    "package.json": [
+      "package next",
+      "package @cloudflare/next-on-pages",
+      "package eslint-config-next",
+      "script dev runs next",
+      "script build runs next",
+      "script pages:build runs @cloudflare/next-on-pages",
+      "script pages:build:preview runs @cloudflare/next-on-pages",
+      "script start runs next"
+    ],
+    "src/components/BracketPageClient.tsx": [
+      "import next"
+    ],
+    "src/components/BrowseGrid.tsx": [
+      "import next"
+    ],
+    "src/components/HomeHero.tsx": [
+      "import next"
+    ],
+    "src/components/Nav.tsx": [
+      "import next"
+    ]
+  }
+}
