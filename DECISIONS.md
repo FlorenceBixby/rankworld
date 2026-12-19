@@ -35,3 +35,6 @@ Every choice someone will later ask "why?" about. One row: what, and the reason 
 
 ## 2026-12-19 — Pick rate limit: 600/min/IP and 120/min/visitor
 A 64-team bracket is 63 picks. Burke's review: 120/min per IP would block friends sharing Wi-Fi or a mobile network (two full brackets = 126 picks), so the IP limit is 600/min and each visitor (rw_session cookie) gets 120/min, which still stops scripts. The IP is counted on every request, whatever the cookie says; requests without a cookie are limited by IP only. Counted separately from bracket creation. Limits live in each Worker instance's memory, so they are approximate and reset on a cold start, like the create limit. Over the limit the API returns 429 with Retry-After and the page says "Slow down a sec".
+
+## 2026-12-19 — No Vercel stack
+Burke's rule for all his projects. It is in docs/AGENT_RULES.md, and the "Type check + tests" job runs `scripts/no-vercel.mjs`. Rankworld is built on Next.js today, so what it already has is listed in `scripts/no-vercel.exceptions.json`, by name and file, without versions. The list may only shrink; it goes when the site moves off Next.js.

@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: No Vercel stack (docs/AGENT_RULES.md)
+        run: node scripts/no-vercel.selftest.mjs && node scripts/no-vercel.mjs
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
