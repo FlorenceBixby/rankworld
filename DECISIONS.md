@@ -38,3 +38,6 @@ A 64-team bracket is 63 picks. Burke's review: 120/min per IP would block friend
 
 ## 2026-12-19 — No Vercel stack
 Burke's rule for all his projects. It is in docs/AGENT_RULES.md, and the "Type check + tests" job runs `scripts/no-vercel.mjs`. Rankworld is built on Next.js today, so what it already has is listed in `scripts/no-vercel.exceptions.json`, by name and file, without versions. The list may only shrink; it goes when the site moves off Next.js.
+
+## 2026-12-19 — Focus after keyboard pick
+Done from an effect after the new bracket renders (a timer was rejected on 2026-12-18). Focus is only rescued if it was lost (on body or the pressed slot); a failed pick is detected because the pressed slot is still pickable, and any pointer press or 15 seconds clears the pending move. Target order: next slot after the picked match, else a slot the pick unlocked, else the first pickable slot, else the bracket region.

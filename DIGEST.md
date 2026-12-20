@@ -308,3 +308,6 @@ Focus: Accessibility (focus after keyboard pick, checked in a browser)
 
 ### Next loop
 Focus: UX (finals slot rendering)
+
+### Reviewer (loop 2, focus change)
+- Caught: a failed pick left a stale focus move; overlapping keypresses overwrote the target; focus could be taken from other controls; focus was lost after the final pick. All fixed and re-checked in a browser (three keyboard picks, focus landed on a pickable slot each time). Not covered by automated tests: the effect itself (no DOM test setup).

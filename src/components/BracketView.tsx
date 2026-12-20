@@ -17,32 +17,47 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   const leftRounds = bracket.left
   const rightRounds = [...bracket.right].reverse()
   const rootRef = useRef<HTMLDivElement>(null)
-  // Slots that followed the match picked with the keyboard, in page order.
-  const pendingFocus = useRef<HTMLElement[] | null>(null)
+  // Set on a keyboard pick: the slot pressed, the slots after its match, and
+  // all slots before the pick (to spot ones the pick unlocked).
+  const pendingFocus = useRef<{ el: HTMLElement; following: HTMLElement[]; before: HTMLElement[]; at: number } | null>(null)
 
   // Picking removes the match's slots from the tab order, which would drop
   // focus to the page. Once the new bracket renders, move it to the next slot.
   useEffect(() => {
-    const following = pendingFocus.current
+    const pending = pendingFocus.current
     const root = rootRef.current
-    if (!following || !root) return
-    const active = document.activeElement
-    if (active && active !== document.body && active.getAttribute('data-testid') === 'vote-slot') return
+    if (!pending || !root) return
+    const slotsNow = () => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
+    const all = slotsNow()
+    // Stale (failed pick), or the pressed slot is still pickable: nothing happened.
+    if (Date.now() - pending.at > 15000 || all.includes(pending.el)) { pendingFocus.current = null; return }
     pendingFocus.current = null
-    const all = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
-    nextFocusTarget(following, all, (el) => el.isConnected && el.getAttribute('data-testid') === 'vote-slot')?.focus()
+    // Only rescue focus that was lost; never take it from something else.
+    const active = document.activeElement
+    if (active && active !== document.body && active !== pending.el) return
+    const fresh = all.filter((el) => !pending.before.includes(el))
+    const target = nextFocusTarget(pending.following, fresh.length ? fresh : all, (el) => all.includes(el))
+    if (target) target.focus()
+    else root.focus()
   }, [bracket])
 
   const rememberKeyboardPick = (e: React.KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || el.getAttribute('data-testid') !== 'vote-slot') return
+    const prev = pendingFocus.current
+    if (prev && Date.now() - prev.at < 15000) return // a pick is already in flight
     const match = el.parentElement
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
-    pendingFocus.current = all.filter((o) => match && !match.contains(o) && (el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+    pendingFocus.current = {
+      el,
+      before: all,
+      following: all.filter((o) => match && !match.contains(o) && (el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
+      at: Date.now(),
+    }
   }
 
   return (
-    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} onPointerDownCapture={() => { pendingFocus.current = null }} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
