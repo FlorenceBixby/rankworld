@@ -30,7 +30,7 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
     const slotsNow = () => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
     const all = slotsNow()
     // Stale (failed pick), or the pressed slot is still pickable: nothing happened.
-    if (Date.now() - pending.at > 15000 || all.includes(pending.el)) { pendingFocus.current = null; return }
+    if (Date.now() - pending.at > 30000 || all.includes(pending.el)) { pendingFocus.current = null; return }
     pendingFocus.current = null
     // Only rescue focus that was lost; never take it from something else.
     const active = document.activeElement
@@ -44,8 +44,7 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   const rememberKeyboardPick = (e: React.KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || el.getAttribute('data-testid') !== 'vote-slot') return
-    const prev = pendingFocus.current
-    if (prev && Date.now() - prev.at < 15000) return // a pick is already in flight
+    // A new press always replaces an older one: if the earlier pick failed, nothing clears it.
     const match = el.parentElement
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
     pendingFocus.current = {
