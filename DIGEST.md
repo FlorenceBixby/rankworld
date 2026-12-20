@@ -311,3 +311,21 @@ Focus: UX (finals slot rendering)
 
 ### Reviewer (loop 2, focus change)
 - Caught: a failed pick left a stale focus move; overlapping keypresses overwrote the target; focus could be taken from other controls; focus was lost after the final pick. All fixed and re-checked in a browser (three keyboard picks, focus landed on a pickable slot each time). Not covered by automated tests: the effect itself (no DOM test setup).
+
+## [2026-12-20 09:20 Central] — Loop 1 today — Lens: UX
+
+### Needs Burke
+- Still open: docs/AGENT_RULES.md and docs/GOALS.md mention hand deploys to preview (first-run docs cleanup; AGENT_RULES.md is on the guard's never list).
+
+### Shipped
+- Championship column: once the final is decided, only the winning finalist reads as the winner and the other as eliminated (before, both showed as winners). Added to the open loop pull request.
+- Tests: src/__tests__/finalists.test.ts. Not checked in a real browser this run.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (070d26e), CI on main green, `npm run check` 184 passed. `npm audit` lists only the known no-fix items. Not a Monday, so no dependency check.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Next loop
+Focus: Performance (framer-motion on /browse, /b, /create)

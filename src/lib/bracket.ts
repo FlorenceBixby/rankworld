@@ -77,6 +77,13 @@ export function createSportsMoviesBracket(): BracketData {
     [...LEFT_16.slice(0, 8), ...RIGHT_16.slice(0, 8)])
 }
 
+// One finalist as the single-slot match the finals column draws. The winner is
+// the real finals winner, so the loser reads as eliminated and only one slot
+// reads as the winner.
+export function finalistMatch(finals: Match, which: 'top' | 'bottom'): Match {
+  return { id: which === 'top' ? 'finals-top' : 'finals-bot', top: finals[which], bottom: null, winner: finals.winner }
+}
+
 // ─── Advancement logic ────────────────────────────────────────────────────────
 
 export function advanceTeam(

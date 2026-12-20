@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { nextFocusTarget } from '@/lib/focus'
+import { finalistMatch } from '@/lib/bracket'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -216,7 +217,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
         <div style={{ position: 'absolute', top: champY - SLOT_H - SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
             ready={!!(finals.top && finals.bottom)}
-            match={{ id: 'finals-top', top: finals.top, bottom: null, winner: finals.winner ? finals.top : null }}
+            match={finalistMatch(finals, 'top')}
             onPick={() => finals.top && onPick('finals', 0, 0, finals.top)}
           />
         </div>
@@ -247,7 +248,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
         <div style={{ position: 'absolute', top: champY + SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
             ready={!!(finals.top && finals.bottom)}
-            match={{ id: 'finals-bot', top: finals.bottom, bottom: null, winner: finals.winner ? finals.bottom : null }}
+            match={finalistMatch(finals, 'bottom')}
             onPick={() => finals.bottom && onPick('finals', 0, 0, finals.bottom)}
           />
         </div>

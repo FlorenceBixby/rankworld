@@ -101,7 +101,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 ## Loop additions (2026-12-16, accessibility)
 - P0: picks mutate the shared `brackets.data`, so the first person to play a bracket (including a featured one) fills it in for everyone. Store picks per session and replay them over the pristine bracket; blocks crowd stats and "you vs the crowd"
 - DONE 2026-12-19: PUT /api/brackets/[id] rate limit (600/min/IP, 120/min/visitor)
-- P2: finals slots render both finalists as winner once the final is decided (`ChampCol` synthetic match)
+- DONE 2026-12-20: finals slots mark only the real winner (`finalistMatch`); the P0 per-visitor picks item above is stale, it shipped 2026-12-17
 - DONE 2026-12-19: focus moves to the next pickable slot after a keyboard pick (effect-based, browser-checked locally; see DIGEST)
 - P2: add the axe scan and keyboard create+vote run to the repo as a test (supports #27, #28)
 - P2: persona walk reports a persona as `ok: true` even when one of its steps failed
