@@ -390,6 +390,50 @@ describe('decide — never list paths', () => {
     expect(reasons.some(r => r.includes('migrations'))).toBe(true)
   })
 
+  // 2026-12-20: no-Vercel check files (check, self-test, exceptions) are never self-merged
+  const no_vercel_files = [
+    'scripts/no-vercel.mjs',
+    'scripts/no-vercel.selftest.mjs',
+    'scripts/no-vercel.exceptions.json',
+  ]
+  for (const path of no_vercel_files) {
+    const base = path.split('/').pop()!
+    it(`refuses a modified ${path}`, () => {
+      const { allowed, reasons } = call_decide({ diff: clean_diff([{ filename: path, status: 'modified', patch: '+// change' }]) })
+      expect(allowed).toBe(false)
+      expect(reasons.some(r => r.includes(base) && r.includes('never-self-merge'))).toBe(true)
+    })
+    it(`refuses a deleted ${path}`, () => {
+      const { allowed, reasons } = call_decide({ diff: clean_diff([{ filename: path, status: 'removed', patch: '-// old' }]) })
+      expect(allowed).toBe(false)
+      expect(reasons.some(r => r.includes(base) && r.includes('never-self-merge'))).toBe(true)
+    })
+    it(`refuses a rename out of ${path}`, () => {
+      const { allowed, reasons } = call_decide({ diff: clean_diff([{ filename: 'src/lib/moved.ts', previous_filename: path, status: 'renamed', patch: '+// moved' }]) })
+      expect(allowed).toBe(false)
+      expect(reasons.some(r => r.includes(base) && r.includes('rename'))).toBe(true)
+    })
+    it(`refuses a rename into ${path}`, () => {
+      const { allowed, reasons } = call_decide({ diff: clean_diff([{ filename: path, previous_filename: 'src/lib/old.ts', status: 'renamed', patch: '+// moved' }]) })
+      expect(allowed).toBe(false)
+      expect(reasons.some(r => r.includes(base))).toBe(true)
+    })
+  }
+
+  it('refuses a new file under scripts/no-vercel (prefix match)', () => {
+    const { allowed } = call_decide({ diff: clean_diff([{ filename: 'scripts/no-vercel-extra.mjs', status: 'added', patch: '+// new' }]) })
+    expect(allowed).toBe(false)
+  })
+
+  it('still allows an ordinary safe change next to them', () => {
+    const { allowed, reasons } = call_decide({ diff: clean_diff([
+      { filename: 'src/lib/bracket.ts', patch: '+// fix' },
+      { filename: 'scripts/other-helper.mjs', status: 'added', patch: '+// helper' },
+    ]) })
+    expect(reasons).toEqual([])
+    expect(allowed).toBe(true)
+  })
+
   // item 13: deleted test file
   it('refuses when a test file is deleted', () => {
     const diff = clean_diff([{ filename: 'src/__tests__/bracket.test.ts', status: 'removed' }])
