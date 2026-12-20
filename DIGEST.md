@@ -290,3 +290,21 @@ Focus: Accessibility (focus after keyboard pick, done properly and checked in a 
 
 ### Next loop
 Focus: Accessibility (focus after keyboard pick, checked in a browser)
+
+## [2026-12-19 18:20 Central] — Loop 2 today — Lens: Accessibility
+
+### Needs Burke
+- Still open: docs/AGENT_RULES.md and docs/GOALS.md mention hand deploys to preview (first-run docs cleanup; AGENT_RULES.md is on the guard's never list).
+
+### Shipped
+- After picking with Enter or Space, keyboard focus moves to the next slot that can still be picked instead of dropping to the top of the page. Done from an effect that runs after the new bracket renders, not a timer.
+- Tests: unit tests for the target choice (src/__tests__/focus.test.ts). Checked in a real browser against a local database: three keyboard picks on a featured bracket, focus landed on a pickable slot each time.
+
+### Health
+- Live site up (200), x-deploy-sha matches main (f1cc29c), CI on main green, `npm run check` 168 passed. `npm audit` lists only the known no-fix items.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Next loop
+Focus: UX (finals slot rendering)

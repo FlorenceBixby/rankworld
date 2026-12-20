@@ -1,5 +1,7 @@
 'use client'
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
+import { nextFocusTarget } from '@/lib/focus'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -14,9 +16,33 @@ type PickFn = (side: 'left' | 'right' | 'finals', round: number, matchIdx: numbe
 export default function BracketView({ bracket, onPick }: { bracket: BracketData; onPick: PickFn }) {
   const leftRounds = bracket.left
   const rightRounds = [...bracket.right].reverse()
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Slots that followed the match picked with the keyboard, in page order.
+  const pendingFocus = useRef<HTMLElement[] | null>(null)
+
+  // Picking removes the match's slots from the tab order, which would drop
+  // focus to the page. Once the new bracket renders, move it to the next slot.
+  useEffect(() => {
+    const following = pendingFocus.current
+    const root = rootRef.current
+    if (!following || !root) return
+    const active = document.activeElement
+    if (active && active !== document.body && active.getAttribute('data-testid') === 'vote-slot') return
+    pendingFocus.current = null
+    const all = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
+    nextFocusTarget(following, all, (el) => el.isConnected && el.getAttribute('data-testid') === 'vote-slot')?.focus()
+  }, [bracket])
+
+  const rememberKeyboardPick = (e: React.KeyboardEvent) => {
+    const el = e.target as HTMLElement
+    if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || el.getAttribute('data-testid') !== 'vote-slot') return
+    const match = el.parentElement
+    const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
+    pendingFocus.current = all.filter((o) => match && !match.contains(o) && (el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+  }
 
   return (
-    <div role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
