@@ -57,3 +57,14 @@ Burke approved the loop self-merging its own PRs when ALL of the following hold:
 Implemented in `scripts/self-merge.mjs`, invoked from the loop in `docs/LOOP_INSTRUCTIONS.md`.
 
 - 2026-12-17: Featured bracket picks live only in `votes`; bracket row stays pristine. No migration. Rollback: revert the PR (old shared rows were already polluted by earlier picks and are not repaired here).
+
+---
+
+## 2026-12-20 — No-Vercel check files added to the merge guard's never list
+
+Burke approved: "Update Rankworld's merge guard so the loop can never merge changes to the no-Vercel check files."
+`scripts/self-merge.mjs` now refuses any PR touching a path starting with `scripts/no-vercel`
+(`no-vercel.mjs`, `no-vercel.selftest.mjs`, `no-vercel.exceptions.json`), including renames and deletes.
+The workflow step that runs the check is in `.github/workflows/ci.yml` (already covered by `^\.github\/`), and the guard file
+itself is already covered by `^scripts\/self-merge`. Scope: this one guard change only. This PR changes the guard, so it
+is merged by hand at the reviewed commit, not through the guard. Rollback: revert the PR.

@@ -53,6 +53,7 @@ const NEVER_PATHS = [
   /^\.github\//,
   /^scripts\/self-merge/,
   /^scripts\/live-check/,
+  /^scripts\/no-vercel/, // the no-Vercel check, its self-test and its exceptions file (Burke, 2026-12-20)
   /^docs\/LOOP_INSTRUCTIONS\.md$/,
   /^docs\/AGENT_RULES\.md$/,
   // Toolchain and config files the gate depends on
