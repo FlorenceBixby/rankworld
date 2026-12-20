@@ -329,3 +329,22 @@ Focus: UX (finals slot rendering)
 
 ### Next loop
 Focus: Performance (framer-motion on /browse, /b, /create)
+
+## [2026-12-20 13:30 Central] — Loop 2 today — Lens: Performance
+
+### Needs Burke
+- Still open: docs/AGENT_RULES.md and docs/GOALS.md mention hand deploys to preview (first-run docs cleanup; AGENT_RULES.md is on the guard's never list).
+
+### Shipped
+- /browse no longer loads framer-motion: cards are plain server HTML with a CSS fade-in and hover lift (respects reduced motion). Cards are now in the first HTML instead of starting at opacity 0.
+- Tests: src/__tests__/browsegrid.test.ts (renders the grid to markup; fails on the old version). Checked in a real browser against a local database: 6 cards, opacity 1, no framer script.
+- Health: the CI run for main (fd140a6) failed once at the preview smoke test (the new preview wasn't serving yet); a re-run of that CI run passed and the site now serves fd140a6.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (fd140a6), `npm run check` 186 passed. `npm audit` lists only the known no-fix items. Not a Monday.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Next loop
+Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create

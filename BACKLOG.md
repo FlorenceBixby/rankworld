@@ -114,3 +114,5 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - Tailwind v3→v4 upgrade: **not before 2026-12-29**. Own task; requires page-by-page visual check. Add to Parking Lot or P2 sprint when sprint planning resumes after Dec 29.
 - Dependabot alerts: all 20 dismissed as tolerable_risk/no-fix-available. Monitor Next.js and wrangler releases weekly; open a PR when either fixes a pinned dep (postcss inside next, undici). Flag Burke only if a new alert affects the live site.
 - DONE 2026-12-19: shared IPs get 600/min and each visitor 120/min; the page shows a friendly "Slow down a sec" message on a 429
+
+- DONE 2026-12-20: /browse no longer loads framer-motion (CSS entrance + hover, server-rendered). Remaining on framer-motion: /b/[token] (TeamSlot, Bracket, BracketView) and /create.

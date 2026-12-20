@@ -93,10 +93,15 @@ html, body {
 .hero-cta:hover { opacity: 0.92; }
 .demo-pick:hover { border-color: var(--accent) !important; color: var(--text) !important; }
 @keyframes hero-demo-in { from { transform: translateX(20px); } to { transform: none; } }
+@keyframes browse-card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.browse-card { transition: border-color 0.15s, transform 0.15s; }
+.browse-card:hover { border-color: var(--border2) !important; }
 @keyframes demo-done-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .hero-cta:hover { transform: translateY(-1px); }
   .hero-cta:active, .demo-pick:active { transform: scale(0.98); }
   .hero-demo-in { animation: hero-demo-in 0.5s ease-out; }
   .demo-done { animation: demo-done-in 0.3s ease-out; }
+  .browse-card-in { animation: browse-card-in 0.3s ease-out backwards; }
+  .browse-card:hover { transform: translateY(-2px); }
 }
