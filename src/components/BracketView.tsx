@@ -1,5 +1,8 @@
 'use client'
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
+import { nextFocusTarget } from '@/lib/focus'
+import { finalistMatch } from '@/lib/bracket'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -14,9 +17,47 @@ type PickFn = (side: 'left' | 'right' | 'finals', round: number, matchIdx: numbe
 export default function BracketView({ bracket, onPick }: { bracket: BracketData; onPick: PickFn }) {
   const leftRounds = bracket.left
   const rightRounds = [...bracket.right].reverse()
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Set on a keyboard pick: the slot pressed, the slots after its match, and
+  // all slots before the pick (to spot ones the pick unlocked).
+  const pendingFocus = useRef<{ el: HTMLElement; following: HTMLElement[]; before: HTMLElement[]; at: number } | null>(null)
+
+  // Picking removes the match's slots from the tab order, which would drop
+  // focus to the page. Once the new bracket renders, move it to the next slot.
+  useEffect(() => {
+    const pending = pendingFocus.current
+    const root = rootRef.current
+    if (!pending || !root) return
+    const slotsNow = () => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
+    const all = slotsNow()
+    // Stale (failed pick), or the pressed slot is still pickable: nothing happened.
+    if (Date.now() - pending.at > 30000 || all.includes(pending.el)) { pendingFocus.current = null; return }
+    pendingFocus.current = null
+    // Only rescue focus that was lost; never take it from something else.
+    const active = document.activeElement
+    if (active && active !== document.body && active !== pending.el) return
+    const fresh = all.filter((el) => !pending.before.includes(el))
+    const target = nextFocusTarget(pending.following, fresh.length ? fresh : all, (el) => all.includes(el))
+    if (target) target.focus()
+    else root.focus()
+  }, [bracket])
+
+  const rememberKeyboardPick = (e: React.KeyboardEvent) => {
+    const el = e.target as HTMLElement
+    if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || el.getAttribute('data-testid') !== 'vote-slot') return
+    // A new press always replaces an older one: if the earlier pick failed, nothing clears it.
+    const match = el.parentElement
+    const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
+    pendingFocus.current = {
+      el,
+      before: all,
+      following: all.filter((o) => match && !match.contains(o) && (el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
+      at: Date.now(),
+    }
+  }
 
   return (
-    <div role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} onPointerDownCapture={() => { pendingFocus.current = null }} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
@@ -176,7 +217,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
         <div style={{ position: 'absolute', top: champY - SLOT_H - SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
             ready={!!(finals.top && finals.bottom)}
-            match={{ id: 'finals-top', top: finals.top, bottom: null, winner: finals.winner ? finals.top : null }}
+            match={finalistMatch(finals, 'top')}
             onPick={() => finals.top && onPick('finals', 0, 0, finals.top)}
           />
         </div>
@@ -207,7 +248,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
         <div style={{ position: 'absolute', top: champY + SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
             ready={!!(finals.top && finals.bottom)}
-            match={{ id: 'finals-bot', top: finals.bottom, bottom: null, winner: finals.winner ? finals.bottom : null }}
+            match={finalistMatch(finals, 'bottom')}
             onPick={() => finals.bottom && onPick('finals', 0, 0, finals.bottom)}
           />
         </div>
