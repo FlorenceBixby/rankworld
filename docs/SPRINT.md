@@ -14,7 +14,7 @@ After sprint end: maintenance mode (weekly Monday 9 AM — health check, securit
 | 3 | axe: 0 violations; full keyboard flow works on all core flows | 🟡 Partial (preview: axe WCAG 2.2 AA 0 violations on /, /browse, a bracket page, all 3 create steps; create + 8-team vote completed keyboard-only; other sizes not walked) |
 | 4 | Security: 0 high/critical vulns; headers grade A; Turnstile + rate limits + moderation verified | 🟡 Partial (headers ✅, 10 vulns remain w/ no upstream fix) |
 | 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🟡 Partial (sitemap ✅, JSON-LD ✅, canonical ✅; slugs + OG images missing) |
-| 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets, no stats yet) |
+| 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets; category filters on Browse, in PR #45; no stats yet) |
 | 7 | Nightly D1 backup running; restore rehearsed and documented in RESTORE.md | 🔴 Not met |
 | 8 | PRODUCTION_CHECKLIST.md score ≥ 90% | 🔴 Not met |
 

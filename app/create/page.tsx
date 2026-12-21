@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import Turnstile from '@/components/Turnstile'
+import { CATEGORIES } from '@/lib/categories'
 
 type Step = 'setup' | 'items' | 'review'
 type BracketSize = 8 | 16 | 32 | 64
 
-const CATEGORIES = ['Movies', 'Music', 'Sports', 'Food', 'TV', 'Games', 'Books', 'Other']
 const SIZE_INFO: Record<BracketSize, { label: string; note: string }> = {
   8:  { label: 'Quick',   note: '3 rounds' },
   16: { label: 'Default', note: '4 rounds' },

@@ -45,3 +45,5 @@ Done from an effect after the new bracket renders (a timer was rejected on 2026-
 - 2026-12-20: BrowseGrid is now a server component with CSS animation (cards visible in first HTML, no JS needed). vitest.config.mjs gets `oxc.jsx.runtime: automatic` so a component can be rendered to markup in a test. Rollback: revert the PR.
 
 - 2026-12-20: Share sheet only on touch devices (`pointer: coarse`), so desktop keeps one-click copy. Closing the sheet does not fall back to copying. Rollback: revert the PR.
+
+- 2026-12-21: Browse category filters are plain `?category=` links on the existing page, not new genre pages (new Next.js files are ruled out). Only the create page's category list is offered. /browse now sets its own canonical URL; it was inheriting the homepage's. Rollback: revert the PR.

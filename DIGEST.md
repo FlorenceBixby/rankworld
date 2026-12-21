@@ -407,3 +407,35 @@ Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
 
 ### Next loop
 Focus: New features (Browse by category)
+
+## [2026-12-21 13:20 Central] — Loop 2 today — Lens: New features (browse by category)
+
+### Needs Burke
+- Merge PR #45. The guard refused it on 2026-12-20 (vitest config and the agent rules), and it now holds four runs of work.
+
+### Shipped
+- Nothing merged yet. Added to PR #45: category filters on Browse (All, plus each category that has a bracket), and Browse now names itself, not the homepage, as its canonical page.
+- Scorecard: unit tests 196 → 202
+
+### Health
+- Tests: 202 passed
+- Preview headers: not rechecked separately; live site ✓ CSP and X-Frame-Options
+- API smoke (/api/brackets): 200 ✓ (live, matches main fd140a6; CI on main green)
+- npm audit high/critical: no change, no safe fix
+
+### Persona walk
+- Creator / Voter / Explorer (preview, without this change): clean
+
+### QA / security
+- Tried in a real browser against a local database at phone size. Not tried on a real phone or with a screen reader.
+- Reviewer: nothing blocking. Fixed: filter buttons raised to the 44px touch size.
+
+### Backlog delta
+- Added: genre pages of their own; paging on Browse
+- Partly done: #9 genre hub
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 7/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)
+
+### Next loop
+Focus: Content (featured brackets)

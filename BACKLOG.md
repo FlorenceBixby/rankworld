@@ -26,7 +26,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 | # | Item | Impact | Effort | Owner | Status | Notes |
 |---|------|--------|--------|-------|--------|-------|
-| 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | — | Needs featured brackets first |
+| 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | 🟡 | Category filters on /browse done 2026-12-21; trending and separate genre pages still open |
 | 10 | Crowd stats display on bracket page | H | M | Frontend | — | Needs #8 |
 | 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
 | 12 | Hover/press/focus states on matchup cards | M | L | Frontend | — | Missing currently |
@@ -117,3 +117,5 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 - DONE 2026-12-20: /browse no longer loads framer-motion (CSS entrance + hover, server-rendered). Remaining on framer-motion: /b/[token] (TeamSlot, Bracket, BracketView) and /create.
 - DONE 2026-12-20: share button opens the device share sheet on touch screens; a blocked clipboard now shows a message
+- 2026-12-21: each /browse?category= view shares /browse's canonical URL and title; give genres their own pages after the move off Next.js
+- 2026-12-21: /browse shows at most 20 brackets and its count stops at 20; add paging before there are more

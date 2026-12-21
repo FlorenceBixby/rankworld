@@ -105,3 +105,7 @@ html, body {
   .browse-card-in { animation: browse-card-in 0.3s ease-out backwards; }
   .browse-card:hover { transform: translateY(-2px); }
 }
+
+.category-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 12px; font-weight: 500; color: var(--text2); background: var(--surface); border: 1px solid var(--border2); border-radius: 3px; text-decoration: none; }
+.category-chip:hover { color: var(--text); border-color: var(--accent); }
+.category-chip[aria-current="page"] { color: var(--text); background: var(--accent-dim); border-color: var(--accent); }
