@@ -30,11 +30,11 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 10 | Crowd stats display on bracket page | H | M | Frontend | — | Needs #8 |
 | 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
 | 12 | Hover/press/focus states on matchup cards | M | L | Frontend | — | Missing currently |
-| 13 | Share result card (your champion + % who agree) | H | M | Frontend | — | Core share loop |
+| 13 | Share result card (your champion + % who agree) | H | M | Frontend | 🟡 | Text share of your champion done; image and % who agree still open |
 | 14 | OG image per bracket (static template) | M | M | Backend | — | Critical for social sharing |
 | 15 | Native share button (mobile) | M | L | Frontend | ✅ | Low effort, high mobile impact |
 | 16 | Create flow: progress indicator | M | L | Frontend | — | Dead end fix |
-| 17 | Create flow: "back" from champion screen | M | L | Frontend | — | Dead end fix |
+| 17 | Create flow: "back" from champion screen | M | L | Frontend | ✅ | Champion panel: share my pick, more brackets, make your own |
 
 ---
 

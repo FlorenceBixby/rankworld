@@ -1,15 +1,19 @@
 export type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed'
 
 export interface ShareDeps {
-  share?: (data: { title: string; url: string }) => Promise<void>
+  share?: (data: { title: string; url: string; text?: string }) => Promise<void>
   writeText?: (text: string) => Promise<void>
 }
 
-/** Open the device share sheet when one is given, otherwise copy the link. */
-export async function shareLink(deps: ShareDeps, title: string, url: string): Promise<ShareResult> {
+export function championShareText(champion: string, title: string): string {
+  return `My champion in “${title}”: ${champion}. What’s yours?`
+}
+
+/** Open the device share sheet when one is given, otherwise copy the link (after `text`, if any). */
+export async function shareLink(deps: ShareDeps, title: string, url: string, text?: string): Promise<ShareResult> {
   if (deps.share) {
     try {
-      await deps.share({ title, url })
+      await deps.share(text ? { title, url, text } : { title, url })
       return 'shared'
     } catch (e) {
       // Closing the share sheet is a choice, not an error: leave the clipboard alone.
@@ -18,7 +22,7 @@ export async function shareLink(deps: ShareDeps, title: string, url: string): Pr
   }
   if (!deps.writeText) return 'failed'
   try {
-    await deps.writeText(url)
+    await deps.writeText(text ? `${text} ${url}` : url)
     return 'copied'
   } catch {
     return 'failed'

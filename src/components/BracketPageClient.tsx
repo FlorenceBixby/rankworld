@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import type { BracketData, Team } from '@/lib/types'
 import { bracketProgress } from '@/lib/bracket'
-import { shareLink } from '@/lib/share'
+import { championShareText, shareLink } from '@/lib/share'
+import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
 
 interface Props {
@@ -16,7 +17,8 @@ interface Props {
 
 export default function BracketPageClient({ initialBracket, bracketId, shareToken }: Props) {
   const [bracket, setBracket] = useState<BracketData>(initialBracket)
-  const [copied, setCopied] = useState(false)
+  // Which share button last copied, so the confirmation shows on that one.
+  const [copied, setCopied] = useState<'link' | 'pick' | null>(null)
   const [reported, setReported] = useState(false)
   const { pct } = bracketProgress(bracket)
   // Turnstile tokens are single-use: hold one, and remount the widget for a new one after each vote.
@@ -74,7 +76,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
   const [shareFailed, setShareFailed] = useState(false)
   const sharing = useRef(false)
-  const share = useCallback(async () => {
+  const share = useCallback(async (from: 'link' | 'pick', text?: string) => {
     // A second tap while the share sheet is opening would fail and fall back to copying.
     if (sharing.current) return
     sharing.current = true
@@ -84,10 +86,10 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     const result = await shareLink({
       share: touch && navigator.share ? (d) => navigator.share(d) : undefined,
       writeText: navigator.clipboard ? (t) => navigator.clipboard.writeText(t) : undefined,
-    }, document.title, window.location.href).finally(() => { sharing.current = false })
+    }, document.title, window.location.href, text).finally(() => { sharing.current = false })
     if (result === 'copied') {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      setCopied(from)
+      setTimeout(() => setCopied(null), 2000)
     }
     setShareFailed(result === 'failed')
   }, [])
@@ -125,12 +127,12 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           </span>
           <motion.button
             data-testid="share-btn"
-            onClick={share}
+            onClick={() => share('link')}
             whileHover={{ borderColor: 'var(--text2)' }}
-            style={{ padding: '5px 14px', background: 'none', color: copied ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+            style={{ padding: '5px 14px', background: 'none', color: copied === 'link' ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
             aria-label="Share this bracket"
           >
-            {copied ? '✓ Copied' : '↑ Share'}
+            {copied === 'link' ? '✓ Copied' : '↑ Share'}
           </motion.button>
           <button
             data-testid="report-btn"
@@ -150,15 +152,13 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              style={{
-                marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 8,
-                padding: '8px 16px', background: 'var(--accent-dim)', border: '1px solid var(--accent)',
-                borderRadius: 4, fontSize: 14, fontWeight: 700, color: 'var(--accent)',
-              }}
-              role="status"
-              aria-live="assertive"
+              style={{ marginTop: 16 }}
             >
-              🏆 Champion: {bracket.champion.name}
+              <ChampionPanel
+                champion={bracket.champion.name}
+                copied={copied === 'pick'}
+                onShare={() => share('pick', championShareText(bracket.champion!.name, bracket.title))}
+              />
             </motion.div>
           )}
         </AnimatePresence>
