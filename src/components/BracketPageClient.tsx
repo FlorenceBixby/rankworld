@@ -1,5 +1,5 @@
 'use client'
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import Turnstile from '@/components/Turnstile'
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
@@ -26,6 +26,18 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   const [tsKey, setTsKey] = useState(0)
   const voting = useRef(false)
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
+
+  // Set when a pick made here decides the bracket, not when a decided one is opened.
+  const justDecided = useRef(false)
+  const panelRef = useRef<HTMLDivElement>(null)
+  // The last pick is made far below the panel and leaves no slot to focus. This
+  // runs after BracketView's own focus effect, so it has the last word.
+  useEffect(() => {
+    if (!justDecided.current || !bracket.champion) return
+    justDecided.current = false
+    panelRef.current?.scrollIntoView({ block: 'nearest' })
+    panelRef.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [bracket])
 
   const handlePick = useCallback(async (
     side: 'left' | 'right' | 'finals',
@@ -64,7 +76,10 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         return
       }
       const data = await res.json() as { bracket?: BracketData }
-      if (data.bracket) setBracket(data.bracket)
+      if (data.bracket) {
+        justDecided.current = !!data.bracket.champion
+        setBracket(data.bracket)
+      }
       setVoteMsg(null)
     } catch {
       setVoteMsg('That pick didn’t save. Check your connection and try again.')
@@ -76,6 +91,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
   const [shareFailed, setShareFailed] = useState(false)
   const sharing = useRef(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const share = useCallback(async (from: 'link' | 'pick', text?: string) => {
     // A second tap while the share sheet is opening would fail and fall back to copying.
     if (sharing.current) return
@@ -89,7 +105,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     }, document.title, window.location.href, text).finally(() => { sharing.current = false })
     if (result === 'copied') {
       setCopied(from)
-      setTimeout(() => setCopied(null), 2000)
+      clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(null), 2000)
     }
     setShareFailed(result === 'failed')
   }, [])
@@ -123,7 +140,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {/* In the sticky bar so it is on screen wherever the Share button is. */}
           <span role="status" aria-live="polite" data-testid="share-msg" className={shareFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
-            {shareFailed ? 'Copy failed' : copied ? 'Link copied' : ''}
+            {shareFailed ? 'Copy failed' : copied === 'link' ? 'Link copied' : copied === 'pick' ? 'Result copied' : ''}
           </span>
           <motion.button
             data-testid="share-btn"
@@ -147,12 +164,15 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
       {/* Champion banner */}
       <div style={{ padding: '0 32px', maxWidth: 1300, margin: '0 auto' }}>
+        {/* Always mounted, so screen readers hear the champion when it appears. */}
+        <div role="status" className="sr-only">{bracket.champion ? `Champion: ${bracket.champion.name}` : ''}</div>
         <AnimatePresence>
           {bracket.champion && (
             <motion.div
+              ref={panelRef}
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              style={{ marginTop: 16 }}
+              style={{ marginTop: 16, scrollMarginTop: 112 }}
             >
               <ChampionPanel
                 champion={bracket.champion.name}

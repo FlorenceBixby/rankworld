@@ -33,8 +33,8 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 13 | Share result card (your champion + % who agree) | H | M | Frontend | 🟡 | Text share of your champion done; image and % who agree still open |
 | 14 | OG image per bracket (static template) | M | M | Backend | — | Critical for social sharing |
 | 15 | Native share button (mobile) | M | L | Frontend | ✅ | Low effort, high mobile impact |
-| 16 | Create flow: progress indicator | M | L | Frontend | — | Dead end fix |
-| 17 | Create flow: "back" from champion screen | M | L | Frontend | ✅ | Champion panel: share my pick, more brackets, make your own |
+| 16 | Create flow: progress indicator | M | L | Frontend | ✅ | Already on the create page (StepIndicator) |
+| 17 | Create flow: "back" from champion screen | M | L | Frontend | ✅ | Champion panel: share result, more brackets, make your own |
 
 ---
 

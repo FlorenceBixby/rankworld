@@ -13,7 +13,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-21.
 | Voter: time to complete bracket | unmeasured | < 5 min | — |
 | Voter: completion rate | unmeasured | > 70% | — |
 | Explorer: pages/session | unmeasured | > 2 | — |
-| Dead ends (heuristic) | 3 found* | 0 | 1 once PR #45 ships (create progress indicator) |
+| Dead ends (heuristic) | 3 found* | 0 | 0 once PR #45 ships |
 | Heuristic violations (Nielsen) | unmeasured | < 5 | — |
 
 *Dead ends: (1) no empty state on browse page, (2) no way back from champion screen, (3) create page has no progress indicator

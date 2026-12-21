@@ -6,7 +6,8 @@ export interface ShareDeps {
 }
 
 export function championShareText(champion: string, title: string): string {
-  return `My champion in “${title}”: ${champion}. What’s yours?`
+  // Neutral on purpose: a decided bracket can be opened by someone who picked nothing.
+  return `“${title}” champion: ${champion}. Who would you pick?`
 }
 
 /** Open the device share sheet when one is given, otherwise copy the link (after `text`, if any). */

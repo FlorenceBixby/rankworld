@@ -384,8 +384,8 @@ Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
 - Merge PR #45. The guard refused it on 2026-12-20 (vitest config and the agent rules), and it now holds three runs of work.
 
 ### Shipped
-- Nothing merged yet. Added to PR #45: once you pick a champion, the page offers "Share my pick", "More brackets" and "Make your own". The share text names your champion.
-- Scorecard: heuristic dead ends 3 → 1 once merged (empty browse state was already done); unit tests 190 → 196
+- Nothing merged yet. Added to PR #45: once you pick a champion, the page offers "Share result", "More brackets" and "Make your own". The share text names the champion.
+- Scorecard: heuristic dead ends 3 → 0 once merged (empty browse state and create progress were already done); unit tests 190 → 196
 
 ### Health
 - Tests: 196 passed. Live site 200, CSP and X-Frame-Options present, x-deploy-sha matches main (fd140a6), CI on main green.
@@ -395,11 +395,15 @@ Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
 ### Persona walk
 - Preview walk: no friction.
 
+### QA / security
+- Tried in a real browser against a local database at phone size (share sheet and clipboard stubbed; not tried on a real phone).
+- Reviewer caught: share text claimed a pick the visitor may not have made; a false docs claim about the create page; panel could be off screen and skipped by keyboard; champion not reliably announced; long names could overflow; copy message edge cases. All fixed.
+
 ### Backlog delta
-- Closed: #17 champion screen dead end. Partly done: #13 share your result.
+- Closed: #16 (already built), #17 champion screen dead end. Partly done: #13 share your result.
 
 ### Sprint progress
 `Sprint [░░░░░░░░░░░░░░] 0/8 — Day 7/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)
 
 ### Next loop
-Focus: New features (create flow progress indicator, or Browse by category)
+Focus: New features (Browse by category)

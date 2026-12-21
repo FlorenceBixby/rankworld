@@ -14,15 +14,14 @@ export default function ChampionPanel({ champion, copied, onShare }: {
   return (
     <div data-testid="champion-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       <div
-        role="status"
-        aria-live="assertive"
         style={{
+          minWidth: 0, overflowWrap: 'anywhere',
           padding: '8px 16px', background: 'var(--accent-dim)', border: '1px solid var(--accent)',
           borderRadius: 4, fontSize: 14, fontWeight: 700, color: 'var(--accent)',
         }}
       >{`🏆 Champion: ${champion}`}</div>
       <button type="button" onClick={onShare} style={{ ...action, background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }}>
-        {copied ? '✓ Copied' : 'Share my pick'}
+        {copied ? '✓ Copied' : 'Share result'}
       </button>
       <a href="/browse" style={action}>More brackets</a>
       <a href="/create" style={action}>Make your own</a>

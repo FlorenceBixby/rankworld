@@ -9,14 +9,14 @@ const url = 'https://rankworld.net/b/abc'
 describe('ChampionPanel', () => {
   const html = renderToStaticMarkup(createElement(ChampionPanel, { champion: 'Rocky', copied: false, onShare: () => {} }))
 
-  it('names the champion in a status region', () => {
-    expect(html).toMatch(/role="status"[^>]*>🏆 Champion: Rocky</)
+  it('names the champion and lets a long name wrap', () => {
+    expect(html).toMatch(/overflow-wrap:anywhere[^>]*>🏆 Champion: Rocky</)
   })
 
   it('offers a next step after the last pick', () => {
     expect(html).toContain('href="/browse"')
     expect(html).toContain('href="/create"')
-    expect(html).toContain('Share my pick')
+    expect(html).toContain('Share result')
   })
 
   it('confirms a copy on the button that was pressed', () => {
@@ -28,8 +28,8 @@ describe('ChampionPanel', () => {
 describe('sharing a champion', () => {
   const text = championShareText('Rocky', 'Best Sports Movie')
 
-  it('names the pick and the bracket', () => {
-    expect(text).toBe('My champion in “Best Sports Movie”: Rocky. What’s yours?')
+  it('names the champion without claiming the sharer picked it', () => {
+    expect(text).toBe('“Best Sports Movie” champion: Rocky. Who would you pick?')
   })
 
   it('sends the text to the share sheet', async () => {
