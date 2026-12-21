@@ -121,7 +121,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {/* In the sticky bar so it is on screen wherever the Share button is. */}
           <span role="status" aria-live="polite" data-testid="share-msg" className={shareFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
-            {shareFailed ? 'Copy the address bar link' : copied ? 'Link copied' : ''}
+            {shareFailed ? 'Copy failed' : copied ? 'Link copied' : ''}
           </span>
           <motion.button
             data-testid="share-btn"

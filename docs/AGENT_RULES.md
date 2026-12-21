@@ -56,7 +56,7 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 ## Secrets and credentials
 
 - **Never print a secret.** Values live in Keychain, GitHub secrets, and Worker secrets.
-- **Cloudflare access for publishing belongs to CI**, which has its own token. The loop doesn't need one.
+- **Cloudflare access for publishing belongs to CI**, which has its own token. The loop doesn't need one, and never reads `~/.wrangler/config/default.toml`.
 - **Least-privilege.** A token gets the smallest scope that does its job.
 
 ---
