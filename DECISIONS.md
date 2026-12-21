@@ -43,3 +43,5 @@ Burke's rule for all his projects. It is in docs/AGENT_RULES.md, and the "Type c
 Done from an effect after the new bracket renders (a timer was rejected on 2026-12-18). A new keypress replaces an older pending move, so a failed pick cannot block a retry. Focus is only rescued if it was lost (on body or the pressed slot); a failed pick is detected because the pressed slot is still pickable, and any pointer press or 30 seconds clears the pending move. Target order: next slot after the picked match, else a slot the pick unlocked, else the first pickable slot, else the bracket region.
 
 - 2026-12-20: BrowseGrid is now a server component with CSS animation (cards visible in first HTML, no JS needed). vitest.config.mjs gets `oxc.jsx.runtime: automatic` so a component can be rendered to markup in a test. Rollback: revert the PR.
+
+- 2026-12-20: Share sheet only on touch devices (`pointer: coarse`), so desktop keeps one-click copy. Closing the sheet does not fall back to copying. Rollback: revert the PR.

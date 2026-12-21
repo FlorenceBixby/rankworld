@@ -348,3 +348,25 @@ Focus: Performance (framer-motion on /browse, /b, /create)
 
 ### Next loop
 Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
+
+## [2026-12-20 18:20 Central] — Loop 3 today — Lens: UX
+
+### Needs Burke
+- Merge PR #45. The guard refused it earlier today because it changes vitest.config.mjs, and this run's changes were added to it.
+
+### Shipped
+- Nothing merged yet. Added to PR #45: the Share button opens the phone's share sheet (desktop still copies the link), and a blocked clipboard now shows a message instead of doing nothing.
+- Docs: removed the old hand-deploy and Cloudflare-token instructions; marked the old CI token decision resolved.
+- Tests: src/__tests__/share.test.ts. Checked in a real browser against a local database, with the share sheet stubbed (not tried on a real phone).
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (fd140a6), CI on main green, `npm run check` 190 passed. `npm audit`: 6 high, the known no-fix items. Not a Monday.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 6/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)
+
+### Next loop
+Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
