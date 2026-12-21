@@ -43,9 +43,7 @@ npx wrangler d1 create rankworld
 # Apply migration to production
 npx wrangler d1 execute rankworld --file=migrations/0001_init.sql
 
-# Build and deploy
-npm run pages:build
-npx wrangler pages deploy
+# Publishing: open a pull request. CI publishes main once its checks pass; no hand deploys.
 ```
 
 ## CI

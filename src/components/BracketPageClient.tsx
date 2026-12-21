@@ -73,14 +73,18 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   }, [bracketId])
 
   const [shareFailed, setShareFailed] = useState(false)
+  const sharing = useRef(false)
   const share = useCallback(async () => {
+    // A second tap while the share sheet is opening would fail and fall back to copying.
+    if (sharing.current) return
+    sharing.current = true
     setShareFailed(false)
     // Share sheet on touch devices only; desktop keeps one-click copy.
     const touch = window.matchMedia('(pointer: coarse)').matches
     const result = await shareLink({
       share: touch && navigator.share ? (d) => navigator.share(d) : undefined,
       writeText: navigator.clipboard ? (t) => navigator.clipboard.writeText(t) : undefined,
-    }, document.title, window.location.href)
+    }, document.title, window.location.href).finally(() => { sharing.current = false })
     if (result === 'copied') {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
@@ -115,6 +119,10 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           <span className="mono" style={{ fontSize: 11, color: 'var(--text3)' }}>{pct}%</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* In the sticky bar so it is on screen wherever the Share button is. */}
+          <span role="status" aria-live="polite" data-testid="share-msg" className={shareFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
+            {shareFailed ? 'Copy the address bar link' : copied ? 'Link copied' : ''}
+          </span>
           <motion.button
             data-testid="share-btn"
             onClick={share}
@@ -158,9 +166,6 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
         <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>{voteMsg}</div>
-        <div role="status" aria-live="polite" data-testid="share-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>
-          {shareFailed ? 'Couldn’t share. Copy the link from your address bar.' : null}
-        </div>
         {!bracket.champion && (
           <Turnstile
             key={tsKey}

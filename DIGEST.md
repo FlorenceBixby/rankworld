@@ -356,7 +356,8 @@ Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
 
 ### Shipped
 - Nothing merged yet. Added to PR #45: the Share button opens the phone's share sheet (desktop still copies the link), and a blocked clipboard now shows a message instead of doing nothing.
-- Docs: removed the old hand-deploy and Cloudflare-token instructions; marked the old CI token decision resolved.
+- Docs (includes docs/AGENT_RULES.md, the agent rules): removed hand-deploy and token instructions from the main docs; marked the old CI token decision resolved. This also closes the earlier "still open: hand deploys" note.
+- Left for you: workers/digest still adds a "save the Cloudflare token" reminder to its email (off; on the never-merge list).
 - Tests: src/__tests__/share.test.ts. Checked in a real browser against a local database, with the share sheet stubbed (not tried on a real phone).
 
 ### Health
@@ -364,6 +365,12 @@ Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
 
 ### Persona walk
 - Preview walk: no friction.
+
+### QA / security
+- Reviewer: no blockers. Fixed: share message could be off screen, copy not announced to screen readers, double tap on Share, stale docs.
+
+### Backlog delta
+- Closed: #15 native share button
 
 ### Sprint progress
 `Sprint [░░░░░░░░░░░░░░] 0/8 — Day 6/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)

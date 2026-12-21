@@ -26,7 +26,7 @@ Keeps the lights on. Owns CI/CD, preview/prod parity, backups, monitoring, and c
 - Cost: Cloudflare dashboard; alert via digest if daily spend > $0.50
 
 ## Credentials Policy
-- Scoped token (`cloudflare-rankworld-token` in Keychain) for all automated work once Burke saves it
+- Publishing is done by CI only; the loop needs no Cloudflare token
 - CI uses `CLOUDFLARE_API_TOKEN` GitHub secret (Workers Scripts:Edit, D1:Edit, Pages:Edit)
 - Wrangler OAuth session is developer-only, never CI
 - No raw tokens in git, logs, or terminal history

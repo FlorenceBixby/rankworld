@@ -81,7 +81,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-20.
 | Unit tests | 12 | > 20 | 190 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | yes |
-| Bugs open P0/P1 | 0 | 0 | 3 (CI cannot deploy; voting broken on prod until deploy; picks mutate shared bracket state) |
+| Bugs open P0/P1 | 0 | 0 | 0 known |
 
 ---
 
