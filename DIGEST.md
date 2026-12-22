@@ -439,3 +439,25 @@ Focus: New features (Browse by category)
 
 ### Next loop
 Focus: Content (featured brackets)
+
+## [2026-12-22 09:15 Central] — Loop 1 today — Lens: Content (featured brackets)
+
+### Needs Burke
+- Merge PR #45. The guard refused it on 2026-12-20, and it now holds four runs of work. I built nothing new this run so the pull request doesn't grow further while it waits.
+- New featured brackets need rows in the production database, which only you can approve.
+
+### Shipped
+- Nothing. Per-visitor picks (the first priority) already shipped on 2026-12-17.
+
+### Health
+- Tests: 202 passed. Live site 200, CSP and X-Frame-Options present, x-deploy-sha matches main (fd140a6), CI on main green.
+- npm audit: high alerts remain, no safe fix. Monday check not due today.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 8/14 — 2026-12-15 to 2026-12-29`
+
+### Next loop
+Focus: Content (featured brackets), once PR #45 is merged
