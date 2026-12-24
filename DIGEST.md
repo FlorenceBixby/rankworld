@@ -461,3 +461,25 @@ Focus: Content (featured brackets)
 
 ### Next loop
 Focus: Content (featured brackets), once PR #45 is merged
+
+## [2026-12-24 09:15 Central] — Loop 1 today — Lens: Content (featured brackets)
+
+### Needs Burke
+- Merge PR #45 first. PR #46 (opened separately) changes the same component, src/components/BracketPageClient.tsx, so whichever merges second needs that conflict resolved. PR #46 also changes the captcha step, so it waits for you too.
+- New featured brackets need rows in the production database, which only you can approve.
+
+### Shipped
+- Nothing from the loop. Main was merged into this branch. Nothing new built, so PR #45 does not grow while it waits.
+
+### Health
+- Tests: 212 passed. Live site 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green.
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 10/14 — 2026-12-15 to 2026-12-29`
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.

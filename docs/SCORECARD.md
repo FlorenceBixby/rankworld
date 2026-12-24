@@ -1,6 +1,6 @@
 # Rankworld Scorecard
 
-Scores tracked over time. Scores can fall. Last updated: 2026-12-21.
+Scores tracked over time. Scores can fall. Last updated: 2026-12-24.
 
 ---
 
