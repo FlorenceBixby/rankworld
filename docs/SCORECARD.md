@@ -53,7 +53,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-24.
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
 | axe critical violations | TBD | 0 | 0 (preview) |
-| axe serious violations | 2 rules, failing on all 6 page states | 0 | 0 (preview) |
+| axe serious violations | 2 rules, failing on all 6 page states | 0 | 0 (preview; first screens at 375/768/1280px, 2026-12-24) |
 | Keyboard-complete: create flow | unknown | yes | yes (preview, 8-team) |
 | Keyboard-complete: vote flow | no (slots were click-only divs) | yes | yes (preview, 8-team) |
 | Lighthouse a11y score | TBD | ≥ 90 | — |

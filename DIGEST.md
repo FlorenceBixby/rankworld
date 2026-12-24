@@ -483,3 +483,33 @@ Focus: Content (featured brackets), once PR #45 is merged
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-24 13:15 Central] — Loop 2 today — Lens: Accessibility
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged from this morning).
+- Check that the first nightly backup ran: in the Cloudflare dashboard, open the R2 bucket `rankworld-backups` and look at `status.json` (`"ok": true`, `lastSuccessAt` today). The loop is not allowed to read it.
+
+### Shipped
+- Nothing for visitors. No new code, so PR #45 does not grow while it waits.
+- Scanned the preview with axe at three screen sizes: 0 violations, no page overflow. Docs only, so no separate reviewer.
+
+### Health
+- Tests: 212 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts.
+
+### Persona walk
+- Preview walk: no friction.
+
+### QA / security
+- axe (WCAG 2.2 AA) on the first screen of /, /browse, /create and an 8-team bracket at 375, 768 and 1280px: clean. Not covered: later create steps, champion screen, brackets larger than 8.
+
+### Backlog delta
+- Added: none. Closed: none.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 10/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #3 has new evidence)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
