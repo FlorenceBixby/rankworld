@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import type { BracketData, Team } from '@/lib/types'
 import { bracketProgress } from '@/lib/bracket'
+import { sendPick, type PickInput } from '@/lib/pickflow'
 import BracketView from '@/components/BracketView'
 
 interface Props {
@@ -18,11 +19,26 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   const [copied, setCopied] = useState(false)
   const [reported, setReported] = useState(false)
   const { pct } = bracketProgress(bracket)
-  // Turnstile tokens are single-use: hold one, and remount the widget for a new one after each vote.
+  // Verification happens once per visitor session: the first pick carries a widget token, then the
+  // server remembers this browser (signed cookie) and later picks send none.
   const tsToken = useRef<string | null>(null)
   const [tsKey, setTsKey] = useState(0)
+  const [verified, setVerified] = useState(false)
+  const verifiedRef = useRef(false)
   const voting = useRef(false)
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
+  const [canRetry, setCanRetry] = useState(false)
+  const lastPick = useRef<PickInput | null>(null)
+
+  const waitForToken = useCallback(async (): Promise<string | null> => {
+    for (let i = 0; !tsToken.current && i < 40; i++) {
+      if (i === 2) setVoteMsg('Checking you’re human…')
+      await new Promise(r => setTimeout(r, 250))
+    }
+    const t = tsToken.current
+    tsToken.current = null // tokens are single-use
+    return t
+  }, [])
 
   const handlePick = useCallback(async (
     side: 'left' | 'right' | 'finals',
@@ -33,43 +49,38 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     if (voting.current) return
     voting.current = true
     setVoteMsg(null)
-    let tokenSpent = false
+    setCanRetry(false)
+    const pick: PickInput = { side, round, matchIdx, winner }
+    lastPick.current = pick
     try {
-      for (let i = 0; !tsToken.current && i < 40; i++) {
-        if (i === 2) setVoteMsg('Checking you’re human…')
-        await new Promise(r => setTimeout(r, 250))
-      }
-      const turnstileToken = tsToken.current
-      if (!turnstileToken) {
-        setVoteMsg('Couldn’t verify your browser. Refresh and try again.')
-        return
-      }
-      tsToken.current = null
-      tokenSpent = true
-      const res = await fetch(`/api/brackets/${bracketId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ side, round, matchIdx, winner, turnstileToken }),
+      const out = await sendPick({
+        url: `/api/brackets/${bracketId}`,
+        pick,
+        verified: verifiedRef.current,
+        takeToken: waitForToken,
+        freshToken: async () => { tsToken.current = null; setVerified(false); setTsKey(k => k + 1); return waitForToken() },
+        fetchFn: fetch,
       })
-      if (res.status === 429) {
-        const wait = Math.min(60, Math.max(1, Number(res.headers.get('Retry-After')) || 10))
-        setVoteMsg(`Slow down a sec. That pick didn’t save. Try again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.`)
-        return
+      if (out.kind === 'saved') {
+        verifiedRef.current = true
+        setVerified(true)
+        if (out.bracket) setBracket(out.bracket)
+        setVoteMsg(null)
+      } else {
+        if (out.widget) { verifiedRef.current = false; setVerified(false); setTsKey(k => k + 1) }
+        setVoteMsg(out.message)
+        setCanRetry(out.retryable)
       }
-      if (!res.ok) {
-        setVoteMsg('That pick didn’t save. Try again.')
-        return
-      }
-      const data = await res.json() as { bracket?: BracketData }
-      if (data.bracket) setBracket(data.bracket)
-      setVoteMsg(null)
-    } catch {
-      setVoteMsg('That pick didn’t save. Check your connection and try again.')
     } finally {
-      if (tokenSpent) setTsKey(k => k + 1)
       voting.current = false
     }
-  }, [bracketId])
+  }, [bracketId, waitForToken])
+
+  const retryPick = useCallback(() => {
+    const p = lastPick.current
+    if (!p) { setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
+    handlePick(p.side, p.round, p.matchIdx, p.winner)
+  }, [handlePick])
 
   const share = useCallback(() => {
     navigator.clipboard.writeText(window.location.href).then(() => {
@@ -147,13 +158,26 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       </div>
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
-        <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>{voteMsg}</div>
-        {!bracket.champion && (
+        <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>
+          {voteMsg}
+          {voteMsg && canRetry && (
+            <button
+              type="button"
+              data-testid="vote-retry"
+              onClick={retryPick}
+              style={{ marginLeft: 10, padding: '3px 12px', background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+            >
+              Try again
+            </button>
+          )}
+        </div>
+        {!bracket.champion && !verified && (
           <Turnstile
             key={tsKey}
             autoTest
             onVerify={(t) => { tsToken.current = t || null }}
             onExpire={() => { tsToken.current = null; setTsKey(k => k + 1) }}
+            onError={() => { tsToken.current = null; setVoteMsg('Verification didn’t load. Try again.'); setCanRetry(true) }}
           />
         )}
       </div>

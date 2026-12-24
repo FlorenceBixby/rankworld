@@ -2,10 +2,11 @@
 import { useMemo } from 'react'
 import TeamSlot from './TeamSlot'
 import type { Match, Team } from '@/lib/types'
-import { UNIT, BRACKET_HEIGHT, teamTopY, matchupCenterY } from '@/lib/bracket'
+import { UNIT, BRACKET_HEIGHT, teamTopY, matchupCenterY, roundLabel } from '@/lib/bracket'
 
 interface Props {
   round: number
+  size: number
   matches: Match[]
   side: 'left' | 'right'
   colWidth: number
@@ -14,9 +15,7 @@ interface Props {
   prevMatches?: Match[]
 }
 
-const ROUND_LABELS = ['Round of 64', 'Round of 32', 'Sweet 16', 'Elite 8', 'Final Four']
-
-export default function BracketColumn({ round, matches, side, colWidth, onAdvance, prevMatches }: Props) {
+export default function BracketColumn({ round, size, matches, side, colWidth, onAdvance, prevMatches }: Props) {
   // Build a set of eliminated team ids
   const eliminatedIds = useMemo(() => {
     const ids = new Set<string>()
@@ -78,7 +77,7 @@ export default function BracketColumn({ round, matches, side, colWidth, onAdvanc
           whiteSpace: 'nowrap',
         }}
       >
-        {ROUND_LABELS[round]}
+        {roundLabel(size, round)}
       </div>
 
       {/* Connector SVG */}

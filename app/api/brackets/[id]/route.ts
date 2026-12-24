@@ -4,7 +4,7 @@ import { getOrCreateSession, sessionCookie } from '@/lib/session'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { advanceTeam, replayPicks } from '@/lib/bracket'
 import type { Env, BracketData, BracketRow, Team } from '@/lib/types'
-import { verifyTurnstile } from '@/lib/turnstile'
+import { ensureHuman, verifiedCookie } from '@/lib/verify'
 import { getSessionToken } from '@/lib/session'
 import { checkPickLimits } from '@/lib/ratelimit'
 
@@ -64,8 +64,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'unknown'
-  const tsOk = await verifyTurnstile(body.turnstileToken as string | undefined, env.TURNSTILE_SECRET_KEY, ip)
-  if (!tsOk) return Response.json({ error: 'Captcha failed' }, { status: 403 })
+  // Verified once per visitor session: a signed cookie then stands in for the widget token.
+  const human = await ensureHuman({
+    req, secret: env.TURNSTILE_SECRET_KEY, token: body.turnstileToken as string | undefined,
+    ip, now: Math.floor(Date.now() / 1000),
+  })
+  if (!human.ok) {
+    return Response.json(
+      { error: human.code === 'captcha_required' ? 'Verification needed' : 'Verification failed', code: human.code },
+      { status: 403 }
+    )
+  }
 
   const { side, round, matchIdx, winner } = body
   if (!['left', 'right', 'finals'].includes(side)) return Response.json({ error: 'Invalid side' }, { status: 400 })
@@ -124,7 +133,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   const headers = new Headers({ 'Content-Type': 'application/json' })
-  if (isNew) headers.set('Set-Cookie', sessionCookie(token))
+  if (isNew) headers.append('Set-Cookie', sessionCookie(token))
+  // Remember a fresh verification (or re-bind it to a re-issued session) for 24 hours.
+  if (env.TURNSTILE_SECRET_KEY && (!human.viaCookie || isNew)) {
+    headers.append('Set-Cookie', await verifiedCookie(env.TURNSTILE_SECRET_KEY, token, now))
+  }
 
   return new Response(JSON.stringify({ ok: true, bracket: updated }), { headers })
 }

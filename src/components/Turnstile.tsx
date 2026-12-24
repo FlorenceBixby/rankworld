@@ -5,15 +5,23 @@ const SITEKEY = process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY ?? '0x4AAAAAAGw7vf3QIx
 // Use env var directly so Next.js inlines the literal at build time,
 // enabling webpack dead-code elimination of the bypass branch in prod.
 const IS_TEST = (process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY ?? '0x4AAAAAAGw7vf3QIxHthGBj').startsWith('1x')
+const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js'
 
 interface Props {
   onVerify: (token: string) => void
   onExpire?: () => void
+  /** Called when the widget could not load or could not verify this browser. */
+  onError?: () => void
   /** Test-key builds only: supply the test token on mount instead of waiting for the bypass click. */
   autoTest?: boolean
 }
 
-export default function Turnstile({ onVerify, onExpire, autoTest }: Props) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type TurnstileApi = { render: (el: HTMLElement, opts: Record<string, unknown>) => string; remove: (id: string) => void }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const api = (): TurnstileApi | undefined => (window as any).turnstile
+
+export default function Turnstile({ onVerify, onExpire, onError, autoTest }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
 
@@ -22,40 +30,52 @@ export default function Turnstile({ onVerify, onExpire, autoTest }: Props) {
       if (autoTest) onVerify('1x00000000000000000000BB')
       return
     }
+    let cancelled = false
 
     const render = () => {
-      if (!ref.current || widgetId.current) return
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const cf = (window as any).turnstile
-      if (!cf) return
-      widgetId.current = cf.render(ref.current, {
-        sitekey: SITEKEY,
-        callback: onVerify,
-        'expired-callback': () => {
-          widgetId.current = null
-          onExpire?.()
-        },
-      })
+      const cf = api()
+      if (cancelled || !ref.current || widgetId.current || !cf) return
+      try {
+        widgetId.current = cf.render(ref.current, {
+          sitekey: SITEKEY,
+          callback: onVerify,
+          'expired-callback': () => { widgetId.current = null; onExpire?.() },
+          // Browser could not be verified, the challenge timed out, or the browser is unsupported.
+          'error-callback': () => { onError?.(); return true },
+          'timeout-callback': () => { onError?.() },
+          'unsupported-callback': () => { onError?.() },
+        })
+      } catch { onError?.() }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    if ((window as any).turnstile) {
+    if (api()) {
       render()
     } else {
-      const script = document.createElement('script')
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'
-      script.async = true
-      script.defer = true
-      script.onload = render
-      document.head.appendChild(script)
+      // Drop a failed script tag so a retry can add a fresh one.
+      document.querySelectorAll(`script[src="${SCRIPT_SRC}"][data-failed]`).forEach(n => n.remove())
+      let script = document.querySelector<HTMLScriptElement>(`script[src="${SCRIPT_SRC}"]`)
+      if (!script) {
+        script = document.createElement('script')
+        script.src = SCRIPT_SRC
+        script.async = true
+        script.defer = true
+        script.onerror = () => { script?.setAttribute('data-failed', '1'); window.dispatchEvent(new Event('rw-turnstile-failed')) }
+        document.head.appendChild(script)
+      }
+      script.addEventListener('load', render)
+      const failed = () => onError?.()
+      window.addEventListener('rw-turnstile-failed', failed)
+      return () => {
+        cancelled = true
+        script?.removeEventListener('load', render)
+        window.removeEventListener('rw-turnstile-failed', failed)
+        if (widgetId.current) { api()?.remove(widgetId.current); widgetId.current = null }
+      }
     }
 
     return () => {
-      if (widgetId.current) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(window as any).turnstile?.remove(widgetId.current)
-        widgetId.current = null
-      }
+      cancelled = true
+      if (widgetId.current) { api()?.remove(widgetId.current); widgetId.current = null }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

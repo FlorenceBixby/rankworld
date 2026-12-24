@@ -192,3 +192,12 @@ export function replayPicks(base: BracketData, picks: StoredPick[]): BracketData
   }
   return out
 }
+
+/** Column label for a round on either side of the bracket, derived from the bracket size. */
+export function roundLabel(size: number, round: number): string {
+  const remaining = size / Math.pow(2, round)
+  if (remaining === 2) return 'Final'
+  if (remaining === 4) return 'Semifinals'
+  if (remaining === 8) return 'Quarterfinals'
+  return `Round of ${remaining}`
+}

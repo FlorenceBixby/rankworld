@@ -60,6 +60,7 @@ export default function Bracket({ bracket, onChange }: Props) {
             <BracketColumn
               key={`left-${r}`}
               round={r}
+              size={bracket.size}
               matches={matches}
               side="left"
               colWidth={COL_WIDTH}
@@ -178,6 +179,7 @@ export default function Bracket({ bracket, onChange }: Props) {
               <BracketColumn
                 key={`right-${r}`}
                 round={r}
+                size={bracket.size}
                 matches={matches}
                 side="right"
                 colWidth={COL_WIDTH}
