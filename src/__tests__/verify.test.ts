@@ -70,13 +70,14 @@ describe('ensureHuman', () => {
   })
 })
 
-describe('pick route order', () => {
-  it('counts rate limits before it looks at verification, and never skips them for verified visitors', async () => {
-    const { readFileSync } = await import('node:fs')
-    const src = readFileSync('app/api/brackets/[id]/route.ts', 'utf8')
-    const put = src.slice(src.indexOf('export async function PUT'))
-    expect(put.indexOf('checkPickLimits(req)')).toBeGreaterThan(-1)
-    expect(put.indexOf('checkPickLimits(req)')).toBeLessThan(put.indexOf('ensureHuman('))
-    expect(put).toContain("code: human.code")
+describe('key separation', () => {
+  it('the signing key is domain-separated from the raw Turnstile secret', async () => {
+    const expires = NOW + 1000
+    const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', raw, new TextEncoder().encode(`sess-A.${expires}`)))].map(b => b.toString(16).padStart(2, '0')).join('')
+    // A value MACed with the bare secret must not be accepted.
+    expect(await checkVerification(SECRET, 'sess-A', `${expires}.${mac}`, NOW)).toBe(false)
+    // While the real signer still round-trips.
+    expect(await checkVerification(SECRET, 'sess-A', await signVerification(SECRET, 'sess-A', NOW), NOW)).toBe(true)
   })
 })

@@ -64,4 +64,26 @@ describe('sendPick', () => {
     expect(b).toMatchObject({ kind: 'failed', retryable: true })
     expect((b as { message: string }).message).toMatch(/connection/i)
   })
+
+  it('a failure after a token was spent asks the client for a fresh one', async () => {
+    const r = await sendPick({ url: '/x', pick, verified: false, takeToken: async () => 'tok', freshToken: async () => 'n', fetchFn: async () => status(429, {}, { 'Retry-After': '3' }) })
+    expect(r).toMatchObject({ kind: 'failed', tokenSpent: true })
+    const v = await sendPick({ url: '/x', pick, verified: true, takeToken: async () => 'tok', freshToken: async () => 'n', fetchFn: async () => status(500) })
+    expect(v).toMatchObject({ kind: 'failed', tokenSpent: false })
+  })
+  it('first pick refused (429), then one Try again click saves it', async () => {
+    // Model of the page: a widget that yields a new token whenever it is remounted.
+    let n = 0
+    let held: string | null = 'tok0'
+    const takeToken = async () => { const t = held; held = null; return t }
+    const remount = () => { held = `tok${++n}` }
+    const fetchFn = vi.fn().mockResolvedValueOnce(status(429, {}, { 'Retry-After': '1' })).mockResolvedValueOnce(ok())
+    let verified = false
+    const first = await sendPick({ url: '/x', pick, verified, takeToken, freshToken: async () => { remount(); return takeToken() }, fetchFn })
+    expect(first.kind).toBe('failed')
+    if (first.kind === 'failed' && first.tokenSpent) { verified = false; held = null; remount() } // what the page does
+    const second = await sendPick({ url: '/x', pick, verified, takeToken, freshToken: async () => { remount(); return takeToken() }, fetchFn })
+    expect(second.kind).toBe('saved')
+    expect(JSON.parse((fetchFn.mock.calls[1] as unknown as [string, RequestInit])[1].body as string).turnstileToken).toBe('tok1')
+  })
 })

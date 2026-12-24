@@ -67,7 +67,9 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         if (out.bracket) setBracket(out.bracket)
         setVoteMsg(null)
       } else {
-        if (out.widget) { verifiedRef.current = false; setVerified(false); setTsKey(k => k + 1) }
+        // A spent (or never-delivered) widget token cannot be reused: treat the visitor as not yet
+        // verified and remount the widget so Try again has a fresh token waiting.
+        if (out.widget || out.tokenSpent) { verifiedRef.current = false; setVerified(false); tsToken.current = null; setTsKey(k => k + 1) }
         setVoteMsg(out.message)
         setCanRetry(out.retryable)
       }
@@ -164,8 +166,9 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
             <button
               type="button"
               data-testid="vote-retry"
+              aria-label="Try the pick again"
               onClick={retryPick}
-              style={{ marginLeft: 10, padding: '3px 12px', background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+              style={{ marginLeft: 10, padding: '4px 14px', minHeight: 28, minWidth: 28, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
             >
               Try again
             </button>

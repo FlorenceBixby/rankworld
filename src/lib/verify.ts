@@ -9,7 +9,8 @@ export const VERIFIED_TTL_SECONDS = 24 * 60 * 60
 const enc = new TextEncoder()
 
 async function hmacKey(secret: string, usage: 'sign' | 'verify') {
-  return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [usage])
+  // Domain-separated so the Turnstile secret itself is never used directly as a signing key.
+  return crypto.subtle.importKey('raw', enc.encode(`${VERIFIED_COOKIE}:v1:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, [usage])
 }
 const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
 function fromHex(hex: string): Uint8Array<ArrayBuffer> | null {
