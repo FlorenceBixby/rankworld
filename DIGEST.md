@@ -576,3 +576,35 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-25 13:30 Central] — Loop 2 today — Lens: SEO and discoverability
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran (unchanged).
+
+### Shipped
+- In PR #45: bracket addresses are readable, like /b/best-pizza-toppings-<token>. Old links still work. No database change.
+- Scorecard: readable bracket addresses no → yes (once PR #45 is merged)
+
+### Health
+- Tests: 231 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean. Local build of this change: clean, and a new bracket lands on its readable address.
+
+### QA / security
+- Local build: readable, bare-token and id addresses open the same bracket; an unknown one returns 404.
+- Separate reviewer: nothing blocking. Fixed two overstated doc lines and added a page lookup test. Left: letters like ø or ß drop out of the readable part.
+
+### Backlog delta
+- Closed: #7 readable addresses (in PR #45).
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #5 moved, still partial)
+
+### Next loop
+Performance, once PR #45 is merged or closed: a small fresh pull request the guard can release.

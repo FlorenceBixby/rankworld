@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import Turnstile from '@/components/Turnstile'
 import { CATEGORIES } from '@/lib/categories'
+import { bracketPath } from '@/lib/slug'
 
 type Step = 'setup' | 'items' | 'review'
 type BracketSize = 8 | 16 | 32 | 64
@@ -65,7 +66,7 @@ export default function CreatePage() {
         throw new Error(body.error ?? 'Server error')
       }
       const { shareToken } = await res.json() as { shareToken: string }
-      router.push(`/b/${shareToken}`)
+      router.push(bracketPath(title.trim(), shareToken))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
       setSubmitting(false)

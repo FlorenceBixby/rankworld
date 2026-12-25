@@ -17,7 +17,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 4 | Add `<title>` + `<meta description>` per page | H | L | Frontend | — | Depends on #1-3 |
 | 5 | Featured bracket: Best Sports Movies (16) | H | M | Content | — | Research + D1 insert |
 | 6 | Featured brackets: 5 more (Sports, Movies, TV, Music, Food) | H | M | Content | — | After #5 is proven |
-| 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Currently /b/[token]; need slug column |
+| 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Done 2026-12-25 in PR #45: /b/title-slug-token, no column needed; old links still work |
 | 8 | Stats aggregation: champion_count + vote_counts in D1 | H | M | Backend | — | Needed for "you vs crowd" |
 
 ---
@@ -87,7 +87,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 ## Loop 1 additions
 - sitemap/canonical hardcode rankworld.net (domain not bought) — set NEXT_PUBLIC_SITE_URL once domain decided
-- sitemap lists share_token URLs; move to slugs when #7 ships
+- DONE 2026-12-25: sitemap lists slug addresses
 - Persona walks via real browser/mobile not done this loop (curl-level only) — do next loop
 - Lighthouse/axe baselines still TBD
 

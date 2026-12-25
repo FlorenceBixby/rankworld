@@ -14,7 +14,7 @@ describe('BrowseGrid', () => {
   it('renders cards visible in the server HTML (no inline opacity:0 start state)', () => {
     const html = renderToStaticMarkup(createElement(BrowseGrid, { brackets }))
     expect(html).toContain('Best Pizza')
-    expect(html).toContain('href="/b/tok2"')
+    expect(html).toContain('href="/b/best-films-tok2"')
     expect(html).not.toMatch(/opacity:\s*0/)
   })
 

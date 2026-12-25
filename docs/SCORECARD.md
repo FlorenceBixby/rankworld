@@ -43,6 +43,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-25.
 | Lighthouse SEO score | TBD | ≥ 90 | — |
 | Pages server-rendered | 0 of 4 | 4 of 4 | 3 of 4 (create is client) |
 | sitemap.xml | absent | present, valid | present (dynamic, /sitemap.xml) |
+| Readable (slug) bracket addresses | no | yes | no live; yes in PR #45 |
 | Structured data | absent | present on bracket pages | present (ItemList JSON-LD) |
 | OG images | absent | present per bracket | absent live; one shared card in PR #45, not per bracket |
 
@@ -78,7 +79,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-25.
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 220 |
+| Unit tests | 12 | > 20 | 227 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | yes |
 | Bugs open P0/P1 | 0 | 0 | 0 known |
