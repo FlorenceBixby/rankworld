@@ -78,7 +78,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-24.
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 202 |
+| Unit tests | 12 | > 20 | 214 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | yes |
 | Bugs open P0/P1 | 0 | 0 | 0 known |

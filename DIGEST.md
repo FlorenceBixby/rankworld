@@ -513,3 +513,33 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-24 18:30 Central] — Loop 3 today — Lens: Accessibility
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+
+### Shipped
+- In PR #45: on a phone, the "Add your items" step of Create no longer scrolls sideways (it was 65px too wide), and very long words on the Review step wrap.
+
+### Health
+- Tests: 214 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview walk: no friction.
+
+### QA / security
+- Local build of this branch: axe and overflow at 375, 768 and 1280px on the create steps, 16 and 64-team brackets and the champion screen; keyboard-only picks end on Share result. One overflow found and fixed.
+- A 40-letter single word still makes the bracket page scroll sideways (backlog; that file is also changed by PR #46).
+- An older local database failed a re-run of migrations with a duplicate share_token; a fresh one applied all four cleanly.
+
+### Backlog delta
+- Added: long words on the bracket page; small text in Create inputs. Closed: Create sideways scroll.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 10/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #3 has new evidence)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.

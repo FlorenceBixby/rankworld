@@ -288,7 +288,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
         Fill in all {size} items. The bracket will be seeded in the order you enter them.
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 40 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 40 }}>
         {Array.from({ length: size }, (_, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', width: 20, flexShrink: 0, textAlign: 'right' }}>{i + 1}</span>
@@ -297,7 +297,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
               onChange={e => updateItem(i, e.target.value)}
               placeholder={`Item ${i + 1}`}
               style={{
-                flex: 1, padding: '9px 12px',
+                flex: 1, minWidth: 0, padding: '9px 12px',
                 background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 3,
                 color: 'var(--text)', fontSize: 13, outline: 'none',
               }}
@@ -353,7 +353,7 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
       <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 4, padding: 24, marginBottom: 24 }}>
         <div style={{ marginBottom: 20 }}>
           <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 6 }}>Title</div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>{title}</div>
+          <div style={{ fontSize: 18, fontWeight: 700, overflowWrap: 'anywhere' }}>{title}</div>
         </div>
         <div style={{ display: 'flex', gap: 24, marginBottom: 20 }}>
           <div>
@@ -367,11 +367,11 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
         </div>
         <div>
           <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 10 }}>Items</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }}>
             {items.map((item, i) => (
               <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', width: 16 }}>{i + 1}</span>
-                <span style={{ fontSize: 12, color: 'var(--text2)' }}>{item}</span>
+                <span style={{ fontSize: 12, color: 'var(--text2)', minWidth: 0, overflowWrap: 'anywhere' }}>{item}</span>
               </div>
             ))}
           </div>

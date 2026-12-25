@@ -118,4 +118,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - DONE 2026-12-20: /browse no longer loads framer-motion (CSS entrance + hover, server-rendered). Remaining on framer-motion: /b/[token] (TeamSlot, Bracket, BracketView) and /create.
 - DONE 2026-12-20: share button opens the device share sheet on touch screens; a blocked clipboard now shows a message
 - 2026-12-21: each /browse?category= view shares /browse's canonical URL and title; give genres their own pages after the move off Next.js
+- DONE 2026-12-24: the Add your items step no longer scrolls sideways on a phone; Review wraps very long words
+- P2 2026-12-24: a bracket with a 40-letter single word in its title or items makes /b/[token] scroll sideways at 375px (783px over) and 768px (390px over); fix after PR #45 and #46
+- P3 2026-12-24: Create inputs use 13px text (iOS may zoom on focus) and show only about 12 characters at 375px
 - 2026-12-21: /browse shows at most 20 brackets and its count stops at 20; add paging before there are more
