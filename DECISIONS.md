@@ -47,3 +47,5 @@ Done from an effect after the new bracket renders (a timer was rejected on 2026-
 - 2026-12-20: Share sheet only on touch devices (`pointer: coarse`), so desktop keeps one-click copy. Closing the sheet does not fall back to copying. Rollback: revert the PR.
 
 - 2026-12-21: Browse category filters are plain `?category=` links on the existing page, not new genre pages (new Next.js files are ruled out). Only the create page's category list is offered. /browse now sets its own canonical URL; it was inheriting the homepage's. Rollback: revert the PR.
+
+- 2026-12-25: link previews use one static image (public/og.png) for every page. The easy way to draw one per bracket is `next/og` in a new file, which the no-Vercel rule bars, so it waits for the move off Next.js. Undo: revert the commit.

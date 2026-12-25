@@ -6,6 +6,7 @@ import BrowseGrid from '@/components/BrowseGrid'
 import CategoryFilter from '@/components/CategoryFilter'
 import { listBrowseBrackets, parseCategory } from '@/lib/categories'
 import Link from 'next/link'
+import { OG_IMAGE } from '@/lib/site'
 
 export const metadata: Metadata = {
   title: 'Browse Brackets — Rankworld',
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
     title: 'Browse Brackets — Rankworld',
     description: 'Browse bracket tournaments across sports, movies, music, food, and more.',
     type: 'website',
+    images: [OG_IMAGE],
   },
 }
 

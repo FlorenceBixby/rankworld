@@ -4,7 +4,7 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import type { Env, BracketData, BracketRow } from '@/lib/types'
 import { Nav } from '@/components/Nav'
 import BracketPageClient from '@/components/BracketPageClient'
-import { SITE_URL } from '@/lib/site'
+import { OG_IMAGE, SITE_URL } from '@/lib/site'
 import { headers } from 'next/headers'
 import { replayPicks } from '@/lib/bracket'
 import { getSessionToken } from '@/lib/session'
@@ -55,8 +55,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: 'website',
       url: `${SITE_URL}/b/${result.row.share_token}`,
       siteName: 'Rankworld',
+      images: [OG_IMAGE],
     },
-    twitter: { card: 'summary', title: `${data.title} — Rankworld` },
+    twitter: { card: 'summary_large_image', title: `${data.title} — Rankworld` },
   }
 }
 

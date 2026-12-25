@@ -31,7 +31,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
 | 12 | Hover/press/focus states on matchup cards | M | L | Frontend | — | Missing currently |
 | 13 | Share result card (your champion + % who agree) | H | M | Frontend | 🟡 | Text share of your champion done; image and % who agree still open |
-| 14 | OG image per bracket (static template) | M | M | Backend | — | Critical for social sharing |
+| 14 | OG image per bracket (static template) | M | M | Backend | 🟡 | Shared card (public/og.png) on every page 2026-12-25; per-bracket title and champion still open, after the move off Next.js |
 | 15 | Native share button (mobile) | M | L | Frontend | ✅ | Low effort, high mobile impact |
 | 16 | Create flow: progress indicator | M | L | Frontend | ✅ | Already on the create page (StepIndicator) |
 | 17 | Create flow: "back" from champion screen | M | L | Frontend | ✅ | Champion panel: share result, more brackets, make your own |

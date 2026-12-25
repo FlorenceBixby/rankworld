@@ -543,3 +543,36 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-25 09:20 Central] — Loop 1 today — Lens: SEO and discoverability
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran: R2 bucket `rankworld-backups`, `status.json` (unchanged).
+
+### Shipped
+- In PR #45: a shared Rankworld link now has a preview picture (large card), on every page. One image for all brackets, not one per bracket.
+- Scorecard: OG images absent → one shared card (once PR #45 is merged)
+
+### Health
+- Tests: 220 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- Preview headers: ✓ CSP present
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts. Monday check not due.
+- API smoke (/api/brackets): 200
+
+### Persona walk
+- Creator, Voter, Explorer on preview: clean.
+- Production, read only: /, /browse, /create and a bracket page return 200 (no walk there, it writes).
+
+### QA / security
+- Local build: the image tags are on /, /browse, /create and a bracket page, and /og.png loads. Not tried: how a real messaging app draws the card (needs the merge).
+
+### Backlog delta
+- Added: none. Progress on #14 (shared card done, per-bracket open).
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #5 moved, still partial)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
