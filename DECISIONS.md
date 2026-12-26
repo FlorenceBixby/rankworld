@@ -41,3 +41,13 @@ Burke's rule for all his projects. It is in docs/AGENT_RULES.md, and the "Type c
 
 ## 2026-12-19 — Focus after keyboard pick
 Done from an effect after the new bracket renders (a timer was rejected on 2026-12-18). A new keypress replaces an older pending move, so a failed pick cannot block a retry. Focus is only rescued if it was lost (on body or the pressed slot); a failed pick is detected because the pressed slot is still pickable, and any pointer press or 30 seconds clears the pending move. Target order: next slot after the picked match, else a slot the pick unlocked, else the first pickable slot, else the bracket region.
+
+- 2026-12-20: BrowseGrid is now a server component with CSS animation (cards visible in first HTML, no JS needed). vitest.config.mjs gets `oxc.jsx.runtime: automatic` so a component can be rendered to markup in a test. Rollback: revert the PR.
+
+- 2026-12-20: Share sheet only on touch devices (`pointer: coarse`), so desktop keeps one-click copy. Closing the sheet does not fall back to copying. Rollback: revert the PR.
+
+- 2026-12-21: Browse category filters are plain `?category=` links on the existing page, not new genre pages (new Next.js files are ruled out). Only the create page's category list is offered. /browse now sets its own canonical URL; it was inheriting the homepage's. Rollback: revert the PR.
+
+- 2026-12-25: link previews use one static image (public/og.png) for every page. The easy way to draw one per bracket is `next/og` in a new file, which the no-Vercel rule bars, so it waits for the move off Next.js. Undo: revert the commit.
+
+- 2026-12-25: bracket addresses are /b/<title-slug>-<share token>, read from the existing route. No slug column, so no migration and no new Next.js file. The token alone and the id still work, and the canonical link names the slug address, so a made-up slug in front of a real token points back to the true one. A title with no a–z letters or digits left after normalising keeps the bare token. GOALS.md shows the address without a token; dropping it would need a slug column and a production migration. Undo: revert the commit; shared slug links would then 404.

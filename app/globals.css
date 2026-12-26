@@ -93,10 +93,34 @@ html, body {
 .hero-cta:hover { opacity: 0.92; }
 .demo-pick:hover { border-color: var(--accent) !important; color: var(--text) !important; }
 @keyframes hero-demo-in { from { transform: translateX(20px); } to { transform: none; } }
+@keyframes browse-card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.browse-card { transition: border-color 0.15s, transform 0.15s; }
+.browse-card:hover { border-color: var(--border2) !important; }
 @keyframes demo-done-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.create-cta { transition: opacity 0.15s, transform 0.15s; }
+.create-cta:not(:disabled):hover { opacity: 0.92 !important; }
+@keyframes create-step-in { from { transform: translateX(-16px); } to { transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
+  .create-step { animation: create-step-in 0.2s ease-out; }
+  .create-cta:not(:disabled):active { transform: scale(0.98); }
+  .create-progress { transition: width 0.3s ease-out; }
   .hero-cta:hover { transform: translateY(-1px); }
   .hero-cta:active, .demo-pick:active { transform: scale(0.98); }
   .hero-demo-in { animation: hero-demo-in 0.5s ease-out; }
   .demo-done { animation: demo-done-in 0.3s ease-out; }
+  .browse-card-in { animation: browse-card-in 0.3s ease-out backwards; }
+  .browse-card:hover { transform: translateY(-2px); }
+}
+
+.category-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 12px; font-weight: 500; color: var(--text2); background: var(--surface); border: 1px solid var(--border2); border-radius: 3px; text-decoration: none; }
+.category-chip:hover { color: var(--text); border-color: var(--accent); }
+.category-chip[aria-current="page"] { color: var(--text); background: var(--accent-dim); border-color: var(--accent); }
+
+/* Matchup slots: !important beats the inline colours; only pickable slots have role="button". */
+@media (hover: hover) {
+  .match-slot[role="button"]:hover { border-color: var(--accent) !important; background: var(--accent-dim) !important; }
+}
+.match-slot[role="button"]:active { background: var(--accent-mid) !important; }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .match-slot[role="button"]:hover { transform: translateX(2px); }
 }

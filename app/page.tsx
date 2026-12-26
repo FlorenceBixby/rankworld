@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import HomeHero from '@/components/HomeHero'
 import { Nav, Logo } from '@/components/Nav'
+import { OG_IMAGE } from '@/lib/site'
 
 export const metadata: Metadata = {
   title: 'Rankworld — Rank anything. Settle everything.',
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
     description: 'Create bracket tournaments for anything. Share them with friends. See what wins.',
     type: 'website',
     siteName: 'Rankworld',
+    images: [OG_IMAGE],
   },
 }
 

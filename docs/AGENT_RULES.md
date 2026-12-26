@@ -16,8 +16,8 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 
 1. **Read the state before touching it.** `git pull`, read the relevant code, check the live URL. Most wrong fixes come from assuming instead of observing.
 2. **`npm run check` before every commit.** Typecheck + unit tests + build-output check. Same command CI runs.
-3. **Preview before production.** Deploy to preview, smoke test, then prod. Database migrations go to preview first, always.
-4. **Production deploys only through CI.** The scheduled loop may build and deploy to `preview.rankworld.pages.dev` locally (use `npm run pages:build:preview` + `wrangler pages deploy --branch=preview`). It must **never** run a production deploy directly — prod goes through `.github/workflows/ci.yml` on push to `main`, which runs the full type-check → tests → Turnstile guard → preview smoke test → prod deploy chain. This applies even during the sprint.
+3. **Preview before production.** CI builds the preview from main, smoke tests it, then publishes. Database migrations go to the preview database first, always.
+4. **Publishing happens only through CI from main.** No hand deploys, to production or to preview. Main takes pull requests only, and the loop merges only through the guard (`scripts/self-merge.mjs`, see [LOOP_INSTRUCTIONS.md](LOOP_INSTRUCTIONS.md)).
 5. **One commit per logical change.** Burke reads every diff; small commits can be read, reverted, and blamed one at a time.
 6. **Standard tools only:** wrangler, npm, git, gh. No custom scripts that do what standard tools already do.
 7. **A Reviewer that did not write the code checks every batch** against these rules, GOALS.md, and the team charters (docs/team/). Fix findings before shipping. What was caught goes in the digest.
@@ -56,9 +56,8 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 ## Secrets and credentials
 
 - **Never print a secret.** Values live in Keychain, GitHub secrets, and Worker secrets.
-- **Scoped token policy:** once Burke saves `cloudflare-rankworld-token` to Keychain, use `security find-generic-password -s cloudflare-rankworld-token -w` for all CF API calls. Until then, wrangler CLI commands use the OAuth session implicitly (acceptable); do not read `~/.wrangler/config/default.toml` explicitly.
+- **Cloudflare access for publishing belongs to CI**, which has its own token. The loop doesn't need one, and never reads `~/.wrangler/config/default.toml`.
 - **Least-privilege.** A token gets the smallest scope that does its job.
-- **Remind every digest** until the scoped token is saved.
 
 ---
 
@@ -106,8 +105,7 @@ Each loop appends one entry:
 ## [YYYY-MM-DD HH:MM Central] — Loop [N today] — Lens: [lens name]
 
 ### Needs Burke
-- PENDING: Save scoped CF token to Keychain as `cloudflare-rankworld-token` ← until done, always listed
-- [Any other human-gate items]
+- [Human-gate items]
 
 ### Shipped
 - [what changed, brief — e.g. "Added hover states on matchup cards (axe: still 0 violations)"]
@@ -155,7 +153,7 @@ Before any `ALTER TABLE`, `DROP`, or column removal:
 ## Before calling anything "done"
 
 - `npm run check` passed
-- Deployed to preview; smoke test passed
+- Tried in a real browser locally (`npm run pages:build:preview`, then `npx wrangler pages dev`)
 - Reviewer (independent) checked the change
 - SCORECARD.md updated
 - DIGEST.md entry written

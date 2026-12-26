@@ -17,7 +17,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 4 | Add `<title>` + `<meta description>` per page | H | L | Frontend | — | Depends on #1-3 |
 | 5 | Featured bracket: Best Sports Movies (16) | H | M | Content | — | Research + D1 insert |
 | 6 | Featured brackets: 5 more (Sports, Movies, TV, Music, Food) | H | M | Content | — | After #5 is proven |
-| 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Currently /b/[token]; need slug column |
+| 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Done 2026-12-25 in PR #45: /b/title-slug-token, no column needed; old links still work |
 | 8 | Stats aggregation: champion_count + vote_counts in D1 | H | M | Backend | — | Needed for "you vs crowd" |
 
 ---
@@ -26,15 +26,15 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 | # | Item | Impact | Effort | Owner | Status | Notes |
 |---|------|--------|--------|-------|--------|-------|
-| 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | — | Needs featured brackets first |
+| 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | 🟡 | Category filters on /browse done 2026-12-21; trending and separate genre pages still open |
 | 10 | Crowd stats display on bracket page | H | M | Frontend | — | Needs #8 |
 | 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
-| 12 | Hover/press/focus states on matchup cards | M | L | Frontend | — | Missing currently |
-| 13 | Share result card (your champion + % who agree) | H | M | Frontend | — | Core share loop |
-| 14 | OG image per bracket (static template) | M | M | Backend | — | Critical for social sharing |
-| 15 | Native share button (mobile) | M | L | Frontend | — | Low effort, high mobile impact |
-| 16 | Create flow: progress indicator | M | L | Frontend | — | Dead end fix |
-| 17 | Create flow: "back" from champion screen | M | L | Frontend | — | Dead end fix |
+| 12 | Hover/press/focus states on matchup cards | M | L | Frontend | ✅ | Hover and press done 2026-12-26 in PR #45; focus ring was already global |
+| 13 | Share result card (your champion + % who agree) | H | M | Frontend | 🟡 | Text share of your champion done; image and % who agree still open |
+| 14 | OG image per bracket (static template) | M | M | Backend | 🟡 | Shared card (public/og.png) on every page 2026-12-25; per-bracket title and champion still open, after the move off Next.js |
+| 15 | Native share button (mobile) | M | L | Frontend | ✅ | Low effort, high mobile impact |
+| 16 | Create flow: progress indicator | M | L | Frontend | ✅ | Already on the create page (StepIndicator) |
+| 17 | Create flow: "back" from champion screen | M | L | Frontend | ✅ | Champion panel: share result, more brackets, make your own |
 
 ---
 
@@ -87,7 +87,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 
 ## Loop 1 additions
 - sitemap/canonical hardcode rankworld.net (domain not bought) — set NEXT_PUBLIC_SITE_URL once domain decided
-- sitemap lists share_token URLs; move to slugs when #7 ships
+- DONE 2026-12-25: sitemap lists slug addresses
 - Persona walks via real browser/mobile not done this loop (curl-level only) — do next loop
 - Lighthouse/axe baselines still TBD
 
@@ -114,3 +114,13 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - Tailwind v3→v4 upgrade: **not before 2026-12-29**. Own task; requires page-by-page visual check. Add to Parking Lot or P2 sprint when sprint planning resumes after Dec 29.
 - Dependabot alerts: all 20 dismissed as tolerable_risk/no-fix-available. Monitor Next.js and wrangler releases weekly; open a PR when either fixes a pinned dep (postcss inside next, undici). Flag Burke only if a new alert affects the live site.
 - DONE 2026-12-19: shared IPs get 600/min and each visitor 120/min; the page shows a friendly "Slow down a sec" message on a 429
+
+- DONE 2026-12-20: /browse no longer loads framer-motion (CSS entrance + hover, server-rendered). Remaining on framer-motion: /b/[token] (TeamSlot, Bracket, BracketView) and /create.
+- DONE 2026-12-20: share button opens the device share sheet on touch screens; a blocked clipboard now shows a message
+- 2026-12-21: each /browse?category= view shares /browse's canonical URL and title; give genres their own pages after the move off Next.js
+- DONE 2026-12-25: /create no longer loads framer-motion (147→110 KB) and its first step shows before scripts run; only /b/[token] still uses it, after PR #46
+- DONE 2026-12-24: the Add your items step no longer scrolls sideways on a phone; Review wraps very long words
+- P2 2026-12-24: a bracket with a 40-letter single word in its title or items makes /b/[token] scroll sideways at 375px (783px over) and 768px (390px over); fix after PR #45 and #46
+- P3 2026-12-24: Create inputs use 13px text (iOS may zoom on focus) and show only about 12 characters at 375px
+- P3 2026-12-26: src/components/Bracket.tsx, BracketColumn.tsx and TeamSlot.tsx are not used by any page; delete them after PR #46, which edits two of them
+- 2026-12-21: /browse shows at most 20 brackets and its count stops at 20; add paging before there are more

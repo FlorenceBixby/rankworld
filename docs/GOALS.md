@@ -55,7 +55,7 @@ Each run is one full loop:
    - Bugs and code health (tests, refactors, tech debt)
    - Data and stats (new insights, accuracy, speed)
 3. **Always do** regardless of lens: persona walk-through on preview and prod (mobile + desktop), exploratory QA (break things), security sweep (npm audit, headers, rate limits, any new route without validation).
-4. **Ship at least one measurable improvement** in the focus lens. `npm run check` → preview → smoke → prod.
+4. **Ship at least one measurable improvement** in the focus lens. `npm run check` → local browser check → pull request. CI publishes from main.
 5. **Update SCORECARD.md** with the result. Scores can fall.
 6. **Write a DIGEST.md entry** (format in AGENT_RULES.md).
 
@@ -101,7 +101,7 @@ Each run is one full loop:
 - Domain: `rankworld.net` custom domain on CF Pages production (active); `www.rankworld.net` provisioning (301 → apex via `_redirects`); `rankworld.pages.dev` → 301 → apex
 - GitHub repo: `FlorenceBixby/rankworld`
 - Cloudflare account: `39c192c934290776b0b406805133fa4b`
-- Credentials: wrangler OAuth session in `~/.wrangler/config/default.toml` (until scoped token saved to Keychain as `cloudflare-rankworld-token`)
+- Publishing: CI only, from main, with its own Cloudflare token. No hand deploys.
 
 ---
 

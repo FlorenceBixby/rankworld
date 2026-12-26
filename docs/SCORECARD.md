@@ -1,6 +1,6 @@
 # Rankworld Scorecard
 
-Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
+Scores tracked over time. Scores can fall. Last updated: 2026-12-26.
 
 ---
 
@@ -13,7 +13,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 | Voter: time to complete bracket | unmeasured | < 5 min | — |
 | Voter: completion rate | unmeasured | > 70% | — |
 | Explorer: pages/session | unmeasured | > 2 | — |
-| Dead ends (heuristic) | 3 found* | 0 | 3 |
+| Dead ends (heuristic) | 3 found* | 0 | 0 once PR #45 ships |
 | Heuristic violations (Nielsen) | unmeasured | < 5 | — |
 
 *Dead ends: (1) no empty state on browse page, (2) no way back from champion screen, (3) create page has no progress indicator
@@ -28,7 +28,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 | LCP (s) | 1.25 (homepage, preview, throttled Chromium 375px)† | < 2.5 | 0.55 (homepage, preview) |
 | CLS | 0 (homepage)† | < 0.1 | 0 (homepage) |
 | INP (ms) | TBD | < 200 | — |
-| JS bundle (KB gzip) | 142 (homepage)† | ≤ 150 | 106 (homepage) |
+| JS bundle (KB gzip) | 142 (homepage)† | ≤ 150 | 106 (homepage); /create 147 live, 110 in PR #45 (build output) |
 
 *Lighthouse itself not run yet (not installed locally); score still TBD.
 
@@ -43,8 +43,9 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 | Lighthouse SEO score | TBD | ≥ 90 | — |
 | Pages server-rendered | 0 of 4 | 4 of 4 | 3 of 4 (create is client) |
 | sitemap.xml | absent | present, valid | present (dynamic, /sitemap.xml) |
+| Readable (slug) bracket addresses | no | yes | no live; yes in PR #45 |
 | Structured data | absent | present on bracket pages | present (ItemList JSON-LD) |
-| OG images | absent | present per bracket | absent |
+| OG images | absent | present per bracket | absent live; one shared card in PR #45, not per bracket |
 
 ---
 
@@ -53,7 +54,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
 | axe critical violations | TBD | 0 | 0 (preview) |
-| axe serious violations | 2 rules, failing on all 6 page states | 0 | 0 (preview) |
+| axe serious violations | 2 rules, failing on all 6 page states | 0 | 0 (preview; first screens at 375/768/1280px, 2026-12-24) |
 | Keyboard-complete: create flow | unknown | yes | yes (preview, 8-team) |
 | Keyboard-complete: vote flow | no (slots were click-only divs) | yes | yes (preview, 8-team) |
 | Lighthouse a11y score | TBD | ≥ 90 | — |
@@ -64,7 +65,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| npm audit high/critical | 10* | 0 | 10 |
+| npm audit high/critical | 10* | 0 | 6 (no fix applied) |
 | Security headers score | TBD | A+ | — |
 | CSP present | no | yes | yes |
 | Turnstile on create | yes | yes | yes |
@@ -78,10 +79,10 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-16.
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 21 |
+| Unit tests | 12 | > 20 | 238 |
 | Flow tests | 0 | > 5 | 0 |
-| CI green | yes | always | **no** (deploy job: Cloudflare auth error 10000) |
-| Bugs open P0/P1 | 0 | 0 | 3 (CI cannot deploy; voting broken on prod until deploy; picks mutate shared bracket state) |
+| CI green | yes | always | yes |
+| Bugs open P0/P1 | 0 | 0 | 0 known |
 
 ---
 

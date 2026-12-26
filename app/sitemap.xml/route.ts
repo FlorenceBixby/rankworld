@@ -1,6 +1,7 @@
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import type { Env } from '@/lib/types'
 import { SITE_URL } from '@/lib/site'
+import { bracketPath } from '@/lib/slug'
 
 export const runtime = 'edge'
 
@@ -14,11 +15,11 @@ export async function GET() {
   try {
     const env = getRequestContext().env as unknown as Env
     const { results } = await env.DB.prepare(
-      'SELECT share_token, updated_at FROM brackets WHERE is_public = 1 ORDER BY created_at DESC LIMIT 5000'
+      'SELECT title, share_token, updated_at FROM brackets WHERE is_public = 1 ORDER BY created_at DESC LIMIT 5000'
     ).all()
-    for (const r of (results ?? []) as { share_token: string; updated_at: number }[]) {
+    for (const r of (results ?? []) as { title: string; share_token: string; updated_at: number }[]) {
       const ms = r.updated_at < 1e12 ? r.updated_at * 1000 : r.updated_at
-      urls.push({ loc: `${SITE_URL}/b/${r.share_token}`, lastmod: new Date(ms).toISOString() })
+      urls.push({ loc: `${SITE_URL}${bracketPath(r.title, r.share_token)}`, lastmod: new Date(ms).toISOString() })
     }
   } catch {
     // fall through with static URLs only

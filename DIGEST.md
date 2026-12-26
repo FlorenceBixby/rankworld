@@ -329,3 +329,348 @@ Focus: UX (finals slot rendering)
 
 ### Next loop
 Focus: Performance (framer-motion on /browse, /b, /create)
+
+## [2026-12-20 13:30 Central] — Loop 2 today — Lens: Performance
+
+### Needs Burke
+- Still open: docs/AGENT_RULES.md and docs/GOALS.md mention hand deploys to preview (first-run docs cleanup; AGENT_RULES.md is on the guard's never list).
+
+### Shipped
+- /browse no longer loads framer-motion: cards are plain server HTML with a CSS fade-in and hover lift (respects reduced motion). Cards are now in the first HTML instead of starting at opacity 0.
+- Tests: src/__tests__/browsegrid.test.ts (renders the grid to markup; fails on the old version). Checked in a real browser against a local database: 6 cards, opacity 1, no framer script.
+- Health: the CI run for main (fd140a6) failed once at the preview smoke test (the new preview wasn't serving yet); a re-run of that CI run passed and the site now serves fd140a6.
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (fd140a6), `npm run check` 186 passed. `npm audit` lists only the known no-fix items. Not a Monday.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Next loop
+Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
+
+## [2026-12-20 18:20 Central] — Loop 3 today — Lens: UX
+
+### Needs Burke
+- Merge PR #45. The guard refused it earlier today because it changes vitest.config.mjs, and this run's changes were added to it.
+
+### Shipped
+- Nothing merged yet. Added to PR #45: the Share button opens the phone's share sheet (desktop still copies the link), and a blocked clipboard now shows a message instead of doing nothing.
+- Docs (includes docs/AGENT_RULES.md, the agent rules): removed hand-deploy and token instructions from the main docs; marked the old CI token decision resolved. This also closes the earlier "still open: hand deploys" note.
+- Left for you: workers/digest still adds a "save the Cloudflare token" reminder to its email (off; on the never-merge list).
+- Tests: src/__tests__/share.test.ts. Checked in a real browser against a local database, with the share sheet stubbed (not tried on a real phone).
+
+### Health
+- Live site up (200), CSP + X-Frame-Options present, x-deploy-sha matches main (fd140a6), CI on main green, `npm run check` 190 passed. `npm audit`: 6 high, the known no-fix items. Not a Monday.
+
+### Persona walk
+- Preview walk: no friction.
+
+### QA / security
+- Reviewer: no blockers. Fixed: share message could be off screen, copy not announced to screen readers, double tap on Share, stale docs.
+
+### Backlog delta
+- Closed: #15 native share button
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 6/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)
+
+### Next loop
+Focus: Security and abuse resistance, or framer-motion on /b/[token] and /create
+
+## [2026-12-21 09:20 Central] — Loop 1 today — Lens: Motion and delight (champion moment)
+
+### Needs Burke
+- Merge PR #45. The guard refused it on 2026-12-20 (vitest config and the agent rules), and it now holds three runs of work.
+
+### Shipped
+- Nothing merged yet. Added to PR #45: once you pick a champion, the page offers "Share result", "More brackets" and "Make your own". The share text names the champion.
+- Scorecard: heuristic dead ends 3 → 0 once merged (empty browse state and create progress were already done); unit tests 190 → 196
+
+### Health
+- Tests: 196 passed. Live site 200, CSP and X-Frame-Options present, x-deploy-sha matches main (fd140a6), CI on main green.
+- npm audit: 6 high, none with a safe fix.
+- Monday dependency check: nothing new. next 15.5.31 is the newest 15.x; wrangler 4.176.0 clears no dismissed alert.
+
+### Persona walk
+- Preview walk: no friction.
+
+### QA / security
+- Tried in a real browser against a local database at phone size (share sheet and clipboard stubbed; not tried on a real phone).
+- Reviewer caught: share text claimed a pick the visitor may not have made; a false docs claim about the create page; panel could be off screen and skipped by keyboard; champion not reliably announced; long names could overflow; copy message edge cases. All fixed.
+
+### Backlog delta
+- Closed: #16 (already built), #17 champion screen dead end. Partly done: #13 share your result.
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 7/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)
+
+### Next loop
+Focus: New features (Browse by category)
+
+## [2026-12-21 13:20 Central] — Loop 2 today — Lens: New features (browse by category)
+
+### Needs Burke
+- Merge PR #45. The guard refused it on 2026-12-20 (vitest config and the agent rules), and it now holds four runs of work.
+
+### Shipped
+- Nothing merged yet. Added to PR #45: category filters on Browse (All, plus each category that has a bracket), and Browse now names itself, not the homepage, as its canonical page.
+- Scorecard: unit tests 196 → 202
+
+### Health
+- Tests: 202 passed
+- Preview headers: not rechecked separately; live site ✓ CSP and X-Frame-Options
+- API smoke (/api/brackets): 200 ✓ (live, matches main fd140a6; CI on main green)
+- npm audit high/critical: no change, no safe fix
+
+### Persona walk
+- Creator / Voter / Explorer (preview, without this change): clean
+
+### QA / security
+- Tried in a real browser against a local database at phone size. Not tried on a real phone or with a screen reader.
+- Reviewer: nothing blocking. Fixed: filter buttons raised to the 44px touch size.
+
+### Backlog delta
+- Added: genre pages of their own; paging on Browse
+- Partly done: #9 genre hub
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 7/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md)
+
+### Next loop
+Focus: Content (featured brackets)
+
+## [2026-12-22 09:15 Central] — Loop 1 today — Lens: Content (featured brackets)
+
+### Needs Burke
+- Merge PR #45. The guard refused it on 2026-12-20, and it now holds four runs of work. I built nothing new this run so the pull request doesn't grow further while it waits.
+- New featured brackets need rows in the production database, which only you can approve.
+
+### Shipped
+- Nothing. Per-visitor picks (the first priority) already shipped on 2026-12-17.
+
+### Health
+- Tests: 202 passed. Live site 200, CSP and X-Frame-Options present, x-deploy-sha matches main (fd140a6), CI on main green.
+- npm audit: high alerts remain, no safe fix. Monday check not due today.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 8/14 — 2026-12-15 to 2026-12-29`
+
+### Next loop
+Focus: Content (featured brackets), once PR #45 is merged
+
+## [2026-12-24 09:15 Central] — Loop 1 today — Lens: Content (featured brackets)
+
+### Needs Burke
+- Merge PR #45 first. PR #46 (opened separately) changes the same component, src/components/BracketPageClient.tsx, so whichever merges second needs that conflict resolved. PR #46 also changes the captcha step, so it waits for you too.
+- New featured brackets need rows in the production database, which only you can approve.
+
+### Shipped
+- Nothing from the loop. Main was merged into this branch. Nothing new built, so PR #45 does not grow while it waits.
+
+### Health
+- Tests: 212 passed. Live site 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green.
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview walk: no friction.
+
+### Sprint progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 10/14 — 2026-12-15 to 2026-12-29`
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-24 13:15 Central] — Loop 2 today — Lens: Accessibility
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged from this morning).
+- Check that the first nightly backup ran: in the Cloudflare dashboard, open the R2 bucket `rankworld-backups` and look at `status.json` (`"ok": true`, `lastSuccessAt` today). The loop is not allowed to read it.
+
+### Shipped
+- Nothing for visitors. No new code, so PR #45 does not grow while it waits.
+- Scanned the preview with axe at three screen sizes: 0 violations, no page overflow. Docs only, so no separate reviewer.
+
+### Health
+- Tests: 212 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts.
+
+### Persona walk
+- Preview walk: no friction.
+
+### QA / security
+- axe (WCAG 2.2 AA) on the first screen of /, /browse, /create and an 8-team bracket at 375, 768 and 1280px: clean. Not covered: later create steps, champion screen, brackets larger than 8.
+
+### Backlog delta
+- Added: none. Closed: none.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 10/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #3 has new evidence)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-24 18:30 Central] — Loop 3 today — Lens: Accessibility
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+
+### Shipped
+- In PR #45: on a phone, the "Add your items" step of Create no longer scrolls sideways (it was 65px too wide), and very long words on the Review step wrap.
+
+### Health
+- Tests: 214 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview walk: no friction.
+
+### QA / security
+- Local build of this branch: axe and overflow at 375, 768 and 1280px on the create steps, 16 and 64-team brackets and the champion screen; keyboard-only picks end on Share result. One overflow found and fixed.
+- A 40-letter single word still makes the bracket page scroll sideways (backlog; that file is also changed by PR #46).
+- An older local database failed a re-run of migrations with a duplicate share_token; a fresh one applied all four cleanly.
+
+### Backlog delta
+- Added: long words on the bracket page; small text in Create inputs. Closed: Create sideways scroll.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 10/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #3 has new evidence)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-25 09:20 Central] — Loop 1 today — Lens: SEO and discoverability
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran: R2 bucket `rankworld-backups`, `status.json` (unchanged).
+
+### Shipped
+- In PR #45: a shared Rankworld link now has a preview picture (large card), on every page. One image for all brackets, not one per bracket.
+- Scorecard: OG images absent → one shared card (once PR #45 is merged)
+
+### Health
+- Tests: 220 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- Preview headers: ✓ CSP present
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts. Monday check not due.
+- API smoke (/api/brackets): 200
+
+### Persona walk
+- Creator, Voter, Explorer on preview: clean.
+- Production, read only: /, /browse, /create and a bracket page return 200 (no walk there, it writes).
+
+### QA / security
+- Local build: the image tags are on /, /browse, /create and a bracket page, and /og.png loads. Not tried: how a real messaging app draws the card (needs the merge).
+
+### Backlog delta
+- Added: none. Progress on #14 (shared card done, per-bracket open).
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #5 moved, still partial)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-25 13:30 Central] — Loop 2 today — Lens: SEO and discoverability
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran (unchanged).
+
+### Shipped
+- In PR #45: bracket addresses are readable, like /b/best-pizza-toppings-<token>. Old links still work. No database change.
+- Scorecard: readable bracket addresses no → yes (once PR #45 is merged)
+
+### Health
+- Tests: 231 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean. Local build of this change: clean, and a new bracket lands on its readable address.
+
+### QA / security
+- Local build: readable, bare-token and id addresses open the same bracket; an unknown one returns 404.
+- Separate reviewer: nothing blocking. Fixed two overstated doc lines and added a page lookup test. Left: letters like ø or ß drop out of the readable part.
+
+### Backlog delta
+- Closed: #7 readable addresses (in PR #45).
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #5 moved, still partial)
+
+### Next loop
+Performance, once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-25 18:25 Central] — Loop 3 today — Lens: Performance
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran (unchanged).
+
+### Shipped
+- In PR #45: the Create page loads less script (147 KB → 110 KB) and its first step is visible before scripts run. Steps now slide in; the old fade-out is gone.
+- Scorecard: /create first-load JS 147 → 110 KB (once PR #45 is merged)
+
+### Health
+- Tests: 234 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean.
+
+### QA / security
+- Local build at 375px: all three create steps and a real create, no sideways scroll, no console errors.
+- Slowed load: a title typed before scripts arrive is kept.
+- Separate reviewer: nothing blocking. Fixed its two points on the first step (brief hiding, early typing).
+
+### Backlog delta
+- Closed: framer-motion on /create.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #2 still not met)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-26 09:17 Central] — Loop 1 today — Lens: Motion and delight
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran: read `rankworld-backups/status.json` (command in docs/RESTORE.md).
+
+### Shipped
+- In PR #45: matchup cards now highlight when you hover and when you press them. Only cards you can pick react. No movement with reduced motion.
+- Scorecard: unit tests 234 → 238
+
+### Health
+- Tests: 238 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean for all three.
+
+### QA / security
+- Local build: hover and press checked at desktop size with and without reduced motion; a tap at phone size still picks; no page errors.
+- Not tried on a real phone.
+
+### Backlog delta
+- Closed: #12 hover and press states (in PR #45).
+- Added: three unused bracket components to delete after PR #46.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 12/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; no criterion changed)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.

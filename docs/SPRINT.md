@@ -9,23 +9,23 @@ After sprint end: maintenance mode (weekly Monday 9 AM — health check, securit
 
 | # | Criterion | Status |
 |---|-----------|--------|
-| 1 | All 4 personas complete core tasks on mobile with no dead ends or confusion points | 🟡 Partial (3 scripted personas pass on preview incl. accepted votes; no 4th persona; voting still broken on prod until CI deploys) |
-| 2 | Lighthouse mobile 90+ on performance, accessibility, best practices, SEO — every key page | 🔴 Not met (homepage LCP 0.55s on preview; Lighthouse not run) |
-| 3 | axe: 0 violations; full keyboard flow works on all core flows | 🟡 Partial (preview: axe WCAG 2.2 AA 0 violations on /, /browse, a bracket page, all 3 create steps; create + 8-team vote completed keyboard-only; not yet on prod, other sizes not walked) |
+| 1 | All 4 personas complete core tasks on mobile with no dead ends or confusion points | 🟡 Partial (3 scripted personas pass on preview incl. accepted votes; no 4th persona; champion screen now has next steps, in PR #45; voting fix live on rankworld.net since 2026-12-16) |
+| 2 | Lighthouse mobile 90+ on performance, accessibility, best practices, SEO — every key page | 🔴 Not met (homepage LCP 0.55s on preview; /create script load 147→110 KB in PR #45; Lighthouse not run) |
+| 3 | axe: 0 violations; full keyboard flow works on all core flows | 🟡 Partial (preview: axe WCAG 2.2 AA 0 violations on /, /browse, a bracket page, all 3 create steps; create + 8-team vote completed keyboard-only; 2026-12-24: axe 0 violations and no page overflow at 375, 768 and 1280px on the first screen of /, /browse, /create and an 8-team bracket; larger brackets not walked). Later the same day, on a local build of PR #45: create steps, 16 and 64-team brackets and champion screen clean at all three widths, keyboard-only picks; a 65px sideways scroll on Add your items fixed in PR #45) |
 | 4 | Security: 0 high/critical vulns; headers grade A; Turnstile + rate limits + moderation verified | 🟡 Partial (headers ✅, 10 vulns remain w/ no upstream fix) |
-| 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🟡 Partial (sitemap ✅, JSON-LD ✅, canonical ✅; slugs + OG images missing) |
-| 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets, no stats yet) |
-| 7 | Nightly D1 backup running; restore rehearsed and documented in RESTORE.md | 🔴 Not met |
+| 5 | SEO: slug URLs, sitemap.xml, structured data, OG images on every bracket | 🟡 Partial (sitemap ✅, JSON-LD ✅, canonical ✅; in PR #45: one shared preview image on every page, bracket pages included; slug addresses for bracket titles with Latin letters or digits, also in PR #45; per-bracket images missing) |
+| 6 | 10+ featured brackets; genre hubs; crowd stats (champion %, head-to-head) live | 🟡 Partial (6 brackets; category filters on Browse, in PR #45; no stats yet) |
+| 7 | Nightly D1 backup running; restore rehearsed and documented in RESTORE.md | 🟡 Partial (backup Worker deployed 2026-12-23, rehearsal passed, RESTORE.md written; a nightly run and a restore from its file are not yet confirmed) |
 | 8 | PRODUCTION_CHECKLIST.md score ≥ 90% | 🔴 Not met |
 
-**Progress: 0/8 criteria fully met** (5 partial)
+**Progress: 0/8 criteria fully met** (6 partial)
 
 ---
 
 ## Progress Bar (updated each loop)
 
 ```
-Sprint [░░░░░░░░░░░░░░] 0/8 — Day 2/14 — 2026-12-16
+Sprint [░░░░░░░░░░░░░░] 0/8 — Day 12/14 — 2026-12-26
 ```
 
 ---

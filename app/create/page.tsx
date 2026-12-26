@@ -1,14 +1,14 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import Turnstile from '@/components/Turnstile'
+import { CATEGORIES } from '@/lib/categories'
+import { bracketPath } from '@/lib/slug'
 
 type Step = 'setup' | 'items' | 'review'
 type BracketSize = 8 | 16 | 32 | 64
 
-const CATEGORIES = ['Movies', 'Music', 'Sports', 'Food', 'TV', 'Games', 'Books', 'Other']
 const SIZE_INFO: Record<BracketSize, { label: string; note: string }> = {
   8:  { label: 'Quick',   note: '3 rounds' },
   16: { label: 'Default', note: '4 rounds' },
@@ -65,7 +65,7 @@ export default function CreatePage() {
         throw new Error(body.error ?? 'Server error')
       }
       const { shareToken } = await res.json() as { shareToken: string }
-      router.push(`/b/${shareToken}`)
+      router.push(bracketPath(title.trim(), shareToken))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
       setSubmitting(false)
@@ -90,25 +90,18 @@ export default function CreatePage() {
         {/* Step indicator */}
         <StepIndicator current={step} />
 
-        <AnimatePresence mode="wait">
           {step === 'setup' && (
-            <motion.div key="setup"
-              initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }}
-              transition={{ duration: 0.2 }}
-            >
+            <div key="setup" className="create-step">
               <SetupStep
                 title={title} setTitle={setTitle}
                 category={category} setCategory={setCategory}
                 size={size} changeSize={changeSize}
                 onNext={goToItems}
               />
-            </motion.div>
+            </div>
           )}
           {step === 'items' && (
-            <motion.div key="items"
-              initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }}
-              transition={{ duration: 0.2 }}
-            >
+            <div key="items" className="create-step">
               <ItemsStep
                 size={size} items={items} updateItem={updateItem}
                 filledCount={filledItems.length}
@@ -116,13 +109,10 @@ export default function CreatePage() {
                 onNext={() => { if (canReview) setStep('review') }}
                 canNext={canReview}
               />
-            </motion.div>
+            </div>
           )}
           {step === 'review' && (
-            <motion.div key="review"
-              initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }}
-              transition={{ duration: 0.2 }}
-            >
+            <div key="review" className="create-step">
               <ReviewStep
                 title={title} category={category} size={size} items={items}
                 submitting={submitting} error={error}
@@ -131,9 +121,8 @@ export default function CreatePage() {
                 onBack={() => setStep('items')}
                 onSubmit={submit}
               />
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
       </div>
     </div>
   )
@@ -188,6 +177,12 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
 }) {
   const canNext = title.trim().length >= 2
 
+  // The box can be typed in before the page is ready; pick that text up.
+  const titleRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (titleRef.current?.value) setTitle(titleRef.current.value)
+  }, [setTitle])
+
   return (
     <div>
       <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 40 }}>New bracket</h1>
@@ -197,6 +192,7 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
           What are you ranking?
         </label>
         <input
+          ref={titleRef}
           value={title}
           onChange={e => setTitle(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && canNext && onNext()}
@@ -216,10 +212,9 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
         </label>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
           {([8, 16, 32, 64] as BracketSize[]).map(s => (
-            <motion.button
+            <button
               key={s}
               onClick={() => changeSize(s)}
-              whileHover={{ borderColor: s === size ? 'var(--accent)' : 'var(--border2)' }}
               style={{
                 padding: '20px 8px', textAlign: 'center', cursor: 'pointer',
                 background: s === size ? 'var(--accent-dim)' : 'var(--surface)',
@@ -234,7 +229,7 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
               <div className="mono" style={{ fontSize: 9, color: 'var(--text3)', letterSpacing: '0.06em', marginTop: 2 }}>
                 {SIZE_INFO[s].note}
               </div>
-            </motion.button>
+            </button>
           ))}
         </div>
       </div>
@@ -245,24 +240,22 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
         </label>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {CATEGORIES.map(c => (
-            <motion.button key={c} onClick={() => setCategory(c)}
-              whileHover={{ borderColor: c === category ? 'var(--accent)' : 'var(--border2)' }}
+            <button key={c} onClick={() => setCategory(c)}
               style={{
                 padding: '7px 16px', fontSize: 12, fontWeight: 500, cursor: 'pointer',
                 background: c === category ? 'var(--accent-dim)' : 'var(--surface)',
                 border: `1px solid ${c === category ? 'var(--accent)' : 'var(--border2)'}`,
                 borderRadius: 3, color: c === category ? 'var(--text)' : 'var(--text2)',
               }}
-            >{c}</motion.button>
+            >{c}</button>
           ))}
         </div>
       </div>
 
-      <motion.button
+      <button
         onClick={onNext}
         disabled={!canNext}
-        whileHover={canNext ? { opacity: 0.92 } : {}}
-        whileTap={canNext ? { scale: 0.98 } : {}}
+        className="create-cta"
         style={{
           width: '100%', padding: 14, fontSize: 14, fontWeight: 700, cursor: canNext ? 'pointer' : 'not-allowed',
           background: canNext ? 'var(--accent)' : 'var(--surface)', color: canNext ? '#fff' : 'var(--text3)',
@@ -270,7 +263,7 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
         }}
       >
         Continue to Add Items →
-      </motion.button>
+      </button>
     </div>
   )
 }
@@ -288,7 +281,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
         Fill in all {size} items. The bracket will be seeded in the order you enter them.
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 40 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 40 }}>
         {Array.from({ length: size }, (_, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', width: 20, flexShrink: 0, textAlign: 'right' }}>{i + 1}</span>
@@ -297,7 +290,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
               onChange={e => updateItem(i, e.target.value)}
               placeholder={`Item ${i + 1}`}
               style={{
-                flex: 1, padding: '9px 12px',
+                flex: 1, minWidth: 0, padding: '9px 12px',
                 background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 3,
                 color: 'var(--text)', fontSize: 13, outline: 'none',
               }}
@@ -308,9 +301,9 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
 
       <div style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1, height: 2, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
-          <motion.div
-            animate={{ width: `${(filledCount / size) * 100}%` }}
-            style={{ height: '100%', background: 'var(--accent)', borderRadius: 2 }}
+          <div
+            className="create-progress"
+            style={{ width: `${(filledCount / size) * 100}%`, height: '100%', background: 'var(--accent)', borderRadius: 2 }}
           />
         </div>
         <span className="mono" style={{ fontSize: 11, color: 'var(--text2)' }}>{filledCount}/{size}</span>
@@ -321,9 +314,9 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
           style={{ padding: '12px 24px', fontSize: 13, color: 'var(--text2)', background: 'none', border: '1px solid var(--border2)', borderRadius: 4, cursor: 'pointer' }}>
           ← Back
         </button>
-        <motion.button
+        <button
           onClick={onNext} disabled={!canNext}
-          whileHover={canNext ? { opacity: 0.92 } : {}}
+          className="create-cta"
           style={{
             flex: 1, padding: 12, fontSize: 14, fontWeight: 700,
             background: canNext ? 'var(--accent)' : 'var(--surface)',
@@ -332,7 +325,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
           }}
         >
           Review bracket →
-        </motion.button>
+        </button>
       </div>
     </div>
   )
@@ -353,7 +346,7 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
       <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 4, padding: 24, marginBottom: 24 }}>
         <div style={{ marginBottom: 20 }}>
           <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 6 }}>Title</div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>{title}</div>
+          <div style={{ fontSize: 18, fontWeight: 700, overflowWrap: 'anywhere' }}>{title}</div>
         </div>
         <div style={{ display: 'flex', gap: 24, marginBottom: 20 }}>
           <div>
@@ -367,11 +360,11 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
         </div>
         <div>
           <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 10 }}>Items</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }}>
             {items.map((item, i) => (
               <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', width: 16 }}>{i + 1}</span>
-                <span style={{ fontSize: 12, color: 'var(--text2)' }}>{item}</span>
+                <span style={{ fontSize: 12, color: 'var(--text2)', minWidth: 0, overflowWrap: 'anywhere' }}>{item}</span>
               </div>
             ))}
           </div>
@@ -391,9 +384,9 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
           style={{ padding: '12px 24px', fontSize: 13, color: 'var(--text2)', background: 'none', border: '1px solid var(--border2)', borderRadius: 4, cursor: 'pointer' }}>
           ← Back
         </button>
-        <motion.button
+        <button
           onClick={onSubmit} disabled={submitting || !tsToken}
-          whileHover={!submitting && !!tsToken ? { opacity: 0.92 } : {}}
+          className="create-cta"
           style={{
             flex: 1, padding: 14, fontSize: 14, fontWeight: 700,
             background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4,
@@ -401,7 +394,7 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
           }}
         >
           {submitting ? 'Creating…' : 'Create bracket →'}
-        </motion.button>
+        </button>
       </div>
     </div>
   )
