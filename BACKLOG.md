@@ -15,8 +15,8 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 2 | SSR: convert browse page to server component | H | M | Frontend | — | Depends on #1 pattern |
 | 3 | SSR: convert bracket page to server component | H | H | Frontend | — | Most complex; bracket data needs server fetch |
 | 4 | Add `<title>` + `<meta description>` per page | H | L | Frontend | — | Depends on #1-3 |
-| 5 | Featured bracket: Best Sports Movies (16) | H | M | Content | — | Research + D1 insert |
-| 6 | Featured brackets: 5 more (Sports, Movies, TV, Music, Food) | H | M | Content | — | After #5 is proven |
+| 5 | Featured bracket: Best Sports Movies (16) | H | M | Content | ✅ | Live |
+| 6 | Featured brackets: 5 more (Sports, Movies, TV, Music, Food) | H | M | Content | ✅ | 6 live. 4 more (Games, Books, TV, Food) in PR #45 and on preview; production needs migration 0005 applied |
 | 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Done 2026-12-25 in PR #45: /b/title-slug-token, no column needed; old links still work |
 | 8 | Stats aggregation: champion_count + vote_counts in D1 | H | M | Backend | — | Needed for "you vs crowd" |
 
@@ -124,3 +124,5 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - P3 2026-12-24: Create inputs use 13px text (iOS may zoom on focus) and show only about 12 characters at 375px
 - P3 2026-12-26: src/components/Bracket.tsx, BracketColumn.tsx and TeamSlot.tsx are not used by any page; delete them after PR #46, which edits two of them
 - 2026-12-21: /browse shows at most 20 brackets and its count stops at 20; add paging before there are more
+- P2 2026-12-26: one test in src/__tests__/live-check.test.ts ("returns error when both CF and GH fail") failed once and passed on two reruns; the guard's tests need Burke to change
+- P2 2026-12-26: the persona walk's leftover brackets push older ones off the first page of preview's /browse (20 max)

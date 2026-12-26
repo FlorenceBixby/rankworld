@@ -104,7 +104,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-26.
 | Bracket completion rate | — | > 60% | — |
 | Share rate | — | > 20% | — |
 | Return visits (7-day) | — | > 15% | — |
-| Featured brackets live | 0 | 10 | 6 |
+| Featured brackets live | 0 | 10 | 6 (4 more ready in migration 0005) |
 
 ---
 
