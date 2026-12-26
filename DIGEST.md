@@ -674,3 +674,38 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-26 14:55 Central] — Loop 2 today — Lens: Content (featured brackets)
+
+### Needs Burke
+- Merge PR #45, then PR #46 (which may need a conflict resolved first).
+- After merging #45, add the four new brackets to production: `npx wrangler d1 execute rankworld --remote --file=migrations/0005_more_featured_brackets.sql`.
+- Check that the nightly backup ran (unchanged).
+
+### Shipped
+- In PR #45: four more featured brackets (video games, novels, sitcoms, breakfast foods) as migration 0005. Applied to the preview database only.
+- Scorecard: featured brackets 6 live, 4 more ready (not live)
+
+### Health
+- Tests: 249 passed / 0 failed. One guard test failed once on the first run of the day's checks and passed on every rerun (in the backlog).
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean for all three.
+
+### QA / security
+- Local build at 375px: all 10 brackets listed, the four new pages load with no sideways scroll, one picked through to a champion. Two long game names shortened after seeing them cut off.
+- Not tried on a real phone.
+- Separate reviewer: nothing blocking. Tightened the test (round shape, no pre-filled picks, no silently skipped rows), made the rollback skip voted brackets, recorded the production command.
+
+### Backlog delta
+- Closed: #5, #6 (production still needs the migration).
+- Added: flaky guard test; persona-walk brackets crowding preview's Browse.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 12/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #6 moved, still partial)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.

@@ -11,10 +11,13 @@ const ROW = /INSERT (?:OR IGNORE )?INTO brackets \([^)]*\) VALUES \('([^']+)', '
 
 const unquote = (s: string) => s.replace(/''/g, "'")
 
-const rows = readdirSync('migrations')
+const sql = readdirSync('migrations')
   .filter(f => f.endsWith('.sql'))
   .sort()
-  .flatMap(f => [...readFileSync(`migrations/${f}`, 'utf8').matchAll(ROW)])
+  .map(f => readFileSync(`migrations/${f}`, 'utf8'))
+  .join('\n')
+
+const rows = [...sql.matchAll(ROW)]
   .map(m => ({
     id: m[1], title: unquote(m[2]), category: m[3], size: Number(m[4]),
     data: JSON.parse(unquote(m[5])) as BracketData, shareToken: m[6],
@@ -37,6 +40,8 @@ function playThrough(base: BracketData): BracketData {
 describe('featured brackets', () => {
   it('has at least 10, with unique ids, titles and share tokens', () => {
     expect(rows.length).toBeGreaterThanOrEqual(10)
+    // a seed row the pattern above cannot read must not be skipped silently
+    expect(rows.length).toBe(sql.match(/INSERT (?:OR IGNORE )?INTO brackets/g)!.length)
     for (const key of ['id', 'title', 'shareToken'] as const) {
       expect(new Set(rows.map(r => r[key])).size).toBe(rows.length)
     }
@@ -46,6 +51,16 @@ describe('featured brackets', () => {
     expect(CATEGORIES).toContain(row.category)
     expect(row.shareToken).toMatch(/^[0-9a-zA-Z_-]{10}$/)
     expect(row.data).toMatchObject({ id: row.id, title: row.title, category: row.category, size: row.size, champion: null })
+
+    // every round is there, and nothing is picked in advance
+    const rounds = Math.log2(row.size) - 1
+    const perRound = Array.from({ length: rounds }, (_, r) => row.size / 4 >> r)
+    for (const side of [row.data.left, row.data.right]) {
+      expect(side.map(r => r.length)).toEqual(perRound)
+      expect(side.flat().every(m => m.winner === null)).toBe(true)
+      expect(side.slice(1).flat().every(m => m.top === null && m.bottom === null)).toBe(true)
+    }
+    expect(row.data.finals).toMatchObject({ top: null, bottom: null, winner: null })
 
     const all = teams(row.data)
     expect(all).toHaveLength(row.size)
