@@ -1,6 +1,6 @@
 # Rankworld Scorecard
 
-Scores tracked over time. Scores can fall. Last updated: 2026-12-25.
+Scores tracked over time. Scores can fall. Last updated: 2026-12-26.
 
 ---
 
@@ -79,7 +79,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-25.
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 234 |
+| Unit tests | 12 | > 20 | 238 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | yes |
 | Bugs open P0/P1 | 0 | 0 | 0 known |

@@ -25,7 +25,7 @@ After sprint end: maintenance mode (weekly Monday 9 AM — health check, securit
 ## Progress Bar (updated each loop)
 
 ```
-Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-25
+Sprint [░░░░░░░░░░░░░░] 0/8 — Day 12/14 — 2026-12-26
 ```
 
 ---

@@ -115,3 +115,12 @@ html, body {
 .category-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 12px; font-weight: 500; color: var(--text2); background: var(--surface); border: 1px solid var(--border2); border-radius: 3px; text-decoration: none; }
 .category-chip:hover { color: var(--text); border-color: var(--accent); }
 .category-chip[aria-current="page"] { color: var(--text); background: var(--accent-dim); border-color: var(--accent); }
+
+/* Matchup slots: !important beats the inline colours; only pickable slots have role="button". */
+@media (hover: hover) {
+  .match-slot[role="button"]:hover { border-color: var(--accent) !important; background: var(--accent-dim) !important; }
+}
+.match-slot[role="button"]:active { background: var(--accent-mid) !important; }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .match-slot[role="button"]:hover { transform: translateX(2px); }
+}

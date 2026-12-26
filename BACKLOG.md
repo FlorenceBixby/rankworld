@@ -29,7 +29,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | 🟡 | Category filters on /browse done 2026-12-21; trending and separate genre pages still open |
 | 10 | Crowd stats display on bracket page | H | M | Frontend | — | Needs #8 |
 | 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
-| 12 | Hover/press/focus states on matchup cards | M | L | Frontend | — | Missing currently |
+| 12 | Hover/press/focus states on matchup cards | M | L | Frontend | ✅ | Hover and press done 2026-12-26 in PR #45; focus ring was already global |
 | 13 | Share result card (your champion + % who agree) | H | M | Frontend | 🟡 | Text share of your champion done; image and % who agree still open |
 | 14 | OG image per bracket (static template) | M | M | Backend | 🟡 | Shared card (public/og.png) on every page 2026-12-25; per-bracket title and champion still open, after the move off Next.js |
 | 15 | Native share button (mobile) | M | L | Frontend | ✅ | Low effort, high mobile impact |
@@ -122,4 +122,5 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - DONE 2026-12-24: the Add your items step no longer scrolls sideways on a phone; Review wraps very long words
 - P2 2026-12-24: a bracket with a 40-letter single word in its title or items makes /b/[token] scroll sideways at 375px (783px over) and 768px (390px over); fix after PR #45 and #46
 - P3 2026-12-24: Create inputs use 13px text (iOS may zoom on focus) and show only about 12 characters at 375px
+- P3 2026-12-26: src/components/Bracket.tsx, BracketColumn.tsx and TeamSlot.tsx are not used by any page; delete them after PR #46, which edits two of them
 - 2026-12-21: /browse shows at most 20 brackets and its count stops at 20; add paging before there are more

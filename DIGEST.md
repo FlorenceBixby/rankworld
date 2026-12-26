@@ -641,3 +641,36 @@ Performance, once PR #45 is merged or closed: a small fresh pull request the gua
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-26 09:17 Central] — Loop 1 today — Lens: Motion and delight
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran: read `rankworld-backups/status.json` (command in docs/RESTORE.md).
+
+### Shipped
+- In PR #45: matchup cards now highlight when you hover and when you press them. Only cards you can pick react. No movement with reduced motion.
+- Scorecard: unit tests 234 → 238
+
+### Health
+- Tests: 238 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit high/critical: 6 / 0 (no safe fix). No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean for all three.
+
+### QA / security
+- Local build: hover and press checked at desktop size with and without reduced motion; a tap at phone size still picks; no page errors.
+- Not tried on a real phone.
+
+### Backlog delta
+- Closed: #12 hover and press states (in PR #45).
+- Added: three unused bracket components to delete after PR #46.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 12/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; no criterion changed)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
