@@ -608,3 +608,36 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Performance, once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-25 18:25 Central] — Loop 3 today — Lens: Performance
+
+### Needs Burke
+- Merge PR #45, then PR #46 (unchanged).
+- Check that the nightly backup ran (unchanged).
+
+### Shipped
+- In PR #45: the Create page loads less script (147 KB → 110 KB) and its first step is visible before scripts run. Steps now slide in; the old fade-out is gone.
+- Scorecard: /create first-load JS 147 → 110 KB (once PR #45 is merged)
+
+### Health
+- Tests: 234 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- npm audit: high alerts remain with no safe fix. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean.
+
+### QA / security
+- Local build at 375px: all three create steps and a real create, no sideways scroll, no console errors.
+- Slowed load: a title typed before scripts arrive is kept.
+- Separate reviewer: nothing blocking. Fixed its two points on the first step (brief hiding, early typing).
+
+### Backlog delta
+- Closed: framer-motion on /create.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 11/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; #2 still not met)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.

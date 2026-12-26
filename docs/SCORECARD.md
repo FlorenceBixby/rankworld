@@ -28,7 +28,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-25.
 | LCP (s) | 1.25 (homepage, preview, throttled Chromium 375px)† | < 2.5 | 0.55 (homepage, preview) |
 | CLS | 0 (homepage)† | < 0.1 | 0 (homepage) |
 | INP (ms) | TBD | < 200 | — |
-| JS bundle (KB gzip) | 142 (homepage)† | ≤ 150 | 106 (homepage) |
+| JS bundle (KB gzip) | 142 (homepage)† | ≤ 150 | 106 (homepage); /create 147 live, 110 in PR #45 (build output) |
 
 *Lighthouse itself not run yet (not installed locally); score still TBD.
 
@@ -79,7 +79,7 @@ Scores tracked over time. Scores can fall. Last updated: 2026-12-25.
 
 | Metric | Baseline | Target | Current |
 |--------|----------|--------|---------|
-| Unit tests | 12 | > 20 | 227 |
+| Unit tests | 12 | > 20 | 234 |
 | Flow tests | 0 | > 5 | 0 |
 | CI green | yes | always | yes |
 | Bugs open P0/P1 | 0 | 0 | 0 known |

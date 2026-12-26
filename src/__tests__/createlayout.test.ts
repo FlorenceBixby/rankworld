@@ -21,3 +21,26 @@ describe('create: review step with one very long word', () => {
     expect(review).toContain("minWidth: 0, overflowWrap: 'anywhere' }}>{item}")
   })
 })
+
+describe('create: loads without the animation library', () => {
+  it('has no framer-motion, so the first step is visible before scripts run', () => {
+    expect(src).not.toContain('framer-motion')
+    expect(src).not.toMatch(/opacity:\s*0\s*[,}]/)
+  })
+})
+
+describe('create: first step before scripts run', () => {
+  const css = readFileSync(path.join(__dirname, '../../app/globals.css'), 'utf8')
+
+  it('slides in without fading, so the step is never hidden', () => {
+    const keyframes = css.split('\n').find(l => l.startsWith('@keyframes create-step-in'))
+    expect(keyframes).toContain('translateX')
+    expect(keyframes).not.toContain('opacity')
+  })
+
+  it('keeps a title typed before the page was ready', () => {
+    const setup = src.slice(src.indexOf('function SetupStep'), src.indexOf('function ItemsStep'))
+    expect(setup).toContain('setTitle(titleRef.current.value)')
+    expect(setup).toContain('ref={titleRef}')
+  })
+})
