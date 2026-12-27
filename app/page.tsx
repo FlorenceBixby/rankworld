@@ -3,6 +3,8 @@ import Link from 'next/link'
 import HomeHero from '@/components/HomeHero'
 import { Nav, Logo } from '@/components/Nav'
 import { OG_IMAGE } from '@/lib/site'
+import { HOME_FEATURED } from '@/lib/featured'
+import { bracketPath } from '@/lib/slug'
 
 export const metadata: Metadata = {
   title: 'Rankworld — Rank anything. Settle everything.',
@@ -21,10 +23,41 @@ export default function Home() {
     <main style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       <Nav />
       <HomeHero />
+      <FeaturedSection />
       <HowItWorks />
       <BrowseSection />
       <Footer />
     </main>
+  )
+}
+
+// ── Featured brackets ─────────────────────────────────────────────────────────
+
+function FeaturedSection() {
+  return (
+    <section aria-labelledby="featured-heading" style={{ maxWidth: 1100, margin: '0 auto', padding: '0 32px 20px' }}>
+      <h2 id="featured-heading" className="mono" style={{ fontSize: 10, fontWeight: 400, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 20 }}>
+        Featured brackets
+      </h2>
+      <ul style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 16, listStyle: 'none', margin: 0, padding: 0 }}>
+        {HOME_FEATURED.map((b) => (
+          <li key={b.shareToken}>
+            <Link
+              href={bracketPath(b.title, b.shareToken)}
+              prefetch={false}
+              className="browse-card"
+              data-testid="home-featured-card"
+              style={{ display: 'block', height: '100%', padding: 20, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 4, textDecoration: 'none' }}
+            >
+              <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 8 }}>
+                {b.category} · {b.size} teams
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', lineHeight: 1.3 }}>{b.title}</div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
