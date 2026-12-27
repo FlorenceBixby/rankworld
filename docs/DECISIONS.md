@@ -6,6 +6,8 @@ Non-obvious choices, logged with rationale. Each entry: date · what · why.
 
 ## 2026-12-15 — CI deploys need a new CF API token with Pages scope
 
+**Resolved (noted 2026-12-20):** CI has its own token and publishes rankworld.net from main. Nothing to do.
+
 **Status: needs Burke's action.**
 
 The `CLOUDFLARE_API_TOKEN` GitHub secret currently has `Workers + D1 + zone:read` but the
@@ -68,3 +70,22 @@ Burke approved: "Update Rankworld's merge guard so the loop can never merge chan
 The workflow step that runs the check is in `.github/workflows/ci.yml` (already covered by `^\.github\/`), and the guard file
 itself is already covered by `^scripts\/self-merge`. Scope: this one guard change only. This PR changes the guard, so it
 is merged by hand at the reviewed commit, not through the guard. Rollback: revert the PR.
+
+---
+
+## 2026-12-23 — Nightly D1 backup to R2 as its own Worker
+
+Burke's order of work (item 7). R2 bucket `rankworld-backups` (private, free tier) and Worker `rankworld-backup` (cron 08:00 UTC).
+It reads D1 through a binding, so no API token is stored; it keeps 30 days and never deletes the newest 7; it records `status.json`
+and fails the run loudly. Deployed by its own workflow (`backup-worker.yml`), not `ci.yml`, so a backup problem can never roll back a site release.
+No email on failure: Burke banned "needs you" emails; an URGENT-only alert is offered as an option, not built.
+Rollback: delete the Worker and the workflow; the bucket can stay.
+
+
+---
+
+## 2026-12-26 — Burke approved merging #45 and #46 by hand
+
+Both touch paths the merge guard leaves to Burke, so neither went through the guard. He approved these two by number.
+Each still needed green checks and a separate reviewer's `independent-review` success on the exact commit merged, and was
+squash-merged pinned to that commit. The guard and its never list are unchanged. Rollback: revert the PR.

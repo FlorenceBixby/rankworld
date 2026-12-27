@@ -1,11 +1,13 @@
 'use client'
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import Turnstile from '@/components/Turnstile'
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import type { BracketData, Team } from '@/lib/types'
 import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
+import { championShareText, shareLink } from '@/lib/share'
+import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
 
 interface Props {
@@ -16,7 +18,8 @@ interface Props {
 
 export default function BracketPageClient({ initialBracket, bracketId, shareToken }: Props) {
   const [bracket, setBracket] = useState<BracketData>(initialBracket)
-  const [copied, setCopied] = useState(false)
+  // Which share button last copied, so the confirmation shows on that one.
+  const [copied, setCopied] = useState<'link' | 'pick' | null>(null)
   const [reported, setReported] = useState(false)
   const { pct } = bracketProgress(bracket)
   // Verification happens once per visitor session: the first pick carries a widget token, then the
@@ -39,6 +42,18 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     tsToken.current = null // tokens are single-use
     return t
   }, [])
+
+  // Set when a pick made here decides the bracket, not when a decided one is opened.
+  const justDecided = useRef(false)
+  const panelRef = useRef<HTMLDivElement>(null)
+  // The last pick is made far below the panel and leaves no slot to focus. This
+  // runs after BracketView's own focus effect, so it has the last word.
+  useEffect(() => {
+    if (!justDecided.current || !bracket.champion) return
+    justDecided.current = false
+    panelRef.current?.scrollIntoView({ block: 'nearest' })
+    panelRef.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [bracket])
 
   const handlePick = useCallback(async (
     side: 'left' | 'right' | 'finals',
@@ -64,7 +79,10 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       if (out.kind === 'saved') {
         verifiedRef.current = true
         setVerified(true)
-        if (out.bracket) setBracket(out.bracket)
+        if (out.bracket) {
+          justDecided.current = !!out.bracket.champion
+          setBracket(out.bracket)
+        }
         setVoteMsg(null)
       } else {
         // A spent (or never-delivered) widget token cannot be reused: treat the visitor as not yet
@@ -84,11 +102,26 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     handlePick(p.side, p.round, p.matchIdx, p.winner)
   }, [handlePick])
 
-  const share = useCallback(() => {
-    navigator.clipboard.writeText(window.location.href).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    })
+  const [shareFailed, setShareFailed] = useState(false)
+  const sharing = useRef(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const share = useCallback(async (from: 'link' | 'pick', text?: string) => {
+    // A second tap while the share sheet is opening would fail and fall back to copying.
+    if (sharing.current) return
+    sharing.current = true
+    setShareFailed(false)
+    // Share sheet on touch devices only; desktop keeps one-click copy.
+    const touch = window.matchMedia('(pointer: coarse)').matches
+    const result = await shareLink({
+      share: touch && navigator.share ? (d) => navigator.share(d) : undefined,
+      writeText: navigator.clipboard ? (t) => navigator.clipboard.writeText(t) : undefined,
+    }, document.title, window.location.href, text).finally(() => { sharing.current = false })
+    if (result === 'copied') {
+      setCopied(from)
+      clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(null), 2000)
+    }
+    setShareFailed(result === 'failed')
   }, [])
 
   const report = useCallback(async () => {
@@ -118,14 +151,18 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           <span className="mono" style={{ fontSize: 11, color: 'var(--text3)' }}>{pct}%</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* In the sticky bar so it is on screen wherever the Share button is. */}
+          <span role="status" aria-live="polite" data-testid="share-msg" className={shareFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
+            {shareFailed ? 'Copy failed' : copied === 'link' ? 'Link copied' : copied === 'pick' ? 'Result copied' : ''}
+          </span>
           <motion.button
             data-testid="share-btn"
-            onClick={share}
+            onClick={() => share('link')}
             whileHover={{ borderColor: 'var(--text2)' }}
-            style={{ padding: '5px 14px', background: 'none', color: copied ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
-            aria-label="Copy share link"
+            style={{ padding: '5px 14px', background: 'none', color: copied === 'link' ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+            aria-label="Share this bracket"
           >
-            {copied ? '✓ Copied' : '↑ Share'}
+            {copied === 'link' ? '✓ Copied' : '↑ Share'}
           </motion.button>
           <button
             data-testid="report-btn"
@@ -140,20 +177,21 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
       {/* Champion banner */}
       <div style={{ padding: '0 32px', maxWidth: 1300, margin: '0 auto' }}>
+        {/* Always mounted, so screen readers hear the champion when it appears. */}
+        <div role="status" className="sr-only">{bracket.champion ? `Champion: ${bracket.champion.name}` : ''}</div>
         <AnimatePresence>
           {bracket.champion && (
             <motion.div
+              ref={panelRef}
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              style={{
-                marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 8,
-                padding: '8px 16px', background: 'var(--accent-dim)', border: '1px solid var(--accent)',
-                borderRadius: 4, fontSize: 14, fontWeight: 700, color: 'var(--accent)',
-              }}
-              role="status"
-              aria-live="assertive"
+              style={{ marginTop: 16, scrollMarginTop: 112 }}
             >
-              🏆 Champion: {bracket.champion.name}
+              <ChampionPanel
+                champion={bracket.champion.name}
+                copied={copied === 'pick'}
+                onShare={() => share('pick', championShareText(bracket.champion!.name, bracket.title))}
+              />
             </motion.div>
           )}
         </AnimatePresence>

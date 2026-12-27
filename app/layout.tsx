@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import './globals.css'
-import { SITE_URL } from '@/lib/site'
+import { OG_IMAGE, SITE_URL } from '@/lib/site'
 
 export const runtime = 'edge'
 
@@ -13,7 +13,9 @@ export const metadata: Metadata = {
     siteName: 'Rankworld',
     type: 'website',
     url: SITE_URL,
+    images: [OG_IMAGE],
   },
+  twitter: { card: 'summary_large_image' },
 }
 
 const DEPLOY_SHA = process.env.NEXT_PUBLIC_DEPLOY_SHA ?? 'dev'

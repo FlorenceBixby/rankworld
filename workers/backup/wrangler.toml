@@ -1,0 +1,19 @@
+name = "rankworld-backup"
+main = "index.ts"
+compatibility_date = "2024-09-23"
+
+# Nightly at 08:00 UTC = 3 AM Central (CST) / 2 AM (CDT).
+[triggers]
+crons = ["0 8 * * *"]
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rankworld"
+database_id = "f66d8c8b-98b0-43d3-95c7-a2e0f595660c"
+
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "rankworld-backups"
