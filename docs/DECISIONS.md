@@ -81,3 +81,11 @@ and fails the run loudly. Deployed by its own workflow (`backup-worker.yml`), no
 No email on failure: Burke banned "needs you" emails; an URGENT-only alert is offered as an option, not built.
 Rollback: delete the Worker and the workflow; the bucket can stay.
 
+
+---
+
+## 2026-12-26 — Burke approved merging #45 and #46 by hand
+
+Both touch paths the merge guard leaves to Burke, so neither went through the guard. He approved these two by number.
+Each still needed green checks and a separate reviewer's `independent-review` success on the exact commit merged, and was
+squash-merged pinned to that commit. The guard and its never list are unchanged. Rollback: revert the PR.

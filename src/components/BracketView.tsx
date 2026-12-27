@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { nextFocusTarget } from '@/lib/focus'
-import { finalistMatch } from '@/lib/bracket'
+import { finalistMatch, roundLabel } from '@/lib/bracket'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -67,7 +67,7 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
             round={r}
             matches={matches}
             roundCount={leftRounds.length}
-            label={roundLabel(r, leftRounds.length)}
+            label={roundLabel(bracket.size, r)}
             onPick={(matchIdx, winner) => onPick('left', r, matchIdx, winner)}
           />
         ))}
@@ -84,7 +84,7 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
               round={r}
               matches={matches}
               roundCount={bracket.right.length}
-              label={roundLabel(r, bracket.right.length)}
+              label={roundLabel(bracket.size, r)}
               onPick={(matchIdx, winner) => onPick('right', r, matchIdx, winner)}
               mirror
             />
@@ -93,12 +93,6 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
       </div>
     </div>
   )
-}
-
-function roundLabel(round: number, total: number): string {
-  const labels = ['Round of 64', 'Round of 32', 'Sweet 16', 'Elite 8', 'Final Four', 'Semifinal']
-  if (total <= labels.length) return labels[total - 1 - (total - 1 - round)] ?? `Round ${round + 1}`
-  return `Round ${round + 1}`
 }
 
 // ── Bracket column ────────────────────────────────────────────────────────────
