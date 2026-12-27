@@ -149,8 +149,9 @@ function MatchSlot({ match, onPick, ready = !!(match.top && match.bottom) }: { m
         const isElim = team && winner && winner.id !== team.id
         const pickable = !!team && !winner && ready
         return (
-          <motion.div
+          <div
             key={i}
+            className="match-slot"
             data-testid={pickable ? 'vote-slot' : undefined}
             onClick={() => team && pickable && onPick(team)}
             role={pickable ? 'button' : undefined}
@@ -161,7 +162,6 @@ function MatchSlot({ match, onPick, ready = !!(match.top && match.bottom) }: { m
               e.preventDefault()
               onPick(team)
             }}
-            whileHover={pickable ? { x: 2 } : {}}
             style={{
               height: SLOT_H, width: COL_WIDTH,
               display: 'flex', alignItems: 'center',
@@ -187,7 +187,7 @@ function MatchSlot({ match, onPick, ready = !!(match.top && match.bottom) }: { m
             ) : (
               <span style={{ fontSize: 11, color: 'var(--text3)' }}>—</span>
             )}
-          </motion.div>
+          </div>
         )
       })}
     </div>
