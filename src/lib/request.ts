@@ -25,10 +25,16 @@ export function networkOf(ip: string): string {
   return full.slice(0, 4).map(g => g.replace(/^0+(?=.)/, '')).join(':')
 }
 
+/** Reports group IPv6 by /48, the usual size of one site; other addresses are used as is. */
+function reportGroup(ip: string): string {
+  const net = networkOf(ip)
+  return net.includes('.') ? net : net.split(':').slice(0, 3).join(':')
+}
+
 /** Stable id for "this network reported this bracket". Keyed hash, so no address is stored. */
 export async function reportId(secret: string, bracketId: string, ip: string): Promise<string> {
   const enc = new TextEncoder()
   const key = await crypto.subtle.importKey('raw', enc.encode(`rw_report:v1:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`${bracketId}|${networkOf(ip)}`)))
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`${bracketId}|${reportGroup(ip)}`)))
   return [...mac.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')
 }

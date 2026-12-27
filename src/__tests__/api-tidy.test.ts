@@ -113,6 +113,13 @@ describe('POST /api/brackets/[id]/report', () => {
     await report.POST(send(reason, '10.0.0.5'), ctx())
     expect(isPublic()).toBe(0)
   })
+  it('records one report per IPv6 /48 for a bracket', async () => {
+    for (let i = 1; i <= 6; i++) await report.POST(send(reason, `2001:db8:1:${i}::1`), ctx())
+    expect(count('reports')).toBe(1)
+    expect(isPublic()).toBe(1)
+    await report.POST(send(reason, '2001:db8:2:1::1'), ctx())
+    expect(count('reports')).toBe(2)
+  })
   it('the same network can report different brackets', async () => {
     await report.POST(send(reason), ctx())
     await report.POST(send(reason), ctx('5L6kmYfjMP8h'))
@@ -147,5 +154,12 @@ describe('networkOf and reportId', () => {
     expect(base).toMatch(/^[0-9a-f]{32}$/)
     expect(await reportId('k', 'b', '1.1.1.1')).toBe(base)
     expect(new Set([base, await reportId('k', 'c', '1.1.1.1'), await reportId('k', 'b', '1.1.1.2'), await reportId('z', 'b', '1.1.1.1')]).size).toBe(4)
+  })
+  it('reportId groups IPv6 by /48 and keeps other addresses whole', async () => {
+    const id = (ip: string) => reportId('k', 'b', ip)
+    expect(await id('2001:db8:1:2::1')).toBe(await id('2001:0DB8:0001:ffff:9:9:9:9'))
+    expect(await id('2001:db8::1')).toBe(await id('2001:db8:0:5::1'))
+    expect(await id('2001:db8:1::1')).not.toBe(await id('2001:db8:2::1'))
+    expect(await id('::ffff:1.2.3.4')).not.toBe(await id('::ffff:1.2.3.5'))
   })
 })
