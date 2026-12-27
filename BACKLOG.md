@@ -121,7 +121,8 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 - DONE 2026-12-25: /create no longer loads framer-motion (147→110 KB) and its first step shows before scripts run; only /b/[token] still uses it, after PR #46
 - DONE 2026-12-24: the Add your items step no longer scrolls sideways on a phone; Review wraps very long words
 - P2 2026-12-24: a bracket with a 40-letter single word in its title or items makes /b/[token] scroll sideways at 375px (783px over) and 768px (390px over); fix after PR #45 and #46
-- P3 2026-12-24: Create inputs use 13px text (iOS may zoom on focus) and show only about 12 characters at 375px
+- DONE 2026-12-26: Create inputs are 16px and the item list is one column on a phone (in PR #45)
+- P3 2026-12-26: on the item list, Enter does not move to the next box; a 64-item list is now a long single column on a phone
 - P3 2026-12-26: src/components/Bracket.tsx, BracketColumn.tsx and TeamSlot.tsx are not used by any page; delete them after PR #46, which edits two of them
 - 2026-12-21: /browse shows at most 20 brackets and its count stops at 20; add paging before there are more
 - P2 2026-12-26: one test in src/__tests__/live-check.test.ts ("returns error when both CF and GH fail") failed once and passed on two reruns; the guard's tests need Burke to change

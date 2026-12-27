@@ -201,7 +201,7 @@ function SetupStep({ title, setTitle, category, setCategory, size, changeSize, o
           style={{
             width: '100%', padding: '13px 16px',
             background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 4,
-            color: 'var(--text)', fontSize: 15, outline: 'none', transition: 'border-color 0.15s',
+            color: 'var(--text)', fontSize: 16, outline: 'none', transition: 'border-color 0.15s',
           }}
         />
       </div>
@@ -281,7 +281,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
         Fill in all {size} items. The bracket will be seeded in the order you enter them.
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 40 }}>
+      <div className="create-items">
         {Array.from({ length: size }, (_, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', width: 20, flexShrink: 0, textAlign: 'right' }}>{i + 1}</span>
@@ -292,7 +292,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
               style={{
                 flex: 1, minWidth: 0, padding: '9px 12px',
                 background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 3,
-                color: 'var(--text)', fontSize: 13, outline: 'none',
+                color: 'var(--text)', fontSize: 16, outline: 'none',
               }}
             />
           </div>

@@ -124,3 +124,7 @@ html, body {
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .match-slot[role="button"]:hover { transform: translateX(2px); }
 }
+
+/* Create, Add your items: one column on a phone so names stay readable */
+.create-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 40px; }
+@media (max-width: 560px) { .create-items { grid-template-columns: minmax(0, 1fr); } }

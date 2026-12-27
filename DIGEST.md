@@ -709,3 +709,36 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-26 18:50 Central] — Loop 3 today — Lens: UI and visual polish
+
+### Needs Burke
+- Merge PR #45, then PR #46, then add the four new brackets to production (unchanged).
+- Check that the nightly backup ran (unchanged).
+
+### Shipped
+- In PR #45: on a phone, the "Add your items" step of Create now shows one box per row, so names are readable. Text boxes use 16px, so iPhones should not zoom in on tap. Wider screens keep two columns.
+- Scorecard: unit tests 249 → 251
+
+### Health
+- Tests: 251 passed / 0 failed
+- Live site: 200, CSP and X-Frame-Options present, x-deploy-sha matches main (aa53f68), CI on main green
+- API smoke (/api/brackets): 200
+- Dependencies: audit unchanged since this morning. No open Dependabot alerts. Monday check not due.
+
+### Persona walk
+- Preview (main): clean for all three.
+
+### QA / security
+- Local build at 375px and 1280px: no sideways scroll, no page errors; created a bracket from a 375px screen (test captcha).
+- Not tried on a real phone.
+
+### Backlog delta
+- Closed: small text and cramped boxes on Create.
+- Added: Enter does not move to the next item box.
+
+### Sprint exit criteria progress
+`Sprint [░░░░░░░░░░░░░░] 0/8 — Day 12/14 — 2026-12-15 to 2026-12-29` (details in docs/SPRINT.md; no criterion changed)
+
+### Next loop
+Once PR #45 is merged or closed: a small fresh pull request the guard can release.
