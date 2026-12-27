@@ -7,6 +7,7 @@ import type { Env, BracketData, BracketRow, Team } from '@/lib/types'
 import { ensureHuman, verifiedCookie } from '@/lib/verify'
 import { getSessionToken } from '@/lib/session'
 import { checkPickLimits } from '@/lib/ratelimit'
+import { parseBody } from '@/lib/request'
 
 const BODY_LIMIT = 32_768
 
@@ -35,7 +36,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
-  return Response.json({ bracket: { ...row, data } })
+  const { id: bracketId, title, category, size, is_public, share_token, created_at, updated_at } = row
+  return Response.json({
+    bracket: { id: bracketId, title, category, size, is_public, share_token, created_at, updated_at, data },
+  })
 }
 
 // Anyone with the bracket ID can submit picks — anonymous-first design.
@@ -54,14 +58,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const env = getRequestContext().env as unknown as Env
   const { id } = await params
 
-  let body: { side: string; round: number; matchIdx: number; winner: Team; turnstileToken?: string }
-  try {
-    const text = await req.text()
-    if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
-    body = JSON.parse(text)
-  } catch {
-    return Response.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const text = await req.text()
+  if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
+  const body = parseBody<{ side: string; round: number; matchIdx: number; winner: Team; turnstileToken?: string }>(text)
+  if (!body) return Response.json({ error: 'Invalid JSON' }, { status: 400 })
 
   const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'unknown'
   // Verified once per visitor session: a signed cookie then stands in for the widget token.

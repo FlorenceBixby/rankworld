@@ -5,6 +5,8 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import { nanoid, createBracket } from '@/lib/bracket'
 import type { Env, BracketSize } from '@/lib/types'
 import { checkRateLimit } from '@/lib/ratelimit'
+import { parseBody, parsePage } from '@/lib/request'
+import { parseCategory } from '@/lib/categories'
 import { moderateItems } from '@/lib/moderation'
 import { verifyTurnstile } from '@/lib/turnstile'
 
@@ -13,7 +15,7 @@ const BODY_LIMIT = 32_768 // 32 KB
 export async function GET(req: Request) {
   const env = getRequestContext().env as unknown as Env
   const url = new URL(req.url)
-  const page = Math.max(0, parseInt(url.searchParams.get('page') ?? '0'))
+  const page = parsePage(url.searchParams.get('page'))
   const limit = 20
 
   const rows = await env.DB.prepare(
@@ -30,14 +32,10 @@ export async function POST(req: Request) {
 
   const env = getRequestContext().env as unknown as Env
 
-  let body: { title?: string; category?: string; size?: number; items?: string[]; turnstileToken?: string }
-  try {
-    const text = await req.text()
-    if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
-    body = JSON.parse(text)
-  } catch {
-    return Response.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const text = await req.text()
+  if (text.length > BODY_LIMIT) return Response.json({ error: 'Request too large' }, { status: 413 })
+  const body = parseBody<{ title?: string; category?: string; size?: number; items?: string[]; turnstileToken?: string }>(text)
+  if (!body) return Response.json({ error: 'Invalid JSON' }, { status: 400 })
 
   const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'unknown'
   const tsOk = await verifyTurnstile(body.turnstileToken as string | undefined, env.TURNSTILE_SECRET_KEY, ip)
@@ -47,6 +45,9 @@ export async function POST(req: Request) {
 
   if (!title || typeof title !== 'string' || title.trim().length < 2 || title.length > 120) {
     return Response.json({ error: 'Title must be 2–120 characters' }, { status: 400 })
+  }
+  if (category !== '' && !parseCategory(category)) {
+    return Response.json({ error: 'Pick a category from the list' }, { status: 400 })
   }
   const validSizes: BracketSize[] = [8, 16, 32, 64]
   if (!validSizes.includes(size as BracketSize)) {

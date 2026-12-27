@@ -85,6 +85,17 @@ export function checkPickLimits(req: Request): PickLimit {
   return { ok: true }
 }
 
+// ── Reports (POST /api/brackets/[id]/report): per IP ────────────────────────
+export const REPORT_IP_LIMIT = 10
+const reportIps = new Map<string, Entry>()
+
+/** 0 when allowed, otherwise the seconds to wait. */
+export function checkReportLimit(req: Request): number {
+  const now = Date.now()
+  if (reportIps.size >= PICK_VISITOR_MAX_ENTRIES) prune(reportIps, now, PICK_VISITOR_MAX_ENTRIES - 1)
+  return hit(reportIps, clientIp(req), REPORT_IP_LIMIT, now)
+}
+
 export function pickLimitSizes() {
   let maxKeyLength = 0
   for (const k of pickVisitors.keys()) if (k.length > maxKeyLength) maxKeyLength = k.length
