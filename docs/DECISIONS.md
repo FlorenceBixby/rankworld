@@ -89,3 +89,16 @@ Rollback: delete the Worker and the workflow; the bucket can stay.
 Both touch paths the merge guard leaves to Burke, so neither went through the guard. He approved these two by number.
 Each still needed green checks and a separate reviewer's `independent-review` success on the exact commit merged, and was
 squash-merged pinned to that commit. The guard and its never list are unchanged. Rollback: revert the PR.
+
+---
+
+## 2026-12-27 — How crowd stats are counted and when they show
+
+- **Source:** the `votes` table, read when asked for. No migration, no stored totals. One bounded read (5,000 votes at most) per
+  bracket, kept for a minute per Worker instance. Past that limit the panel says it is based on a sample.
+- **Featured brackets only.** There each visitor fills in their own copy. Any other bracket is one shared copy, so it has no crowd.
+- **Champion %:** of visitors who picked every matchup, the share whose champion was X.
+- **Head-to-head win rate:** of visitors who had X and Y meet, the share who picked X. Picks that no longer fit are skipped, as on the page.
+- **Minimum 10 people** for each figure, applied on the server. Below that, a plain note and no percentage.
+- **Shown once the bracket has a champion,** so the crowd can't sway picks.
+- Served by `GET /api/brackets/[id]?crowd=1`, because new Next.js route files aren't allowed. Rollback: revert the PR.

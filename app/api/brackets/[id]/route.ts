@@ -8,6 +8,7 @@ import { ensureHuman, verifiedCookie } from '@/lib/verify'
 import { getSessionToken } from '@/lib/session'
 import { checkPickLimits } from '@/lib/ratelimit'
 import { parseBody } from '@/lib/request'
+import { getCrowdStats } from '@/lib/crowd'
 
 const BODY_LIMIT = 32_768
 
@@ -24,6 +25,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   let data: BracketData
   try { data = JSON.parse(row.data) }
   catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
+
+  // ?crowd=1: totals across visitors instead of the bracket. Other brackets are one shared copy
+  // that everyone fills in together, so there is no crowd to compare with.
+  if (new URL(_req.url).searchParams.get('crowd') === '1') {
+    return Response.json({ crowd: row.owner_session === 'featured' ? await getCrowdStats(env.DB, row.id, data) : null })
+  }
 
   // Featured brackets are shared starting points: each visitor sees only their own picks.
   if (row.owner_session === 'featured') {
