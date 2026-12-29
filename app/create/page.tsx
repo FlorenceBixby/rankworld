@@ -19,6 +19,12 @@ const SIZE_INFO: Record<BracketSize, { label: string; note: string }> = {
 
 export default function CreatePage() {
   const router = useRouter()
+  // A save can outlast the page (Back while it is on its way). Only a page still there moves on.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
   const [step, setStep] = useState<Step>('setup')
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('Other')
@@ -27,13 +33,6 @@ export default function CreatePage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tsToken, setTsToken] = useState<string | null>(null)
-
-  // A save can outlast the page (Back while it is on its way). Only a page still there moves on.
-  const here = useRef(true)
-  useEffect(() => {
-    here.current = true
-    return () => { here.current = false }
-  }, [])
 
   // Initialize items array when size changes
   function changeSize(s: BracketSize) {
