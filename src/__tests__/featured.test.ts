@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { advanceTeam } from '@/lib/bracket'
 import { CATEGORIES } from '@/lib/categories'
 import { moderateItems } from '@/lib/moderation'
+import { HOME_FEATURED } from '@/lib/featured'
 import type { BracketData, Match } from '@/lib/types'
 
 // Reads the seed rows straight from the migration files, so a bad row fails here
@@ -45,6 +46,11 @@ describe('featured brackets', () => {
     for (const key of ['id', 'title', 'shareToken'] as const) {
       expect(new Set(rows.map(r => r[key])).size).toBe(rows.length)
     }
+  })
+
+  it('links the homepage only to seeded brackets', () => {
+    const seeded = rows.map(({ title, category, size, shareToken }) => ({ title, category, size, shareToken }))
+    for (const bracket of HOME_FEATURED) expect(seeded).toContainEqual(bracket)
   })
 
   it.each(rows)('$title is a complete, playable bracket', row => {
