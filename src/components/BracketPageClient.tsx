@@ -1,7 +1,6 @@
 'use client'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import Turnstile from '@/components/Turnstile'
-import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import type { BracketData, Team } from '@/lib/types'
 import { bracketProgress } from '@/lib/bracket'
@@ -119,6 +118,21 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     handlePick(p.side, p.round, p.matchIdx, p.winner)
   }, [handlePick])
 
+  // Try again goes away while the pick is sent. Pressed from the keyboard, that would drop focus to
+  // the page, so it goes back to the button if the pick fails again, or on to a slot if it is saved.
+  const retryRef = useRef<HTMLButtonElement>(null)
+  const retriedByKey = useRef(false)
+  useEffect(() => {
+    if (!canRetry || !retriedByKey.current) return
+    retriedByKey.current = false
+    retryRef.current?.focus()
+  }, [canRetry])
+  useEffect(() => {
+    if (!retriedByKey.current) return
+    retriedByKey.current = false
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="vote-slot"]')?.focus()
+  }, [bracket])
+
   const [shareFailed, setShareFailed] = useState(false)
   const sharing = useRef(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -157,13 +171,13 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       <div style={{
         position: 'sticky', top: 56, zIndex: 40,
         background: 'var(--bg)', borderBottom: '1px solid var(--border)',
-        padding: '0 32px', height: 44,
+        padding: '0 32px', minHeight: 44,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         maxWidth: 1300, margin: '0 auto',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{ width: 100, height: 2, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
-            <motion.div animate={{ width: `${pct}%` }} style={{ height: '100%', background: 'var(--accent)', borderRadius: 2 }} />
+            <div className="bracket-progress" style={{ width: `${pct}%`, height: '100%', background: 'var(--accent)', borderRadius: 2 }} />
           </div>
           <span className="mono" style={{ fontSize: 11, color: 'var(--text3)' }}>{pct}%</span>
         </div>
@@ -172,20 +186,22 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           <span role="status" aria-live="polite" data-testid="share-msg" className={shareFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
             {shareFailed ? 'Copy failed' : copied === 'link' ? 'Link copied' : copied === 'pick' ? 'Result copied' : ''}
           </span>
-          <motion.button
+          <button
             data-testid="share-btn"
+            className="share-btn tap"
             onClick={() => share('link')}
-            whileHover={{ borderColor: 'var(--text2)' }}
             style={{ padding: '5px 14px', background: 'none', color: copied === 'link' ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
-            aria-label="Share this bracket"
+            aria-label={copied === 'link' ? 'Copied' : 'Share this bracket'}
           >
             {copied === 'link' ? '✓ Copied' : '↑ Share'}
-          </motion.button>
+          </button>
+          <span role="status" className="sr-only">{reported ? 'Reported' : ''}</span>
           <button
             data-testid="report-btn"
+            className="tap"
             onClick={report}
             style={{ padding: '5px 10px', background: 'none', color: 'var(--text3)', border: 'none', fontSize: 11, cursor: reported ? 'default' : 'pointer' }}
-            aria-label="Report this bracket"
+            aria-label={reported ? 'Reported' : 'Report this bracket'}
           >
             {reported ? 'Reported' : 'Report'}
           </button>
@@ -196,22 +212,15 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       <div style={{ padding: '0 32px', maxWidth: 1300, margin: '0 auto' }}>
         {/* Always mounted, so screen readers hear the champion when it appears. */}
         <div role="status" className="sr-only">{bracket.champion ? `Champion: ${bracket.champion.name}` : ''}</div>
-        <AnimatePresence>
-          {bracket.champion && (
-            <motion.div
-              ref={panelRef}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              style={{ marginTop: 16, scrollMarginTop: 112 }}
-            >
-              <ChampionPanel
-                champion={bracket.champion.name}
-                copied={copied === 'pick'}
-                onShare={() => share('pick', championShareText(bracket.champion!.name, bracket.title))}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {bracket.champion && (
+          <div ref={panelRef} className="champion-in" style={{ marginTop: 16, scrollMarginTop: 112 }}>
+            <ChampionPanel
+              champion={bracket.champion.name}
+              copied={copied === 'pick'}
+              onShare={() => share('pick', championShareText(bracket.champion!.name, bracket.title))}
+            />
+          </div>
+        )}
         {decided && crowd && <CrowdPanel bracket={bracket} stats={crowd} />}
       </div>
 
@@ -220,10 +229,11 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           {voteMsg}
           {voteMsg && canRetry && (
             <button
+              ref={retryRef}
               type="button"
               data-testid="vote-retry"
-              aria-label="Try the pick again"
-              onClick={retryPick}
+              className="tap"
+              onClick={(e) => { retriedByKey.current = e.detail === 0; retryPick() }}
               style={{ marginLeft: 10, padding: '4px 14px', minHeight: 28, minWidth: 28, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
             >
               Try again
