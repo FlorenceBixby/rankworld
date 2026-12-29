@@ -742,3 +742,31 @@ Once PR #45 is merged or closed: a small fresh pull request the guard can releas
 
 ### Next loop
 Once PR #45 is merged or closed: a small fresh pull request the guard can release.
+
+## [2026-12-29 02:20 Central] — Loop 1 today — Lens: Sprint final report
+
+### Needs Burke
+- Nothing added by this entry.
+
+### Shipped
+- docs/SPRINT_FINAL_REPORT.md, with SPRINT.md and SCORECARD.md brought up to date. Docs only.
+
+### Health
+- Live site: 200, x-deploy-sha matches main (5ae217a)
+- Nightly backup: success at 08:00 UTC
+
+### Persona walk
+- Not run. Live pages checked at 375, 768 and 1280px without making picks or creating anything: no sideways scroll.
+
+### QA / security
+- First Lighthouse run on the live site; results in the final report.
+- axe: "Try again" button label does not contain its visible text.
+
+### Backlog delta
+- None.
+
+### Sprint exit criteria progress
+`Sprint [█████░░░░░░░░░] 3/8 — Day 14/14 — 2026-12-15 to 2026-12-29` (3 met, 3 not met, 2 not measured; details in docs/SPRINT_FINAL_REPORT.md)
+
+### Next loop
+Maintenance mode per docs/SPRINT.md. The move off Next.js is next.
