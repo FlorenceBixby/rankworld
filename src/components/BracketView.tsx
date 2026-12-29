@@ -1,8 +1,7 @@
 'use client'
-import { useEffect, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
 import { nextFocusTarget } from '@/lib/focus'
-import { finalistMatch, roundLabel } from '@/lib/bracket'
+import { finalistMatch, matchupLabel, nextMatchup, roundLabel } from '@/lib/bracket'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -21,6 +20,16 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   // Set on a keyboard pick: the slot pressed, the slots after its match, and
   // all slots before the pick (to spot ones the pick unlocked).
   const pendingFocus = useRef<{ el: HTMLElement; following: HTMLElement[]; before: HTMLElement[]; at: number } | null>(null)
+
+  // A keyboard pick moves focus to the next matchup, which reads it out. Any other pick leaves
+  // focus alone, so the next matchup is said here instead.
+  const [next, setNext] = useState('')
+  const shown = useRef(bracket)
+  useEffect(() => {
+    if (shown.current === bracket) return
+    setNext(pendingFocus.current ? '' : nextMatchup(shown.current, bracket))
+    shown.current = bracket
+  }, [bracket])
 
   // Picking removes the match's slots from the tab order, which would drop
   // focus to the page. Once the new bracket renders, move it to the next slot.
@@ -43,8 +52,11 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   }, [bracket])
 
   const rememberKeyboardPick = (e: React.KeyboardEvent) => {
-    const el = e.target as HTMLElement
-    if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || el.getAttribute('data-testid') !== 'vote-slot') return
+    if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) rememberPick(e.target as HTMLElement)
+  }
+
+  const rememberPick = (el: HTMLElement) => {
+    if (el.getAttribute('data-testid') !== 'vote-slot') return
     // A new press always replaces an older one: if the earlier pick failed, nothing clears it.
     const match = el.parentElement
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
@@ -57,7 +69,10 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
   }
 
   return (
-    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} onPointerDownCapture={() => { pendingFocus.current = null }} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <>
+    <div role="status" className="sr-only" data-testid="next-matchup">{next}</div>
+    {/* A click with no pointer behind it (detail 0) comes from a screen reader, so focus moves on as for a key. */}
+    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} onPointerDownCapture={() => { pendingFocus.current = null }} onClickCapture={(e) => { if (e.detail === 0) rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot') ?? rootRef.current!) }} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
@@ -92,6 +107,7 @@ export default function BracketView({ bracket, onPick }: { bracket: BracketData;
         })}
       </div>
     </div>
+    </>
   )
 }
 
@@ -110,7 +126,7 @@ function BracketColumn({ round, matches, roundCount, label, onPick, mirror = fal
   const topOffset = (matchSpacing - MATCH_H) / 2
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: COL_WIDTH, flexShrink: 0 }}>
+    <div role="group" aria-label={label} style={{ display: 'flex', flexDirection: 'column', width: COL_WIDTH, flexShrink: 0 }}>
       <div className="mono" style={{
         fontSize: 9, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase',
         textAlign: 'center', marginBottom: 12, height: 16,
@@ -135,9 +151,10 @@ function BracketColumn({ round, matches, roundCount, label, onPick, mirror = fal
 
 function MatchSlot({ match, onPick, ready = !!(match.top && match.bottom) }: { match: Match; onPick: (w: Team) => void; ready?: boolean }) {
   const { top, bottom, winner } = match
+  const label = matchupLabel(match)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: SLOT_GAP }}>
+    <div role={label ? 'group' : undefined} aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: SLOT_GAP }}>
       {[top, bottom].map((team, i) => {
         const isWinner = team && winner?.id === team.id
         const isElim = team && winner && winner.id !== team.id
@@ -170,11 +187,10 @@ function MatchSlot({ match, onPick, ready = !!(match.top && match.bottom) }: { m
             }}
           >
             {team ? (
-              <span style={{
+              <span className="match-name" style={{
                 fontSize: 12, fontWeight: isWinner ? 600 : 400,
                 color: isWinner ? 'var(--text)' : isElim ? 'var(--text3)' : 'var(--text2)',
                 textDecoration: isElim ? 'line-through' : 'none',
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               }}>
                 {team.name}
               </span>
@@ -196,17 +212,18 @@ function ChampCol({ bracket, onPick, totalRounds }: {
   totalRounds: number
 }) {
   const { finals, champion } = bracket
+  const label = matchupLabel(finals)
   const champY = (MATCH_H * Math.pow(2, totalRounds) + SLOT_GAP * (Math.pow(2, totalRounds) - 1)) / 2 - MATCH_H / 2 + 28
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: CHAMP_COL_W + COL_WIDTH, flexShrink: 0 }}>
+    <div role="group" aria-label="Championship" style={{ display: 'flex', flexDirection: 'column', width: CHAMP_COL_W + COL_WIDTH, flexShrink: 0 }}>
       <div className="mono" style={{
         fontSize: 9, color: 'var(--accent)', letterSpacing: '0.12em', textTransform: 'uppercase',
         textAlign: 'center', marginBottom: 12, height: 16,
       }}>
         Championship
       </div>
-      <div style={{ position: 'relative' }}>
+      <div role={label ? 'group' : undefined} aria-label={label} style={{ position: 'relative' }}>
         {/* Left finalist */}
         <div style={{ position: 'absolute', top: champY - SLOT_H - SLOT_GAP / 2, left: 0 }}>
           <MatchSlot
@@ -222,10 +239,9 @@ function ChampCol({ bracket, onPick, totalRounds }: {
           width: CHAMP_COL_W - COL_GAP,
           display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
         }}>
-          <div style={{ fontSize: 20, marginBottom: 8 }}>🏆</div>
-          <motion.div
-            animate={champion ? { opacity: 1, scale: 1 } : { opacity: 1, scale: 1 }}
-            initial={{ opacity: 0, scale: 0.9 }}
+          <div aria-hidden="true" style={{ fontSize: 20, marginBottom: 8 }}>🏆</div>
+          <div
+            className="champion-in"
             style={{
               padding: '8px 12px', fontSize: 12, fontWeight: 700,
               color: champion ? 'var(--accent)' : 'var(--text3)',
@@ -235,7 +251,7 @@ function ChampCol({ bracket, onPick, totalRounds }: {
             }}
           >
             {champion ? champion.name : <span className="mono" style={{ fontSize: 10, letterSpacing: '0.08em' }}>CHAMPION</span>}
-          </motion.div>
+          </div>
         </div>
 
         {/* Right finalist */}

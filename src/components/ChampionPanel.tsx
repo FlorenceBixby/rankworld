@@ -12,7 +12,7 @@ export default function ChampionPanel({ champion, copied, onShare }: {
   onShare: () => void
 }) {
   return (
-    <div data-testid="champion-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+    <div data-testid="champion-panel" role="group" aria-label={`Champion: ${champion}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       <div
         style={{
           minWidth: 0, overflowWrap: 'anywhere',
@@ -20,11 +20,11 @@ export default function ChampionPanel({ champion, copied, onShare }: {
           borderRadius: 4, fontSize: 14, fontWeight: 700, color: 'var(--accent)',
         }}
       >{`🏆 Champion: ${champion}`}</div>
-      <button type="button" onClick={onShare} style={{ ...action, background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }}>
+      <button type="button" className="tap" onClick={onShare} style={{ ...action, background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }}>
         {copied ? '✓ Copied' : 'Share result'}
       </button>
-      <a href="/browse" style={action}>More brackets</a>
-      <a href="/create" style={action}>Make your own</a>
+      <a href="/browse" className="tap" style={action}>More brackets</a>
+      <a href="/create" className="tap" style={action}>Make your own</a>
     </div>
   )
 }
