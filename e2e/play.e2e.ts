@@ -95,7 +95,7 @@ async function holdNext(page: Page, method: 'GET' | 'PUT') {
     letGo: async () => {
       letGo()
       await answered
-      await page.evaluate(() => new Promise(done => setTimeout(done, 250)))
+      await page.waitForTimeout(250)
     },
   }
 }
@@ -469,10 +469,14 @@ test('a quick save shows no sign of saving', async ({ page }) => {
     new MutationObserver(() => { if (/Saving/.test(el.textContent!) || el.querySelector('[aria-busy]')) el.dataset.said = 'yes' })
       .observe(el, { subtree: true, childList: true, attributes: true, characterData: true })
   })
-  // The page's clock stands still for this pick, so a busy computer can't turn a quick save into a slow one.
-  // Playwright's own waiting stands still with it, hence expect.poll.
+  // The page's clock is moved by hand: the answer comes after a tenth of a second, however busy the computer is.
+  // Playwright's own waiting stands still with that clock, hence expect.poll.
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+  const quick = await holdNext(page, 'PUT')
   await slot(page, 'Up (2009)').click()
+  await quick.atSite
+  await page.clock.runFor(100)
+  await quick.letGo()
   await expect.poll(() => slot(page, 'WALL-E (2008)').count()).toBe(0)
   await page.clock.runFor(5000)
   expect(await bracket(page).evaluate(el => el.dataset.said)).toBeUndefined()
