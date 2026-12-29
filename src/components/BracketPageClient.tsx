@@ -6,6 +6,7 @@ import type { BracketData, Team } from '@/lib/types'
 import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
+import { focusWasLost, keepSaved, latestOf, oneAtATime } from '@/lib/pickui'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
 import CrowdPanel from '@/components/CrowdPanel'
@@ -20,7 +21,7 @@ interface Props {
 }
 
 export default function BracketPageClient({ initialBracket, bracketId, shareToken, crowdStats = false }: Props) {
-  const [bracket, setBracket] = useState<BracketData>(initialBracket)
+  const [bracket, setBracket] = useState<BracketData>(() => latestOf(initialBracket))
   // Which share button last copied, so the confirmation shows on that one.
   const [copied, setCopied] = useState<'link' | 'pick' | null>(null)
   const [reported, setReported] = useState(false)
@@ -31,7 +32,10 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   const [tsKey, setTsKey] = useState(0)
   const [verified, setVerified] = useState(false)
   const verifiedRef = useRef(false)
-  const voting = useRef(false)
+  const gate = useRef(oneAtATime())
+  // The pick on its way to the server, and what to say if another is tapped before it lands.
+  const [saving, setSaving] = useState<PickInput | null>(null)
+  const [busyMsg, setBusyMsg] = useState('')
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
   const lastPick = useRef<PickInput | null>(null)
@@ -77,12 +81,12 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     matchIdx: number,
     winner: Team
   ) => {
-    if (voting.current) return
-    voting.current = true
+    if (!gate.current.enter()) { setBusyMsg('Still saving your last pick. That tap wasn’t counted.'); return }
     setVoteMsg(null)
     setCanRetry(false)
     const pick: PickInput = { side, round, matchIdx, winner }
     lastPick.current = pick
+    setSaving(pick)
     try {
       const out = await sendPick({
         url: `/api/brackets/${bracketId}`,
@@ -97,6 +101,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         setVerified(true)
         if (out.bracket) {
           justDecided.current = !!out.bracket.champion
+          keepSaved(initialBracket, out.bracket)
           setBracket(out.bracket)
         }
         setVoteMsg(null)
@@ -108,25 +113,33 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         setCanRetry(out.retryable)
       }
     } finally {
-      voting.current = false
+      gate.current.leave()
+      setSaving(null)
+      setBusyMsg('')
     }
-  }, [bracketId, waitForToken])
+  }, [bracketId, waitForToken, initialBracket])
 
   const retryPick = useCallback(() => {
     const p = lastPick.current
-    if (!p) { setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
+    if (!p) { retriedByKey.current = false; setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
     handlePick(p.side, p.round, p.matchIdx, p.winner)
   }, [handlePick])
 
   // Try again goes away while the pick is sent. Pressed from the keyboard, that would drop focus to
   // the page, so it goes back to the button if the pick fails again, or on to a slot if it is saved.
+  // A visitor who has moved on in the meantime stays where they are.
   const retryRef = useRef<HTMLButtonElement>(null)
   const retriedByKey = useRef(false)
   useEffect(() => {
     if (!canRetry || !retriedByKey.current) return
     retriedByKey.current = false
-    retryRef.current?.focus()
+    if (focusWasLost(document.activeElement, document.body)) retryRef.current?.focus()
   }, [canRetry])
+  useEffect(() => {
+    const movedOn = () => { retriedByKey.current = false }
+    document.addEventListener('pointerdown', movedOn, true)
+    return () => document.removeEventListener('pointerdown', movedOn, true)
+  }, [])
   useEffect(() => {
     if (!retriedByKey.current) return
     retriedByKey.current = false
@@ -210,8 +223,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
       {/* Champion banner */}
       <div style={{ padding: '0 32px', maxWidth: 1300, margin: '0 auto' }}>
-        {/* Always mounted, so screen readers hear the champion when it appears. */}
-        <div role="status" className="sr-only">{bracket.champion ? `Champion: ${bracket.champion.name}` : ''}</div>
+        {/* No status of its own: the last pick moves focus into the panel, which names the champion. */}
         {bracket.champion && (
           <div ref={panelRef} className="champion-in" style={{ marginTop: 16, scrollMarginTop: 112 }}>
             <ChampionPanel
@@ -225,6 +237,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       </div>
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
+        <div role="status" className="sr-only" data-testid="busy-msg">{busyMsg}</div>
         <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>
           {voteMsg}
           {voteMsg && canRetry && (
@@ -252,7 +265,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       </div>
 
       {/* Bracket */}
-      <BracketView bracket={bracket} onPick={handlePick} />
+      <BracketView bracket={bracket} onPick={handlePick} saving={saving} />
     </>
   )
 }
