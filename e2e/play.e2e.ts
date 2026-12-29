@@ -58,8 +58,9 @@ async function pick(page: Page, item: string, over: string, open: number) {
   await expect(slots(page)).toHaveCount(open)
 }
 
-/** Makes the visitor's picks without the page, always the top item, until `left` are still to be made. Then reloads. */
+/** Makes the visitor's picks without the page, always the top item, until `left` are still to be made. Then opens it. */
 async function pickMost(page: Page, id: string, left: number) {
+  await page.goto('/robots.txt') // any light address on the site
   await page.evaluate(async ({ id, left }) => {
     let data = (await (await fetch(`/api/brackets/${id}`)).json() as { bracket: { data: BracketData } }).bracket.data
     const all = data.left.flatMap((round, r) => (['left', 'right'] as const).flatMap(side => round.map((_, i) => [side, r, i] as const)))
@@ -71,7 +72,7 @@ async function pickMost(page: Page, id: string, left: number) {
       data = (await answer.json() as { bracket: BracketData }).bracket
     }
   }, { id, left })
-  await open(page)
+  await open(page, `/b/${id}`)
 }
 
 /** Lets the site deal with the next request of this kind, or refuses it, but keeps the answer from the page until `letGo`. */
@@ -287,7 +288,7 @@ test('pages, API answers and 404s carry the site’s security headers', async ({
 
 type Told = { sheet: object[]; copied: string[] }
 /** Puts notebooks in place of the browser's share sheet and clipboard, so nothing on this computer is touched. */
-async function openForSharing(page: Page, sheet: 'opens' | 'is closed' | 'fails' | 'missing', clipboard = true) {
+async function useNotebooks(page: Page, sheet: 'opens' | 'is closed' | 'fails' | 'missing', clipboard = true) {
   await page.addInitScript(({ sheet, clipboard }) => {
     const told: Told = { sheet: [], copied: [] }
     const share = async (what: object) => {
@@ -299,19 +300,21 @@ async function openForSharing(page: Page, sheet: 'opens' | 'is closed' | 'fails'
     Object.defineProperty(navigator, 'clipboard', { value: { writeText } })
     Object.assign(window, { told })
   }, { sheet, clipboard })
-  await open(page, `/b/${MOVIES}`)
 }
 const told = (page: Page) => page.evaluate(() => (window as unknown as { told: Told }).told)
 const shareButton = (page: Page) => page.getByRole('button', { name: /^(Share this bracket|Copied)$/ })
 const MOVIE_TITLE = 'Best Animated Movies of All Time'
 
 test('Share copies the address where there is no share sheet, and the result with it', async ({ page }) => {
-  await openForSharing(page, 'missing')
+  await page.clock.install()
+  await useNotebooks(page, 'missing')
+  await open(page, `/b/${MOVIES}`)
   await shareButton(page).click()
   await expect(shareButton(page)).toHaveText(/Copied/)
   await expect(page.getByText('Link copied')).toHaveCount(1)
   expect(await told(page)).toEqual({ sheet: [], copied: [page.url()] })
-  await expect(shareButton(page)).toHaveText(/Share/) // after a moment
+  await page.clock.fastForward(5000)
+  await expect(shareButton(page)).toHaveText(/Share/)
 
   await pickMost(page, MOVIES, 0)
   await page.getByRole('button', { name: 'Share result' }).click()
@@ -323,7 +326,7 @@ test('Share copies the address where there is no share sheet, and the result wit
 })
 
 test('Share opens a phone’s share sheet; a computer still copies', async ({ page, isMobile }) => {
-  await openForSharing(page, 'opens')
+  await useNotebooks(page, 'opens')
   await pickMost(page, MOVIES, 0)
   const title = `${MOVIE_TITLE} — Rankworld`, url = page.url()
   const text = `“${MOVIE_TITLE}” champion: Spirited Away (2001). Who would you pick?`
@@ -336,7 +339,8 @@ test('Share opens a phone’s share sheet; a computer still copies', async ({ pa
 })
 
 test('closing the share sheet copies nothing; if sharing or copying can’t work, it says so', async ({ page, isMobile }) => {
-  await openForSharing(page, 'is closed')
+  await useNotebooks(page, 'is closed')
+  await open(page, `/b/${MOVIES}`)
   await shareButton(page).click()
   if (isMobile) {
     await expect.poll(async () => (await told(page)).sheet.length).toBe(1)
@@ -345,14 +349,16 @@ test('closing the share sheet copies nothing; if sharing or copying can’t work
   }
 
   const other = await page.context().newPage()
-  await openForSharing(other, 'fails')
+  await useNotebooks(other, 'fails')
+  await open(other, `/b/${MOVIES}`)
   await shareButton(other).click()
   await expect(shareButton(other)).toHaveText(/Copied/)
   expect((await told(other)).copied).toEqual([other.url()])
   await other.close()
 
   const none = await page.context().newPage()
-  await openForSharing(none, 'missing', false)
+  await useNotebooks(none, 'missing', false)
+  await open(none, `/b/${MOVIES}`)
   await shareButton(none).click()
   await expect(none.getByText('Copy failed')).toBeVisible()
   await expect(shareButton(none)).toHaveText(/Share/)
@@ -387,7 +393,6 @@ test('a slow save’s answer doesn’t replace a newer pick, after Back and Forw
 for (const by of ['pointer', 'keyboard']) {
   test(`the last pick, by ${by}, brings up the champion and moves focus there`, async ({ page }) => {
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 }) // so the panel starts off screen
-    await open(page, `/b/${BREAKFAST}`)
     await pickMost(page, BREAKFAST, 1)
     const last = slot(page, 'Pancakes'), result = page.getByRole('button', { name: 'Share result' })
     await expect(slots(page)).toHaveCount(2)
@@ -436,7 +441,6 @@ test('a keyboard pick keeps its place when Forward brings news from another tab'
 test('More brackets, then Back, still shows the champion', async ({ page, context }) => {
   // Without the block set up in `watch`, which also turns off the browser's memory of pages. Its name lookup still finds only this site.
   await context.unrouteAll()
-  await open(page, `/b/${MOVIES}`)
   await pickMost(page, MOVIES, 1)
   await pick(page, 'Toy Story (1995)', 'Spirited Away (2001)', 0)
   await expect(champion(page, 'Toy Story (1995)')).toBeVisible()
