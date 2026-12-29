@@ -172,6 +172,20 @@ describe('create a bracket and play it to a champion', () => {
     expect(list).toHaveLength(saved('brackets') as number)
   })
 
+  it('lists twenty at a time, newest first, with every bracket on one page', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-01T12:00:00Z') })
+    const ids: string[] = []
+    for (let i = 0; i < 15; i++) {
+      vi.setSystemTime(Date.now() + 1000)
+      ids.unshift((await made(new Visitor(), names(8))).id)
+    }
+    const who = new Visitor(), all = saved('brackets') as number
+    const pages = [await who.list(0), await who.list(1), await who.list(2)]
+    expect(pages.map(p => p.length)).toEqual([20, all - 20, 0])
+    expect(pages[0].slice(0, 15).map(b => b.id)).toEqual(ids)
+    expect(new Set(pages.flat().map(b => b.id)).size).toBe(all)
+  })
+
   it('is one shared copy: a friend carries on where the creator stopped', async () => {
     const creator = new Visitor(), friend = new Visitor()
     const { id, shareToken } = await made(creator, names(8))
@@ -195,6 +209,7 @@ describe('create a bracket and play it to a champion', () => {
 describe('featured brackets', () => {
   it('every one opens empty and plays to a champion', async () => {
     const list = await new Visitor().list()
+    expect(list.length).toBeGreaterThan(0)
     expect(list).toHaveLength(saved('brackets') as number)
     for (const b of list) {
       const fan = new Visitor()
@@ -224,6 +239,28 @@ describe('featured brackets', () => {
     expect(site.sql('SELECT * FROM brackets WHERE id = ?', FEATURED)).toEqual(before)
   })
 
+  it('shows a visitor their own picks at the shared address too', async () => {
+    const who = new Visitor()
+    const { share_token } = (await who.list()).find(b => b.id === FEATURED)!
+    const sheet = new Sheet(itemsOf(await who.open(share_token)))
+    await play(who, FEATURED, sheet, mixed, sheet.matchups().slice(0, 3))
+    expect(seen(await who.open(share_token))).toEqual(drawn(sheet))
+    expect(await who.open(share_token)).toEqual(await who.open(FEATURED))
+  })
+
+  it('keeps one visitor’s picks on two featured brackets apart', async () => {
+    const who = new Visitor()
+    // Made brackets number their items the same way, so a pick from one would fit the other.
+    const one = (await made(who, names(8))).id, two = (await made(who, names(8))).id
+    site.sql("UPDATE brackets SET owner_session = 'featured' WHERE id IN (?, ?)", one, two)
+    const first = new Sheet(names(8)), second = new Sheet(names(8))
+    await play(who, one, first, mixed)
+    expect(seen(await who.open(two))).toEqual(drawn(second))
+    await play(who, two, second, opposite, second.matchups().slice(0, 4))
+    expect(seen(await who.open(one))).toEqual(drawn(first))
+    expect(seen(await who.open(two))).toEqual(drawn(second))
+  })
+
   it('can be played right side first', async () => {
     const who = new Visitor()
     const sheet = new Sheet(itemsOf(await who.open(FEATURED)))
@@ -232,15 +269,33 @@ describe('featured brackets', () => {
     expect(await who.open(FEATURED)).toEqual(end)
   })
 
-  it('shows how the crowd picked once ten people have finished', async () => {
+  it('shows how the crowd picked, from the tenth person to finish', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-01T12:00:00Z') })
     const start = await new Visitor().open(FEATURED)
     const tops: Taste = () => false, bottoms: Taste = () => true
-    for (let i = 0; i < 10; i++) await play(new Visitor(), FEATURED, new Sheet(itemsOf(start)), i < 7 ? tops : bottoms)
-    const { crowd } = (await new Visitor().call('GET', `/api/brackets/${FEATURED}?crowd=1`)).body as {
-      crowd: { finished: number; champions: { id: string; count: number }[] }
+    const crowd = async () => (await new Visitor().call('GET', `/api/brackets/${FEATURED}?crowd=1`)).body.crowd as {
+      finished: number; champions: { id: string; count: number }[] | null; pairs: { a: string; b: string; wins: number; total: number }[]
     }
-    expect(crowd.finished).toBe(10)
-    expect(crowd.champions).toEqual([{ id: start.left[0][0].top!.id, count: 7 }, { id: start.right[0][1].bottom!.id, count: 3 }])
+    for (let i = 0; i < 9; i++) await play(new Visitor(), FEATURED, new Sheet(itemsOf(start)), i < 7 ? tops : bottoms)
+    expect(await crowd()).toMatchObject({ finished: 9, champions: null, pairs: [] })
+
+    await play(new Visitor(), FEATURED, new Sheet(itemsOf(start)), bottoms)
+    vi.setSystemTime(Date.now() + 61_000) // totals are worked out again after a minute
+    const { finished, champions, pairs } = await crowd()
+    expect(finished).toBe(10)
+    expect(champions).toEqual([{ id: start.left[0][0].top!.id, count: 7 }, { id: start.right[0][1].bottom!.id, count: 3 }])
+    // In every first-round matchup the top item won 7 of 10.
+    for (const { top, bottom } of [...start.left[0], ...start.right[0]]) {
+      const pair = pairs.find(p => [p.a, p.b].sort().join() === [top!.id, bottom!.id].sort().join())
+      expect(pair && { total: pair.total, top: pair.a === top!.id ? pair.wins : pair.total - pair.wins }).toEqual({ total: 10, top: 7 })
+    }
+  })
+
+  it('has no crowd for a bracket someone made', async () => {
+    const who = new Visitor()
+    const { id } = await made(who, names(8))
+    await play(who, id, new Sheet(names(8)), mixed)
+    expect((await who.call('GET', `/api/brackets/${id}?crowd=1`)).body).toEqual({ crowd: null })
   })
 })
 
@@ -258,6 +313,41 @@ describe('cookies', () => {
     // Nothing is set again on the next pick.
     const { top: next } = (await who.open(FEATURED)).left[0][1]
     expect((await who.pick(FEATURED, 'left', 0, 1, next)).headers.getSetCookie()).toEqual([])
+  })
+
+  it('making a bracket starts a visit, and the next bracket belongs to it too', async () => {
+    const who = new Visitor()
+    const set = (await who.create(names(8))).headers.getSetCookie()
+    expect(set).toHaveLength(1)
+    expect(set[0]).toMatch(/^rw_session=[^;]{32}; Path=\/; HttpOnly; Secure; SameSite=Lax; Expires=/)
+    expect((await who.create(names(8))).headers.getSetCookie()).toEqual([])
+    const owners = site.sql("SELECT owner_session FROM brackets WHERE title = 'Best snacks'").map(r => r.owner_session)
+    expect(owners).toEqual(Array(2).fill(who.cookies.get('rw_session')))
+  })
+
+  it('asks again when the remembered human check is changed, borrowed or a day old', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-01T12:00:00Z') })
+    const who = new Visitor(), friend = new Visitor()
+    const { top } = (await who.open(FEATURED)).left[0][0]
+    for (const v of [who, friend]) expect((await v.pick(FEATURED, 'left', 0, 0, top)).status).toBe(200)
+    const good = who.cookies.get('rw_verified')!, [until, mark] = good.split('.')
+    const others = [
+      `${until}.${mark.slice(0, -1)}${mark.endsWith('0') ? '1' : '0'}`,
+      `${Number(until) + 86_400}.${mark}`,
+      until,
+      'yes',
+      friend.cookies.get('rw_verified')!,
+    ]
+    const tryIt = async (value: string) => {
+      who.cookies.set('rw_verified', value)
+      const r = await who.pick(FEATURED, 'left', 0, 1, (await who.open(FEATURED)).left[0][1].top)
+      return [r.status, r.body.code]
+    }
+    for (const value of others) expect(await tryIt(value), value).toEqual([403, 'captcha_required'])
+    expect(saved('votes')).toBe(2)
+    expect(await tryIt(good)).toEqual([200, undefined])
+    vi.setSystemTime(Date.now() + 86_401_000)
+    expect(await tryIt(good)).toEqual([403, 'captcha_required'])
   })
 
   it('an expired visit does the human check again, then carries on', async () => {
@@ -340,6 +430,39 @@ describe('odd and repeated picks', () => {
     // Now the item picked in the next round is the one that goes out.
     page = await choose(0, 0, a)
     expect(slot(page.left[1][0])).toEqual({ top: a!.name, bottom: c!.name, winner: null })
+  })
+
+  it.each(['featured', 'made'])('changing a first pick opens every later round it led to (%s)', async kind => {
+    const who = new Visitor()
+    const { id } = await made(who, names(32))
+    if (kind === 'featured') site.sql("UPDATE brackets SET owner_session = 'featured' WHERE id = ?", id)
+    // Snack 1 wins its side's first three rounds, so it waits in the fourth.
+    const sheet = new Sheet(names(32)), first: Taste = () => false
+    await play(who, id, sheet, first, sheet.matchups().filter(([side, round]) => side === 'left' && round < 3))
+    expect(sheet.left[3][0].top).toBe('Snack 1')
+
+    const other = (await who.open(id)).left[0][0].bottom
+    expect((await who.pick(id, 'left', 0, 0, other)).status).toBe(200)
+    // The same picks, had Snack 2 won the first one and the matchups after it still been open.
+    const now = new Sheet(names(32))
+    for (const [side, round, i] of now.matchups().filter(([s, r, n]) => s === 'left' && r < 3 && (r === 0 || n > 0))) {
+      const { top, bottom } = now.at(side, round, i)
+      now.mark(side, round, i, (round === 0 && i === 0 ? bottom : top)!)
+    }
+    expect(seen(await who.open(id))).toEqual(drawn(now))
+  })
+
+  it.each(['featured', 'made'])('a champion doesn’t outlast a change to the picks that led to it (%s)', async kind => {
+    const who = new Visitor()
+    const id = kind === 'made' ? (await made(who, names(16))).id : FEATURED
+    const start = await who.open(id)
+    const sheet = new Sheet(itemsOf(start))
+    // The right side wins the final; then the left side's finalist goes out in the first round.
+    await play(who, id, sheet, side => side === 'finals')
+    expect(sheet.champion).toBe(start.right[0][0].top!.name)
+    expect((await who.pick(id, 'left', 0, 0, start.left[0][0].bottom)).status).toBe(200)
+    const page = await who.open(id)
+    expect([page.champion, page.finals.winner]).toEqual([null, null])
   })
 
   it('changing the final changes the champion', async () => {
@@ -477,6 +600,30 @@ describe('limits', () => {
     }
     expect((await new Visitor('10.9.9.9').pick(FEATURED, 'left', 0, 0, top)).status).toBe(429)
     expect((await new Visitor().pick(FEATURED, 'left', 0, 0, top)).status).toBe(200)
+  })
+
+  it('takes a report with a listed reason and refuses any other', async () => {
+    const report = (body: unknown) => new Visitor().call('POST', `/api/brackets/${FEATURED}/report`, body)
+    for (const body of [{ reason: 'boring' }, { reason: '' }, { reason: ['spam'] }, { reason: null }, {}, 'null', '{']) {
+      expect((await report(body)).status, JSON.stringify(body)).toBe(400)
+    }
+    expect(saved('reports')).toBe(0)
+    const reasons = ['spam', 'hate', 'harassment', 'other']
+    for (const reason of reasons) expect((await report({ reason })).status, reason).toBe(200)
+    expect(site.sql('SELECT reason FROM reports').map(r => r.reason).sort()).toEqual([...reasons].sort())
+  })
+
+  it('ten reports a minute from one place, then a wait', async () => {
+    at('2027-02-01T12:00:00Z')
+    const who = new Visitor()
+    const report = (key: string) => who.call('POST', `/api/brackets/${key}/report`, { reason: 'other' })
+    for (let i = 0; i < 10; i++) expect((await report(FEATURED)).status).toBe(200)
+    later(20)
+    const held = await report(FEATURED)
+    expect([held.status, held.headers.get('Retry-After')]).toEqual([429, '40'])
+    expect((await new Visitor().call('POST', `/api/brackets/${FEATURED}/report`, { reason: 'other' })).status).toBe(200)
+    later(41)
+    expect((await report(FEATURED)).status).toBe(200)
   })
 
   it('five people reporting a bracket takes it off the list; one person counts once', async () => {

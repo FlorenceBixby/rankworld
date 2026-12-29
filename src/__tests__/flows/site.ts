@@ -1,6 +1,13 @@
 // Runs the site's API inside the test: a plain Request goes in, a plain Response comes out.
 // flows.test.ts knows nothing about how the site is built. To run it against another build of the
-// site, change only `routes` below, for example to `req => worker.fetch(req, env, ctx)`.
+// site, change only `routes` below. For a Hono API it becomes
+//   const { api } = await import('../../api/app')
+//   return async req => api.fetch(req, h.env, ctxStub)
+// where ctxStub is { waitUntil: () => {}, passThroughOnException: () => {} }. Import the API app itself,
+// not the Worker's entry file, which also pulls in the pages and static files.
+//
+// The database here has only what the site uses: prepare, bind, first, all and run. It has no batch,
+// raw or exec, so code that starts using one of those fails here until it is added to `statement`.
 import { vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
