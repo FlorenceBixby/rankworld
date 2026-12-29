@@ -1,0 +1,45 @@
+// Plays one bracket in a real browser, on a phone and on a desktop, against a local copy of the site.
+//
+//   npm run pages:build:preview          (local build; uses Cloudflare's published test key)
+//   npx playwright test -c e2e
+//
+// To run the same flows against another local copy: FLOW_URL=http://127.0.0.1:5173 npx playwright test -c e2e
+import { defineConfig, devices } from '@playwright/test'
+
+const given = process.env.FLOW_URL
+const url = given ?? 'http://127.0.0.1:8796'
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) {
+  throw new Error('FLOW_URL must be on this computer: these flows create brackets and make picks')
+}
+
+// A new database for every run, kept out of git by .gitignore. No key is set, so the local site never
+// asks Cloudflare whether a visitor is human.
+const state = '.wrangler/flow-tests'
+const serve = [
+  `rm -rf ${state}`,
+  `npx wrangler d1 migrations apply rankworld --local --persist-to ${state}`,
+  `npx wrangler pages dev --ip 127.0.0.1 --port ${new URL(url).port} --persist-to ${state} --binding TURNSTILE_SECRET_KEY= --show-interactive-dev-session=false`,
+].join(' && ')
+
+export default defineConfig({
+  testMatch: '*.e2e.ts',
+  outputDir: '../.playwright-tmp',
+  forbidOnly: true,
+  workers: 1,
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
+  reporter: 'list',
+  use: { baseURL: url, trace: 'retain-on-failure' },
+  projects: [
+    { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+  ],
+  webServer: given ? undefined : {
+    command: serve,
+    cwd: '..',
+    url: `${url}/api/brackets`,
+    timeout: 120_000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
+    env: { CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+  },
+})
