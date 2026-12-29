@@ -5,28 +5,33 @@
  *   node scripts/baseline.mjs record <site> <file.json>       every address below: status, redirect, page details, headers
  *   node scripts/baseline.mjs compare <a.json> <b.json>       lists the differences; exit 1 if there are any
  *                       [--ignore-headers=name,name]          leave out headers that are meant to change
+ *                       [--accept-unanswered=name,name]       go on although these gave no answer in either record: a full
+ *                                                             address, or a host name for all of its addresses
  *   node scripts/baseline.mjs shots <site> <folder>           phone and desktop pictures of each kind of page
  *   node scripts/baseline.mjs compare-shots <a> <b>           counts the pixels that differ; exit 1 if there are any
  *   node scripts/baseline.mjs lighthouse <site> <folder>      five runs per kind of page, phone and desktop, middle scores
  *
  * <site> is an origin, such as https://rankworld.net or http://localhost:8788.
  *
- * It only reads: GET requests, one at a time, with a pause between them. In the pictures, anything a
- * page sends other than a GET is stopped, and so is the human check, so bracket pages say it didn't load.
+ * `record` only sends GET requests, one at a time, with a pause between them. `shots` and `lighthouse` open
+ * one page at a time in a browser, which fetches that page's files together. Both leave out the human check
+ * and the visit counter, so bracket pages say the check didn't load; `shots` also stops anything but a GET.
  * Results go outside the repo; a path inside it is refused.
  *
  * GET /api/session starts a visit, which is more than reading, so it is left out unless you add --session
- * to `record`. That is for preview or a local build: it is refused on rankworld.net.
+ * to `record`. That works only on a local build and on preview.rankworld.pages.dev.
  */
 
 import { execFileSync } from 'child_process'
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'fs'
-import { basename, dirname, join, relative, resolve } from 'path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'fs'
+import { dirname, join, resolve } from 'path'
 import { fileURLToPath } from 'url'
 
 const ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'))
 const DOMAIN = 'rankworld.net'
+/** The only places --session works. */
+const SESSION_HOSTS = ['localhost', '127.0.0.1', 'preview.rankworld.pages.dev']
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 // ── addresses ─────────────────────────────────────────────────────────────────
@@ -72,9 +77,10 @@ const KINDS = {
 // ── reading one answer ────────────────────────────────────────────────────────
 
 // These change from one request to the next on the same site, so they say nothing about the site.
-// `link` is here because Cloudflare adds it only once it has the page's early hints ready.
 const CHANGING = new Set(['date', 'age', 'expires', 'cf-ray', 'cf-cache-status', 'nel', 'report-to', 'server-timing',
   'link', 'content-length', 'content-encoding', 'transfer-encoding', 'connection', 'keep-alive', 'location', 'set-cookie'])
+// Cloudflare adds these to the Link header only once it has the page's early hints ready. Its other entries are kept.
+const HINTS = /;\s*rel="?(?:preload|modulepreload|preconnect)\b/i
 // These change with each build. That they are sent is what matters.
 const PRESENT = new Set(['etag', 'last-modified'])
 
@@ -89,8 +95,8 @@ function tags(html, name) {
     const open = part.match(/^(?:[^>"']|"[^"]*"|'[^']*')*>/)?.[0]
     if (!open) continue
     const attrs = {}
-    for (const [, key, double, single] of open.matchAll(/([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g))
-      attrs[key.toLowerCase()] = decode(double ?? single)
+    for (const [, key, double, single, bare] of open.matchAll(/([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g))
+      attrs[key.toLowerCase()] = decode(double ?? single ?? bare)
     const rest = part.slice(open.length)
     const end = rest.toLowerCase().indexOf(`</${name}`)
     found.push({ attrs, inner: end < 0 ? '' : rest.slice(0, end) })
@@ -102,21 +108,23 @@ const text = html => decode(html.split('<').map((s, i) => i ? s.slice(s.indexOf(
 
 /** What a search engine or a link preview reads from a page. */
 export function page_details(html) {
-  const metas = tags(html, 'meta').map(t => t.attrs)
-  const named = name => metas.filter(m => m.name?.toLowerCase() === name).map(m => m.content)
-  const share = {}
-  for (const m of metas) {
-    const key = m.property ?? m.name ?? ''
-    if (/^(og|twitter|article|fb):/.test(key)) (share[key] ??= []).push(m.content)
+  // Every <meta> by its name: description, robots, googlebot, viewport, share tags and the rest.
+  // Which release answered changes every time, so its tag is left to read().
+  /** @type {Record<string, string[]>} */
+  const meta = {}
+  for (const { attrs } of tags(html, 'meta')) {
+    const name = 'charset' in attrs ? 'charset' : (attrs.name ?? attrs.property ?? attrs['http-equiv'] ?? '(no name)').toLowerCase()
+    if (name !== 'x-deploy-sha') (meta[name] ??= []).push(name === 'charset' ? attrs.charset.toLowerCase() : attrs.content ?? '')
   }
+  const links = tags(html, 'link').map(l => l.attrs)
+  const rel = name => links.filter(l => l.rel?.toLowerCase().split(/\s+/).includes(name))
   return {
     lang: tags(html, 'html')[0]?.attrs.lang ?? null,
     // Anywhere in the page, because Next.js sometimes sends it late, after <body>. Drawings can have a <title> too: leave those out.
     title: tags(html.split(/<svg(?=[\s>])/i).map((s, i) => i ? s.slice(s.toLowerCase().indexOf('</svg')) : s).join(''), 'title').map(t => text(t.inner)),
-    description: named('description'),
-    robots: named('robots'),
-    canonical: tags(html, 'link').filter(l => l.attrs.rel === 'canonical').map(l => l.attrs.href),
-    share,
+    meta,
+    canonical: rel('canonical').map(l => l.href),
+    alternate: rel('alternate').map(l => [l.hreflang, l.type, l.href].filter(Boolean).join(' ')),
     jsonld: tags(html, 'script').filter(s => s.attrs.type === 'application/ld+json').map(s => {
       try { return JSON.parse(s.inner) } catch { return 'not valid JSON' }
     }),
@@ -144,6 +152,8 @@ async function read(url) {
   }
   const headers = {}
   for (const [name, value] of r.headers) if (!CHANGING.has(name)) headers[name] = PRESENT.has(name) ? 'sent' : value
+  const link = r.headers.get('link')?.split(/,\s*(?=<)/).filter(l => !HINTS.test(l)).join(', ')
+  if (link) headers.link = link
   const answer = { status: r.status, headers, cookies: r.headers.getSetCookie().map(cookie_shape).sort() }
   const location = r.headers.get('location')
   if (location !== null) {
@@ -166,8 +176,8 @@ async function read(url) {
 /** Reads every address, one after the other. */
 export async function record(site, { session = false, pause = 300, paths = PATHS, others = DOMAIN_ADDRESSES } = {}) {
   const { origin, hostname } = new URL(site)
-  if (session && (hostname === DOMAIN || hostname.endsWith(`.${DOMAIN}`)))
-    throw new Error(`--session starts a visit, so it is refused on ${DOMAIN}`)
+  if (session && !SESSION_HOSTS.includes(hostname))
+    throw new Error(`--session starts a visit, so it only works on ${SESSION_HOSTS.join(', ')}, not ${hostname}`)
   const addresses = [...paths, ...(session ? ['/api/session'] : []), ...(origin === `https://${DOMAIN}` ? others : [])]
   const versions = new Set()
   /** @type {Record<string, any>} */
@@ -194,13 +204,17 @@ function flat(value, at = '', out = {}) {
 /**
  * @param {{ site: string, answers: Record<string, any> }} a
  * @param {{ site: string, answers: Record<string, any> }} b
- * @param {{ ignore_headers?: string[] }} [options]
- * @returns {{ compared: number, skipped: string[], differences: { address: string, field: string, a: string, b: string }[] }}
- *   skipped — rankworld.net's other names, when only one of two different sites has them
+ * @param {{ ignore_headers?: string[], accept_unanswered?: string[] }} [options]
+ * @returns {{ same: boolean, compared: number, skipped: string[], unanswered: { address: string, why: string, accepted: boolean }[],
+ *   differences: { address: string, field: string, a: string, b: string }[] }}
+ *   same       — something was compared, nothing differs, and every unanswered address was accepted
+ *   compared   — addresses that answered in both records
+ *   skipped    — rankworld.net's other names, when only one of two different sites has them
+ *   unanswered — addresses that gave no answer in either record, so nothing is known about them
  */
-export function compare(a, b, { ignore_headers = [] } = {}) {
+export function compare(a, b, { ignore_headers = [], accept_unanswered = [] } = {}) {
   const ignored = new Set(ignore_headers.map(h => `headers.${h.toLowerCase()}`))
-  const differences = [], skipped = []
+  const differences = [], skipped = [], unanswered = []
   let compared = 0
   for (const address of new Set([...Object.keys(a.answers), ...Object.keys(b.answers)])) {
     const [x, y] = [a.answers[address], b.answers[address]]
@@ -209,14 +223,20 @@ export function compare(a, b, { ignore_headers = [] } = {}) {
       else differences.push({ address, field: 'address', a: x ? 'recorded' : 'missing', b: y ? 'recorded' : 'missing' })
       continue
     }
-    compared++
+    if (x.no_answer && y.no_answer) {
+      const host = /^https?:/.test(address) ? new URL(address).hostname : null
+      const accepted = accept_unanswered.some(name => name === address || name === host)
+      unanswered.push({ address, why: [...new Set([x.no_answer, y.no_answer])].join(', '), accepted })
+      continue
+    }
+    if (!x.no_answer && !y.no_answer) compared++
     const [fx, fy] = [flat(x), flat(y)]
     for (const field of new Set([...Object.keys(fx), ...Object.keys(fy)]))
       if (fx[field] !== fy[field] && !ignored.has(field))
         differences.push({ address, field, a: fx[field] ?? 'none', b: fy[field] ?? 'none' })
   }
   if (compared === 0) differences.push({ address: '(all)', field: 'address', a: 'nothing to compare', b: 'nothing to compare' })
-  return { compared, skipped, differences }
+  return { same: differences.length === 0 && unanswered.every(u => u.accepted), compared, skipped, unanswered, differences }
 }
 
 // ── pictures ──────────────────────────────────────────────────────────────────
@@ -301,7 +321,7 @@ function measure(url, screen, file, tries = 3) {
     // Fetched when needed instead of added to package.json: it is large and only used here
     execFileSync('npx', ['--yes', 'lighthouse@13.9.1', url, '--quiet', '--output=json', `--output-path=${file}`,
       '--only-categories=performance,accessibility,best-practices,seo', '--chrome-flags=--headless=new', '--no-enable-error-reporting',
-      '--blocked-url-patterns=*/cdn-cgi/rum*', ...(screen === 'desktop' ? ['--preset=desktop'] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
+      '--blocked-url-patterns=*/cdn-cgi/rum*', ...LEFT_OUT.map(host => `--blocked-url-patterns=*://${host}/*`), ...(screen === 'desktop' ? ['--preset=desktop'] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
   } catch (e) {
     if (tries > 1) return measure(url, screen, file, tries - 1)
     throw new Error(`Lighthouse failed three times on ${url}: ${e.stderr}`)
@@ -330,14 +350,16 @@ function lighthouse(site, folder) {
 
 // ── main ──────────────────────────────────────────────────────────────────────
 
-/** The full path, or an error if it is inside this repo. */
+/** The full path, or an error if it is inside this repo. Compares the folders themselves, so another way to write one doesn't matter. */
 export function outside_repo(path) {
-  const full = resolve(path)
-  let real = full, rest = ''
-  while (!existsSync(real)) { rest = join(basename(real), rest); real = dirname(real) }
-  const from_root = relative(ROOT, join(realpathSync(real), rest))
-  if (from_root !== '..' && !from_root.startsWith('../')) throw new Error(`${full} is inside the repo; choose a place outside it`)
-  return full
+  const full = resolve(path), root = statSync(ROOT)
+  let folder = full
+  while (!existsSync(folder)) folder = dirname(folder)
+  for (folder = realpathSync(folder); ; folder = dirname(folder)) {
+    const { dev, ino } = statSync(folder)
+    if (dev === root.dev && ino === root.ino) throw new Error(`${full} is inside the repo; choose a place outside it`)
+    if (folder === dirname(folder)) return full
+  }
 }
 
 async function main([command, one, two, ...options]) {
@@ -354,6 +376,7 @@ async function main([command, one, two, ...options]) {
     if (command === 'lighthouse') lighthouse(site, out)
     if (command === 'record') {
       const result = await record(site, { session: options.includes('--session') })
+      if (Object.values(result.answers).every(x => x.no_answer)) throw new Error(`${site} gave no answer to anything; nothing recorded`)
       writeFileSync(out, JSON.stringify(result, null, 2))
       const silent = Object.entries(result.answers).filter(([, x]) => x.no_answer)
       console.log(`${Object.keys(result.answers).length} addresses recorded in ${out}`)
@@ -365,14 +388,17 @@ async function main([command, one, two, ...options]) {
   if (command === 'compare-shots') return await compare_shots(one, two) ? 1 : 0
   if (command !== 'compare') return usage()
   const [a, b] = [one, two].map(file => JSON.parse(readFileSync(file, 'utf8')))
-  const ignore_headers = options.find(o => o.startsWith('--ignore-headers='))?.split('=')[1].split(',') ?? []
-  const { compared, skipped, differences } = compare(a, b, { ignore_headers })
+  const list = name => options.find(o => o.startsWith(`--${name}=`))?.slice(name.length + 3).split(',').filter(Boolean) ?? []
+  const ignore_headers = list('ignore-headers')
+  const { same, compared, skipped, unanswered, differences } = compare(a, b, { ignore_headers, accept_unanswered: list('accept-unanswered') })
   console.log(`A: ${a.site} ${a.recorded}\nB: ${b.site} ${b.recorded}`)
   for (const d of differences) console.log(`\n${d.address}  ${d.field}\n  A: ${d.a}\n  B: ${d.b}`)
   if (ignore_headers.length) console.log(`\nHeaders left out: ${ignore_headers.join(', ')}`)
   if (skipped.length) console.log(`\nOnly one site has these names, so they were not compared:\n  ${skipped.join('\n  ')}`)
-  console.log(`\n${compared} addresses compared, ${differences.length} difference(s)`)
-  return differences.length ? 1 : 0
+  if (unanswered.length) console.log(`\nNo answer in either record, so not compared:\n  ${unanswered.map(u => `${u.address} (${u.why})${u.accepted ? ', accepted' : ''}`).join('\n  ')}`)
+  const open = unanswered.filter(u => !u.accepted).length
+  console.log(`\n${compared} addresses compared, ${differences.length} difference(s), ${unanswered.length} without an answer${open ? ` (${open} not accepted)` : ''}`)
+  return same ? 0 : 1
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
