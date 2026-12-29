@@ -18,7 +18,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 5 | Featured bracket: Best Sports Movies (16) | H | M | Content | ✅ | Live |
 | 6 | Featured brackets: 5 more (Sports, Movies, TV, Music, Food) | H | M | Content | ✅ | 6 live. 4 more (Games, Books, TV, Food) in PR #45 and on preview; production needs migration 0005 applied |
 | 7 | Slug-based URLs for brackets (/b/best-sports-movies-of-all-time) | H | M | Backend | — | Done 2026-12-25 in PR #45: /b/title-slug-token, no column needed; old links still work |
-| 8 | Stats aggregation: champion_count + vote_counts in D1 | H | M | Backend | — | Needed for "you vs crowd" |
+| 8 | Stats aggregation: champion_count + vote_counts in D1 | H | M | Backend | ✅ | Done 2026-12-27: counted from `votes` when asked for, no new tables |
 
 ---
 
@@ -27,7 +27,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | # | Item | Impact | Effort | Owner | Status | Notes |
 |---|------|--------|--------|-------|--------|-------|
 | 9 | Genre hub page (browse by genre, trending, newest) | H | M | Frontend | 🟡 | Category filters on /browse done 2026-12-21; trending and separate genre pages still open |
-| 10 | Crowd stats display on bracket page | H | M | Frontend | — | Needs #8 |
+| 10 | Crowd stats display on bracket page | H | M | Frontend | ✅ | Done 2026-12-27: champion % and head-to-head on finished featured brackets, from 10 people up; upsets vs seed still open |
 | 11 | Champion moment animation | M | M | Frontend | — | Delight; peak-end rule |
 | 12 | Hover/press/focus states on matchup cards | M | L | Frontend | ✅ | Hover and press done 2026-12-26 in PR #45; focus ring was already global |
 | 13 | Share result card (your champion + % who agree) | H | M | Frontend | 🟡 | Text share of your champion done; image and % who agree still open |

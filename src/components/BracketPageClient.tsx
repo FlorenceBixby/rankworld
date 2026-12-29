@@ -9,14 +9,18 @@ import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
+import CrowdPanel from '@/components/CrowdPanel'
+import type { CrowdStats } from '@/lib/crowd'
 
 interface Props {
   initialBracket: BracketData
   bracketId: string
   shareToken: string
+  /** Whether visitors each fill in their own copy, so there is a crowd to compare with. */
+  crowdStats?: boolean
 }
 
-export default function BracketPageClient({ initialBracket, bracketId, shareToken }: Props) {
+export default function BracketPageClient({ initialBracket, bracketId, shareToken, crowdStats = false }: Props) {
   const [bracket, setBracket] = useState<BracketData>(initialBracket)
   // Which share button last copied, so the confirmation shows on that one.
   const [copied, setCopied] = useState<'link' | 'pick' | null>(null)
@@ -54,6 +58,19 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     panelRef.current?.scrollIntoView({ block: 'nearest' })
     panelRef.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [bracket])
+
+  // Crowd stats load only once the bracket is decided. An extra: if they don't load, show nothing.
+  const [crowd, setCrowd] = useState<CrowdStats | null>(null)
+  const decided = !!bracket.champion
+  useEffect(() => {
+    if (!crowdStats || !decided) return
+    let stale = false
+    fetch(`/api/brackets/${bracketId}?crowd=1`)
+      .then(r => r.ok ? r.json() as Promise<{ crowd: CrowdStats | null }> : null)
+      .then(body => { if (!stale && body) setCrowd(body.crowd) })
+      .catch(() => {})
+    return () => { stale = true }
+  }, [crowdStats, decided, bracketId])
 
   const handlePick = useCallback(async (
     side: 'left' | 'right' | 'finals',
@@ -195,6 +212,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
             </motion.div>
           )}
         </AnimatePresence>
+        {decided && crowd && <CrowdPanel bracket={bracket} stats={crowd} />}
       </div>
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>

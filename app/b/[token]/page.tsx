@@ -105,6 +105,7 @@ export default async function BracketPage({ params }: Props) {
         initialBracket={data}
         bracketId={row.id}
         shareToken={row.share_token}
+        crowdStats={row.owner_session === 'featured'}
       />
     </div>
   )
