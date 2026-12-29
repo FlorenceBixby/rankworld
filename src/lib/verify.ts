@@ -1,4 +1,3 @@
-import { getSessionToken } from '@/lib/session'
 import { verifyTurnstile } from '@/lib/turnstile'
 
 // A visitor proves they are human once; after that a signed cookie, bound to their
@@ -52,15 +51,16 @@ export type HumanCheck =
 
 export async function ensureHuman(opts: {
   req: Request
+  /** The visitor's live session. Null (none, or expired) means the check is done again. */
+  session: string | null
   secret: string | undefined
   token: string | undefined
   ip: string
   now: number
   verify?: (token: string | undefined, secret: string | undefined, ip: string) => Promise<boolean>
 }): Promise<HumanCheck> {
-  const { req, secret, token, ip, now, verify = verifyTurnstile } = opts
+  const { req, session, secret, token, ip, now, verify = verifyTurnstile } = opts
   if (!secret) return { ok: true, viaCookie: false } // local dev: no secret, no check
-  const session = getSessionToken(req)
   const value = getVerifiedValue(req)
   if (session && value && await checkVerification(secret, session, value, now)) return { ok: true, viaCookie: true }
   if (!token) return { ok: false, code: 'captcha_required' }

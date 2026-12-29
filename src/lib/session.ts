@@ -15,21 +15,27 @@ export function sessionCookie(token: string): string {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=${expires}`
 }
 
-export async function getOrCreateSession(req: Request, env: Env): Promise<{ token: string; isNew: boolean }> {
-  const existing = getSessionToken(req)
+/** The visitor's session, or null when there is none or it has expired. */
+export async function getLiveSession(req: Request, env: Env): Promise<string | null> {
+  const token = getSessionToken(req)
+  if (!token) return null
+  const row = await env.DB.prepare('SELECT token FROM sessions WHERE token = ? AND expires_at > ?')
+    .bind(token, Math.floor(Date.now() / 1000))
+    .first()
+  return row ? token : null
+}
+
+export async function createSession(env: Env): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-
-  if (existing) {
-    const row = await env.DB.prepare('SELECT token FROM sessions WHERE token = ? AND expires_at > ?')
-      .bind(existing, now)
-      .first()
-    if (row) return { token: existing, isNew: false }
-  }
-
   const token = nanoid(32)
   const expiresAt = now + Math.floor(SESSION_TTL_MS / 1000)
   await env.DB.prepare('INSERT INTO sessions (token, created_at, expires_at) VALUES (?, ?, ?)')
     .bind(token, now, expiresAt)
     .run()
-  return { token, isNew: true }
+  return token
+}
+
+export async function getOrCreateSession(req: Request, env: Env): Promise<{ token: string; isNew: boolean }> {
+  const existing = await getLiveSession(req, env)
+  return existing ? { token: existing, isNew: false } : { token: await createSession(env), isNew: true }
 }
