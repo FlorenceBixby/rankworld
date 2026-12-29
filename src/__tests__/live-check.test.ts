@@ -227,6 +227,57 @@ describe('run_live_checks', () => {
   })
 })
 
+describe('run_live_checks — routes that are not ready yet', () => {
+  const ROUTES = ['/create', '/browse', '/api/brackets', '/b/tok123']
+  /** Good site, except `bad(path, nth request for it)` answers 404 without our headers. */
+  function site(bad: (path: string, nth: number) => boolean) {
+    const seen = new Map<string, number>()
+    const good = good_fetcher()
+    const fetcher = vi.fn(async (url: string) => {
+      const path = new URL(url).pathname
+      const nth = (seen.get(path) ?? 0) + 1
+      seen.set(path, nth)
+      return bad(path, nth) ? make_response(404, 'Not found') : good(url)
+    })
+    return { fetcher, seen }
+  }
+
+  it.each([...ROUTES, '/'])('passes when %s answers 404 a few times, then works', async (route) => {
+    // The first request for / is the SHA check.
+    const from = route === '/' ? 2 : 1
+    const { fetcher, seen } = site((path, nth) => path === route && nth >= from && nth < from + 6)
+    expect(await run_live_checks(fetcher as any, SHA, false, FAST, 3)).toEqual({ passed: true, failures: [] })
+    expect(seen.get(route)).toBeGreaterThanOrEqual(7)
+  })
+
+  it.each(ROUTES)('fails when %s stays down, after a limited number of tries', async (route) => {
+    const { fetcher, seen } = site(path => path === route)
+    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 3)
+    expect(passed).toBe(false)
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain(route)
+    expect(failures[0]).toContain('404')
+    expect(seen.get(route)).toBe(9)
+  })
+
+  it('pauses between tries, and at most a minute in all when several routes stay down', async () => {
+    const wait = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void) => { fn(); return 0 }) as any)
+    try {
+      const { fetcher } = site(path => path !== '/')
+      const { failures } = await run_live_checks(fetcher as any, SHA, false, undefined, 3)
+      expect(failures).toHaveLength(3) // /create, /browse, /api/brackets
+      expect(wait.mock.calls.map(c => c[1])).toEqual(Array(6).fill(10_000))
+    } finally { wait.mockRestore() }
+  })
+
+  it('does not wait longer for a release whose SHA never showed', async () => {
+    const { fetcher, seen } = site(path => path !== '/')
+    const { passed } = await run_live_checks(fetcher as any, 'another-sha', false, FAST, 3)
+    expect(passed).toBe(false)
+    expect(seen.get('/create')).toBe(3)
+  })
+})
+
 // ── get_canonical_deployment_id ───────────────────────────────────────────────
 
 describe('get_canonical_deployment_id', () => {

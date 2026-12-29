@@ -123,37 +123,75 @@ jobs:
           echo "ERROR: preview never showed SHA $DEPLOY_SHA after 3 minutes"
           exit 1
 
+      # The SHA on the homepage doesn't mean the other routes are ready: they can answer 404 for
+      # some seconds longer. So each check below tries 7 times, 10s apart. One that is still
+      # wrong after a minute fails the release.
       - name: Check landing page contains expected content
         run: |
-          BODY=$(curl -s --max-time 15 "$PREVIEW_URL")
-          echo "$BODY" | grep -q "Rank anything" || { echo "ERROR: landing page missing 'Rank anything'"; exit 1; }
-          echo "$BODY" | grep -q "rankworld" || { echo "ERROR: landing page missing 'rankworld'"; exit 1; }
-          echo "OK: landing page content checks passed"
+          for i in $(seq 1 7); do
+            BODY=$(curl -s --max-time 15 "$PREVIEW_URL" || true)
+            PROBLEM=""
+            echo "$BODY" | grep -q "Rank anything" || PROBLEM="landing page missing 'Rank anything'"
+            echo "$BODY" | grep -q "rankworld" || PROBLEM="landing page missing 'rankworld'"
+            if [ -z "$PROBLEM" ]; then echo "OK: landing page content checks passed"; exit 0; fi
+            echo "Attempt $i: $PROBLEM"
+            if [ "$i" -lt 7 ]; then sleep 10; fi
+          done
+          echo "ERROR: $PROBLEM"
+          exit 1
 
       - name: Check /create page loads
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/create")
-          echo "Status: $STATUS"
-          [ "$STATUS" = "200" ] || { echo "ERROR: /create returned $STATUS"; exit 1; }
+          for i in $(seq 1 7); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/create" || true)
+            PROBLEM=""
+            [ "$STATUS" = "200" ] || PROBLEM="/create returned $STATUS"
+            if [ -z "$PROBLEM" ]; then echo "OK: /create returned 200"; exit 0; fi
+            echo "Attempt $i: $PROBLEM"
+            if [ "$i" -lt 7 ]; then sleep 10; fi
+          done
+          echo "ERROR: $PROBLEM"
+          exit 1
 
       - name: Check brackets API responds
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/api/brackets")
-          echo "API status: $STATUS"
-          [ "$STATUS" = "200" ] || { echo "ERROR: /api/brackets returned $STATUS"; exit 1; }
+          for i in $(seq 1 7); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/api/brackets" || true)
+            PROBLEM=""
+            [ "$STATUS" = "200" ] || PROBLEM="/api/brackets returned $STATUS"
+            if [ -z "$PROBLEM" ]; then echo "OK: /api/brackets returned 200"; exit 0; fi
+            echo "Attempt $i: $PROBLEM"
+            if [ "$i" -lt 7 ]; then sleep 10; fi
+          done
+          echo "ERROR: $PROBLEM"
+          exit 1
 
       - name: Check security headers present
         run: |
-          HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL")
-          echo "$HEADERS" | grep -qi "x-frame-options" || { echo "ERROR: X-Frame-Options missing"; exit 1; }
-          echo "$HEADERS" | grep -qi "x-content-type-options" || { echo "ERROR: X-Content-Type-Options missing"; exit 1; }
-          echo "OK: security headers present"
+          for i in $(seq 1 7); do
+            HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL" || true)
+            PROBLEM=""
+            echo "$HEADERS" | grep -qi "x-frame-options" || PROBLEM="X-Frame-Options missing"
+            echo "$HEADERS" | grep -qi "x-content-type-options" || PROBLEM="X-Content-Type-Options missing"
+            if [ -z "$PROBLEM" ]; then echo "OK: security headers present"; exit 0; fi
+            echo "Attempt $i: $PROBLEM"
+            if [ "$i" -lt 7 ]; then sleep 10; fi
+          done
+          echo "ERROR: $PROBLEM"
+          exit 1
 
       - name: Check preview is noindex
         run: |
-          HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL")
-          echo "$HEADERS" | grep -qi "x-robots-tag.*noindex" || { echo "ERROR: preview is missing noindex X-Robots-Tag"; exit 1; }
-          echo "OK: preview is noindex"
+          for i in $(seq 1 7); do
+            HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL" || true)
+            PROBLEM=""
+            echo "$HEADERS" | grep -qi "x-robots-tag.*noindex" || PROBLEM="preview is missing noindex X-Robots-Tag"
+            if [ -z "$PROBLEM" ]; then echo "OK: preview is noindex"; exit 0; fi
+            echo "Attempt $i: $PROBLEM"
+            if [ "$i" -lt 7 ]; then sleep 10; fi
+          done
+          echo "ERROR: $PROBLEM"
+          exit 1
 
   deploy-prod:
     name: Deploy to production

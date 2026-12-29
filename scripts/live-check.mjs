@@ -33,6 +33,7 @@ const PROD_URL    = 'https://rankworld.net'
 const CF_API      = 'https://api.cloudflare.com/client/v4'
 const RETRY_MAX   = 30   // 30 × 10s = 5 minutes (SHA wait)
 const RETRY_WAIT  = 10_000
+const READY_PAUSES = 6   // 6 × 10s = 1 more minute for routes that aren't ready yet, shared by all of them
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -99,7 +100,7 @@ async function with_retries(fn, attempts, delay_ms = 0) {
  * @param {Function} fetcher        - injectable for tests
  * @param {string}   sha            - expected deploy SHA
  * @param {boolean}  is_drill       - deliberately fail to prove rollback
- * @param {number}   retry_delay_ms - delay between SHA poll attempts
+ * @param {number}   retry_delay_ms - delay between SHA poll attempts, and between tries of a route that isn't ready
  * @param {number}   check_retries  - retries per individual check (~3 gives blip tolerance)
  */
 export async function run_live_checks(
@@ -143,8 +144,26 @@ export async function run_live_checks(
     }
   }
 
+  // helper: same, but pause between tries. The new SHA on the homepage doesn't mean the other
+  // routes are ready: they can answer 404 for some seconds longer. The pauses are shared, so a
+  // site that is down fails after a minute, not a minute per check. No pauses if the SHA never
+  // showed: that release has already failed.
+  let pauses_left = sha_seen ? READY_PAUSES : 0
+  async function checked_when_ready(label, fn) {
+    await checked(label, async () => {
+      for (;;) {
+        try { return await fn() } catch (e) {
+          if (pauses_left === 0) throw e
+          pauses_left--
+          console.log(`  ${label}: ${e.message}; trying again in ${retry_delay_ms / 1000}s`)
+          await sleep(retry_delay_ms)
+        }
+      }
+    })
+  }
+
   // 2. Real content on /
-  await checked('/ content', async () => {
+  await checked_when_ready('/ content', async () => {
     const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
     const body = await r.text()
     if (!body.includes('Rank anything')) throw new Error('missing "Rank anything"')
@@ -152,7 +171,7 @@ export async function run_live_checks(
   })
 
   // 3. /create — check real content
-  await checked('/create content', async () => {
+  await checked_when_ready('/create content', async () => {
     const r = await fetcher(`${PROD_URL}/create`, { signal: AbortSignal.timeout(15_000) })
     if (r.status !== 200) throw new Error(`returned ${r.status}`)
     const body = await r.text()
@@ -160,7 +179,7 @@ export async function run_live_checks(
   })
 
   // 4. /browse — check real content
-  await checked('/browse content', async () => {
+  await checked_when_ready('/browse content', async () => {
     const r = await fetcher(`${PROD_URL}/browse`, { signal: AbortSignal.timeout(15_000) })
     if (r.status !== 200) throw new Error(`returned ${r.status}`)
     const body = await r.text()
@@ -169,7 +188,7 @@ export async function run_live_checks(
 
   // 5. /api/brackets — 200 + valid JSON + at least one bracket
   let first_bracket = null
-  await checked('/api/brackets', async () => {
+  await checked_when_ready('/api/brackets', async () => {
     const r = await fetcher(`${PROD_URL}/api/brackets`, { signal: AbortSignal.timeout(15_000) })
     if (r.status !== 200) throw new Error(`returned ${r.status}`)
     const data = await r.json()
@@ -183,7 +202,7 @@ export async function run_live_checks(
     if (!first_bracket.share_token) {
       failures.push('bracket page check: first bracket has no share_token')
     } else {
-      await checked(`bracket page /b/${first_bracket.share_token}`, async () => {
+      await checked_when_ready(`bracket page /b/${first_bracket.share_token}`, async () => {
         const br = await fetcher(`${PROD_URL}/b/${first_bracket.share_token}`, { signal: AbortSignal.timeout(15_000) })
         if (br.status !== 200) throw new Error(`returned ${br.status}`)
         if (first_bracket.title) {
@@ -195,7 +214,7 @@ export async function run_live_checks(
   }
 
   // 7. Security headers
-  await checked('security headers', async () => {
+  await checked_when_ready('security headers', async () => {
     const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
     if (!r.headers.get('x-frame-options'))           throw new Error('X-Frame-Options header missing')
     if (!r.headers.get('x-content-type-options'))    throw new Error('X-Content-Type-Options header missing')

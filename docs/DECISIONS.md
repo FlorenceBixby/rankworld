@@ -102,3 +102,20 @@ squash-merged pinned to that commit. The guard and its never list are unchanged.
 - **Minimum 10 people** for each figure, applied on the server. Below that, a plain note and no percentage.
 - **Shown once the bracket has a champion,** so the crowd can't sway picks.
 - Served by `GET /api/brackets/[id]?crowd=1`, because new Next.js route files aren't allowed. Rollback: revert the PR.
+
+---
+
+## 2026-12-29 — Checks after a deploy wait for slow routes; the merge guard's test no longer depends on the clock
+
+Burke approved: "yes to all the D&D and Rankworld decisions". For Rankworld that covered these two changes.
+
+- **Retry after a deploy.** The smoke test (`.github/workflows/ci.yml`) and the live checks (`scripts/live-check.mjs`) used to fail when
+  a route answered 404 a few seconds after a deploy, even though it worked moments later. That stopped two good releases: `/create` on
+  2026-12-28 and `/api/brackets` on 2026-12-29. Seeing the new SHA on the homepage doesn't mean the other routes are ready. Every
+  page, API and header check now tries again for up to a minute, 10 seconds apart. In the live checks that minute is shared by all of
+  them, so it fits the step's 7-minute limit. A route that stays down still fails the release, and the rollback is unchanged. No check
+  was removed. The live check for the Turnstile test key keeps its old retries: it looks for something that must not be there.
+- **Overnight test.** "refuses when 3 loop/ PRs already merged today" failed between midnight and 3:30 AM Central, because its sample
+  merges were then from the day before. It now sets the clock itself, in winter and summer time. The guard's rules are unchanged.
+
+Both files are on the guard's never list, so Burke's approval is what allows the merge, by hand. Rollback: revert the PR.
