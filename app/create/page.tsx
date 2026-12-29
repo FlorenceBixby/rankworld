@@ -28,6 +28,13 @@ export default function CreatePage() {
   const [error, setError] = useState<string | null>(null)
   const [tsToken, setTsToken] = useState<string | null>(null)
 
+  // A save can outlast the page (Back while it is on its way). Only a page still there moves on.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
+
   // Initialize items array when size changes
   function changeSize(s: BracketSize) {
     setSize(s)
@@ -59,7 +66,7 @@ export default function CreatePage() {
       const shareToken = await sendCreate(
         { title: title.trim(), category, size, items: items.map(i => i.trim()), turnstileToken: tsToken },
         () => setTsToken(null), fetch)
-      router.push(bracketPath(title.trim(), shareToken))
+      if (here.current) router.push(bracketPath(title.trim(), shareToken))
     } catch (e) {
       setError((e as Error).message)
       setSubmitting(false)
@@ -335,6 +342,9 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
   // A failed save drops the check, which turns Create off until a new one is done. Focus that was
   // on it would be lost, so it goes to Back, next to Create and the check.
   const backRef = useRef<HTMLButtonElement>(null)
+  // The check could not load or run here. A new key loads it afresh. Create stays off until it passes.
+  const [checkFailed, setCheckFailed] = useState(false)
+  const [checkKey, setCheckKey] = useState(0)
   useEffect(() => {
     const on = document.activeElement as HTMLButtonElement | null
     if (error && (!on || on === document.body || on.disabled)) backRef.current?.focus()
@@ -379,7 +389,28 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
         </div>
       )}
 
-      {!tsToken && <div style={{ marginBottom: 16 }}><Turnstile onVerify={onTsVerify} onExpire={() => onTsVerify('')} /></div>}
+      {!tsToken && (
+        <div style={{ marginBottom: 16 }}>
+          {checkFailed && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 13, color: 'var(--text2)' }}>
+              <span role="alert">The human check didn’t load. Check your connection or ad blocker.</span>
+              <button
+                type="button"
+                onClick={() => { setCheckFailed(false); setCheckKey(k => k + 1); backRef.current?.focus() }}
+                style={{ padding: '4px 14px', minHeight: 44, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          <Turnstile
+            key={checkKey}
+            onVerify={t => { setCheckFailed(false); onTsVerify(t) }}
+            onExpire={() => onTsVerify('')}
+            onError={() => setCheckFailed(true)}
+          />
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 12 }}>
         <button ref={backRef} onClick={onBack}

@@ -36,7 +36,6 @@ const cases: [string, () => Promise<Response>, RegExp][] = [
   ['a conflict', refused(409, 'Conflict'), /That didn’t save/],
   ['too many tries', refused(429, 'Too many requests'), /Wait a minute/],
   ['an error page', reply(500, '<html>'), /That didn’t save/],
-  ['a lost connection', lost, /Check your connection/],
 ]
 
 describe('Create after a save that did not go through', () => {
@@ -49,6 +48,20 @@ describe('Create after a save that did not go through', () => {
     expect(message).toContain('What you typed is still here.')
   })
 
+  const unsure = 'We can’t tell if that saved. Open Browse in a new tab to check. If it isn’t there, press Create again when the check below is done.'
+  it.each([
+    ['a lost connection', lost],
+    ['a bad gateway', reply(502, '<html>')],
+    ['an unavailable server', reply(503, '')],
+    ['a gateway that gave up', reply(504, '<html>')],
+    ['an error from the edge', reply(524, 'timeout')],
+  ] as [string, () => Promise<Response>][])('does not invite a second copy after %s', async (_name, server) => {
+    const { attempt, sent } = visit()
+    await expect(attempt(server)).rejects.toThrow(unsure)
+    await expect(attempt(created)).resolves.toBe('abc')
+    expect(sent).toEqual(['pass-1', 'pass-2'])
+  })
+
   it('keeps the check when the save works', async () => {
     const drop = vi.fn()
     await sendCreate({ title: 'F', category: 'Other', size: 8, items: [], turnstileToken: 'p' }, drop, created as unknown as typeof fetch)
@@ -57,11 +70,29 @@ describe('Create after a save that did not go through', () => {
 
   it('does not invite a second copy when the reply cannot be read', async () => {
     const { attempt } = visit()
-    await expect(attempt(reply(201, '<html>'))).rejects.toThrow('may have saved. Look in Browse')
+    await expect(attempt(reply(201, '<html>'))).rejects.toThrow('may have saved. Look in Browse in a new tab before')
   })
 
   it('is what the page uses, and its error is read out', () => {
     expect(page).toMatch(/sendCreate\([\s\S]{0,200}\(\) => setTsToken\(null\), fetch\)/)
     expect(page).toContain('<div role="alert"')
+  })
+})
+
+describe('Create when the check does not load', () => {
+  it('says so and offers to load it again, without turning Create on', () => {
+    expect(page).toMatch(/<Turnstile\s+key=\{checkKey\}/)
+    expect(page).toContain('onError={() => setCheckFailed(true)}')
+    expect(page).toContain('The human check didn’t load. Check your connection or ad blocker.')
+    expect(page).toMatch(/setCheckFailed\(false\); setCheckKey\(k => k \+ 1\)/)
+    expect(page).toMatch(/onVerify=\{t => \{ setCheckFailed\(false\); onTsVerify\(t\) \}\}/)
+    expect(page).toContain('disabled={submitting || !tsToken}')
+  })
+})
+
+describe('Create left while saving', () => {
+  it('does not pull the visitor to the new bracket', () => {
+    expect(page).toContain('return () => { here.current = false }')
+    expect(page).toContain('if (here.current) router.push(')
   })
 })

@@ -7,7 +7,8 @@ function problem(status: number, error: string | undefined): string {
   if (status === 403) return `The human check didn’t go through. Please ${AGAIN}.`
   if (status === 413) return `That is too much text to save. Go back to shorten it, then ${AGAIN}.`
   if (status === 429) return `Too many tries at once. Wait a minute, then ${AGAIN}.`
-  if (status === 0) return `Couldn’t reach Rankworld. Check your connection, then ${AGAIN}.`
+  // No answer, or one from in between: the save may have gone through.
+  if (status === 0 || status >= 502) return `We can’t tell if that saved. Open Browse in a new tab to check. If it isn’t there, ${AGAIN}.`
   return `That didn’t save. In a moment, ${AGAIN}.`
 }
 
@@ -37,6 +38,6 @@ export async function sendCreate(
   const body = await res.json().catch(() => null) as { error?: string; shareToken?: string } | null
   if (!res.ok) throw fail(problem(res.status, body?.error))
   // The bracket was taken, so trying again blind could make a second one.
-  if (!body?.shareToken) throw fail('Your bracket may have saved. Look in Browse before you press Create again.')
+  if (!body?.shareToken) throw fail('Your bracket may have saved. Look in Browse in a new tab before you press Create again.')
   return body.shareToken
 }
