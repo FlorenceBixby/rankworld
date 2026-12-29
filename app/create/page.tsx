@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Turnstile from '@/components/Turnstile'
 import { CATEGORIES } from '@/lib/categories'
 import { bracketPath } from '@/lib/slug'
+import { sendCreate } from '@/lib/createflow'
 
 type Step = 'setup' | 'items' | 'review'
 type BracketSize = 8 | 16 | 32 | 64
@@ -55,19 +56,12 @@ export default function CreatePage() {
     setSubmitting(true)
     setError(null)
     try {
-      const res = await fetch('/api/brackets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title.trim(), category, size, items: items.map(i => i.trim()), turnstileToken: tsToken }),
-      })
-      if (!res.ok) {
-        const body = await res.json() as { error?: string }
-        throw new Error(body.error ?? 'Server error')
-      }
-      const { shareToken } = await res.json() as { shareToken: string }
+      const shareToken = await sendCreate(
+        { title: title.trim(), category, size, items: items.map(i => i.trim()), turnstileToken: tsToken },
+        () => setTsToken(null), fetch)
       router.push(bracketPath(title.trim(), shareToken))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong')
+      setError((e as Error).message)
       setSubmitting(false)
     }
   }
@@ -118,7 +112,7 @@ export default function CreatePage() {
                 submitting={submitting} error={error}
                 tsToken={tsToken}
                 onTsVerify={setTsToken}
-                onBack={() => setStep('items')}
+                onBack={() => { setError(null); setStep('items') }}
                 onSubmit={submit}
               />
             </div>
@@ -338,6 +332,14 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
   submitting: boolean; error: string | null; tsToken: string | null
   onTsVerify: (t: string) => void; onBack: () => void; onSubmit: () => void
 }) {
+  // A failed save drops the check, which turns Create off until a new one is done. Focus that was
+  // on it would be lost, so it goes to Back, next to Create and the check.
+  const backRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const on = document.activeElement as HTMLButtonElement | null
+    if (error && (!on || on === document.body || on.disabled)) backRef.current?.focus()
+  }, [error])
+
   return (
     <div>
       <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 8 }}>Review & create</h1>
@@ -372,7 +374,7 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
       </div>
 
       {error && (
-        <div style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 4, fontSize: 13, color: '#f87171', marginBottom: 16 }}>
+        <div role="alert" style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 4, fontSize: 13, color: '#b91c1c', marginBottom: 16 }}>
           {error}
         </div>
       )}
@@ -380,7 +382,7 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
       {!tsToken && <div style={{ marginBottom: 16 }}><Turnstile onVerify={onTsVerify} onExpire={() => onTsVerify('')} /></div>}
 
       <div style={{ display: 'flex', gap: 12 }}>
-        <button onClick={onBack}
+        <button ref={backRef} onClick={onBack}
           style={{ padding: '12px 24px', fontSize: 13, color: 'var(--text2)', background: 'none', border: '1px solid var(--border2)', borderRadius: 4, cursor: 'pointer' }}>
           ← Back
         </button>
