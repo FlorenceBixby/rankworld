@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createBracket } from '@/lib/bracket'
-import { signVerification } from '@/lib/verify'
+import { checkVerification, signVerification } from '@/lib/verify'
 
 const SECRET = 'route-test-secret'
 const h = vi.hoisted(() => ({ env: {} as Record<string, unknown>, verify: vi.fn() }))
@@ -11,6 +11,7 @@ const bracket = createBracket('T', 'x', 8, ['a', 'b', 'c', 'd', 'e', 'f', 'g', '
 const row = { id: 'b1', owner_session: 'featured', title: 'T', category: 'x', size: 8, data: JSON.stringify(bracket), is_public: 1, share_token: 'tok', created_at: 1, updated_at: 1 }
 const winner = bracket.left[0][0].top
 
+let writes: string[] = []
 function fakeDb(sessionExists: boolean) {
   return {
     prepare(sql: string) {
@@ -20,7 +21,7 @@ function fakeDb(sessionExists: boolean) {
             first: async () => sql.includes('FROM sessions') ? (sessionExists ? { token: a[0] } : null)
               : sql.includes('FROM brackets') ? row : null,
             all: async () => ({ results: [] }),
-            run: async () => ({}),
+            run: async () => { writes.push(sql); return {} },
           }
         },
       }
@@ -41,6 +42,7 @@ const now = () => Math.floor(Date.now() / 1000)
 beforeEach(async () => {
   vi.resetModules()
   h.verify.mockReset()
+  writes = []
   h.env.TURNSTILE_SECRET_KEY = SECRET
   h.env.DB = fakeDb(true)
   ;({ PUT } = await import('../../app/api/brackets/[id]/route'))
@@ -76,14 +78,50 @@ describe('pick route: verification cookie', () => {
     expect(h.verify).not.toHaveBeenCalled()
     expect(verifiedCookies(r)).toHaveLength(0)
   })
-  it('a valid cookie on a re-issued session is re-bound to the new session', async () => {
-    h.env.DB = fakeDb(false) // session row expired, so a new session is issued
+  it('an expired session does the check again, then gets a new verified session', async () => {
+    h.env.DB = fakeDb(false) // the session row has expired
     const v = await signVerification(SECRET, 'sess-1', now())
-    const r = await call({ cookie: `rw_session=sess-1; rw_verified=${v}` })
+    const cookie = `rw_session=sess-1; rw_verified=${v}`
+
+    const asked = await call({ cookie })
+    expect(asked.status).toBe(403)
+    expect(((await asked.json()) as { code: string }).code).toBe('captcha_required')
+    expect(asked.headers.getSetCookie()).toHaveLength(0)
+    expect(writes).toEqual([])
+
+    h.verify.mockResolvedValue(true)
+    const r = await call({ cookie, token: 'tok' })
     expect(r.status).toBe(200)
-    expect(h.verify).not.toHaveBeenCalled()
-    expect(verifiedCookies(r)).toHaveLength(1)
-    expect(r.headers.getSetCookie().some(c => c.startsWith('rw_session='))).toBe(true)
+    expect(h.verify).toHaveBeenCalledTimes(1)
+    const session = r.headers.getSetCookie().find(c => c.startsWith('rw_session='))!.split(/[=;]/)[1]
+    expect(session).not.toBe('sess-1')
+    const value = verifiedCookies(r)[0].split(/[=;]/)[1]
+    expect(await checkVerification(SECRET, session, value, now())).toBe(true)
+
+    // The new session is live, so the next picks are not asked again.
+    h.env.DB = fakeDb(true)
+    for (let i = 0; i < 3; i++) {
+      const next = await call({ cookie: `rw_session=${session}; rw_verified=${value}` })
+      expect(next.status).toBe(200)
+      expect(next.headers.getSetCookie()).toHaveLength(0)
+    }
+    expect(h.verify).toHaveBeenCalledTimes(1)
+  })
+  it('an expired session with a failed check gets no session and saves nothing', async () => {
+    h.env.DB = fakeDb(false)
+    h.verify.mockResolvedValue(false)
+    const v = await signVerification(SECRET, 'sess-1', now())
+    const r = await call({ cookie: `rw_session=sess-1; rw_verified=${v}`, token: 'bad' })
+    expect(r.status).toBe(403)
+    expect(r.headers.getSetCookie()).toHaveLength(0)
+    expect(writes).toEqual([])
+  })
+  it('a first visit with a passed check gets a session and a verified cookie', async () => {
+    h.env.DB = fakeDb(false)
+    h.verify.mockResolvedValue(true)
+    const r = await call({ token: 'tok' })
+    expect(r.status).toBe(200)
+    expect(r.headers.getSetCookie().map(c => c.split('=')[0])).toEqual(['rw_session', 'rw_verified'])
   })
   it('another visitor’s cookie does not skip the check', async () => {
     const v = await signVerification(SECRET, 'sess-OTHER', now())

@@ -1,11 +1,10 @@
 export const runtime = 'edge'
 
-import { getOrCreateSession, sessionCookie } from '@/lib/session'
+import { createSession, getLiveSession, getSessionToken, sessionCookie } from '@/lib/session'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { advanceTeam, replayPicks } from '@/lib/bracket'
 import type { Env, BracketData, BracketRow, Team } from '@/lib/types'
 import { ensureHuman, verifiedCookie } from '@/lib/verify'
-import { getSessionToken } from '@/lib/session'
 import { checkPickLimits } from '@/lib/ratelimit'
 import { parseBody } from '@/lib/request'
 import { getCrowdStats } from '@/lib/crowd'
@@ -72,8 +71,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const ip = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For') ?? 'unknown'
   // Verified once per visitor session: a signed cookie then stands in for the widget token.
+  const session = await getLiveSession(req, env)
   const human = await ensureHuman({
-    req, secret: env.TURNSTILE_SECRET_KEY, token: body.turnstileToken as string | undefined,
+    req, session, secret: env.TURNSTILE_SECRET_KEY, token: body.turnstileToken as string | undefined,
     ip, now: Math.floor(Date.now() / 1000),
   })
   if (!human.ok) {
@@ -90,7 +90,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     return Response.json({ error: 'Invalid winner' }, { status: 400 })
   }
 
-  const { token, isNew } = await getOrCreateSession(req, env)
+  const token = session ?? await createSession(env)
 
   // One vote per session per matchup — upsert is allowed (changing your pick)
   // but each session can only have one pick per matchup at a time
@@ -140,9 +140,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   const headers = new Headers({ 'Content-Type': 'application/json' })
-  if (isNew) headers.append('Set-Cookie', sessionCookie(token))
-  // Remember a fresh verification (or re-bind it to a re-issued session) for 24 hours.
-  if (env.TURNSTILE_SECRET_KEY && (!human.viaCookie || isNew)) {
+  if (!session) headers.append('Set-Cookie', sessionCookie(token))
+  // Remember a fresh verification for 24 hours.
+  if (env.TURNSTILE_SECRET_KEY && !human.viaCookie) {
     headers.append('Set-Cookie', await verifiedCookie(env.TURNSTILE_SECRET_KEY, token, now))
   }
 

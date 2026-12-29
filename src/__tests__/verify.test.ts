@@ -38,34 +38,40 @@ describe('ensureHuman', () => {
   it('skips siteverify when a valid cookie is present', async () => {
     const v = await signVerification(SECRET, 'sess-A', NOW)
     const verify = vi.fn(async () => true)
-    const r = await ensureHuman({ req: reqWith(`rw_session=sess-A; rw_verified=${v}`), secret: SECRET, token: undefined, ip: '1.1.1.1', now: NOW + 5, verify })
+    const r = await ensureHuman({ req: reqWith(`rw_session=sess-A; rw_verified=${v}`), session: 'sess-A', secret: SECRET, token: undefined, ip: '1.1.1.1', now: NOW + 5, verify })
     expect(r).toEqual({ ok: true, viaCookie: true })
     expect(verify).not.toHaveBeenCalled()
   })
   it('asks for verification when there is no cookie and no token', async () => {
     const verify = vi.fn(async () => true)
-    const r = await ensureHuman({ req: reqWith('rw_session=sess-A'), secret: SECRET, token: undefined, ip: '1.1.1.1', now: NOW, verify })
+    const r = await ensureHuman({ req: reqWith('rw_session=sess-A'), session: 'sess-A', secret: SECRET, token: undefined, ip: '1.1.1.1', now: NOW, verify })
     expect(r).toEqual({ ok: false, code: 'captcha_required' })
     expect(verify).not.toHaveBeenCalled()
   })
   it('a cookie from another session does not count', async () => {
     const v = await signVerification(SECRET, 'sess-B', NOW)
-    const r = await ensureHuman({ req: reqWith(`rw_session=sess-A; rw_verified=${v}`), secret: SECRET, token: undefined, ip: 'i', now: NOW, verify: async () => true })
+    const r = await ensureHuman({ req: reqWith(`rw_session=sess-A; rw_verified=${v}`), session: 'sess-A', secret: SECRET, token: undefined, ip: 'i', now: NOW, verify: async () => true })
     expect(r).toEqual({ ok: false, code: 'captcha_required' })
+  })
+  it('a valid cookie needs a live session', async () => {
+    const v = await signVerification(SECRET, 'sess-A', NOW)
+    const opts = { req: reqWith(`rw_session=sess-A; rw_verified=${v}`), session: null, secret: SECRET, ip: 'i', now: NOW + 5 }
+    expect(await ensureHuman({ ...opts, token: undefined, verify: async () => true })).toEqual({ ok: false, code: 'captcha_required' })
+    expect(await ensureHuman({ ...opts, token: 'tok', verify: async () => true })).toEqual({ ok: true, viaCookie: false })
   })
   it('an expired cookie needs a fresh token', async () => {
     const v = await signVerification(SECRET, 'sess-A', NOW)
     const verify = vi.fn(async () => true)
-    const r = await ensureHuman({ req: reqWith(`rw_session=sess-A; rw_verified=${v}`), secret: SECRET, token: 'tok', ip: 'i', now: NOW + VERIFIED_TTL_SECONDS + 5, verify })
+    const r = await ensureHuman({ req: reqWith(`rw_session=sess-A; rw_verified=${v}`), session: 'sess-A', secret: SECRET, token: 'tok', ip: 'i', now: NOW + VERIFIED_TTL_SECONDS + 5, verify })
     expect(r).toEqual({ ok: true, viaCookie: false })
     expect(verify).toHaveBeenCalledTimes(1)
   })
   it('a token that fails siteverify is refused with captcha_failed', async () => {
-    const r = await ensureHuman({ req: reqWith(''), secret: SECRET, token: 'bad', ip: 'i', now: NOW, verify: async () => false })
+    const r = await ensureHuman({ req: reqWith(''), session: null, secret: SECRET, token: 'bad', ip: 'i', now: NOW, verify: async () => false })
     expect(r).toEqual({ ok: false, code: 'captcha_failed' })
   })
   it('with no secret configured (local dev) nothing is required', async () => {
-    const r = await ensureHuman({ req: reqWith(''), secret: undefined, token: undefined, ip: 'i', now: NOW, verify: async () => false })
+    const r = await ensureHuman({ req: reqWith(''), session: null, secret: undefined, token: undefined, ip: 'i', now: NOW, verify: async () => false })
     expect(r).toEqual({ ok: true, viaCookie: false })
   })
 })
