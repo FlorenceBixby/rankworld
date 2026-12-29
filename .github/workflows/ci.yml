@@ -16,6 +16,9 @@ jobs:
   check:
     name: Type check + tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +43,9 @@ jobs:
   deploy-preview:
     name: Deploy to preview
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     needs: check
     if: github.ref == 'refs/heads/main'
     outputs:
@@ -91,6 +97,9 @@ jobs:
   smoke-test:
     name: Smoke test preview
     runs-on: ubuntu-latest
+    # Every wait and retry below, all used up, takes about 21 minutes.
+    timeout-minutes: 25
+    permissions: {}
     needs: deploy-preview
     if: github.ref == 'refs/heads/main'
     env:
@@ -199,24 +208,31 @@ jobs:
     runs-on: ubuntu-latest
     needs: [check, smoke-test]
     if: github.ref == 'refs/heads/main'
-    timeout-minutes: 30
+    # The steps up to and including the live checks have limits that add up to 36 minutes, so the
+    # rollback step always has at least 8 minutes of its own. It has no limit besides the job's.
+    # src/__tests__/workflows.test.ts does the sum: a new step before the rollback needs a limit.
+    timeout-minutes: 45
     # issues:write is scoped to this job only — only the rollback step needs it.
     permissions:
       contents: read
       issues: write
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 2
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
+        timeout-minutes: 3
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        timeout-minutes: 5
 
       # ── record live deployment ID before anything changes ──────────────────
       - name: Record current production deployment ID
         id: prev-deployment
+        timeout-minutes: 2
         run: |
           ID=$(node scripts/live-check.mjs current-id)
           if [ -z "$ID" ]; then
@@ -231,12 +247,14 @@ jobs:
 
       # ── build ──────────────────────────────────────────────────────────────
       - name: Build for Cloudflare Pages (production — real sitekey)
+        timeout-minutes: 6
         run: npm run pages:build
         env:
           NODE_ENV: production
           NEXT_PUBLIC_DEPLOY_SHA: ${{ github.sha }}
 
       - name: Fail if Turnstile test sitekey is in prod bundle
+        timeout-minutes: 1
         # Checks for the CF test sitekey literal — the actual risk.
         # "turnstile-bypass" can appear as inert dead code when the sitekey is
         # correct (IS_TEST=false), so we don't flag it here.
@@ -253,6 +271,9 @@ jobs:
 
       # ── deploy ─────────────────────────────────────────────────────────────
       - name: Deploy to production
+        # Publishing takes under 20 seconds. If it ever hangs, this step fails and the rollback
+        # step below still runs.
+        timeout-minutes: 10
         run: |
           set +e
           OUTPUT=$(npx wrangler pages deploy .vercel/output/static \

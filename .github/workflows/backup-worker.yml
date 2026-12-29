@@ -21,6 +21,9 @@ jobs:
   check:
     name: Backup Worker builds
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +40,9 @@ jobs:
   deploy:
     name: Deploy Backup Worker
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     needs: check
     if: github.ref == 'refs/heads/main'
     steps:
