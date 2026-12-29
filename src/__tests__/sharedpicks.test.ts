@@ -281,6 +281,153 @@ describe('a saved bracket whose final doesn’t match its last rounds', () => {
   })
 })
 
+describe('picks made at the same moment', () => {
+  /** Holds the next save until released, so someone else can pick in between. */
+  function holdNextSave() {
+    let release = () => {}, reached = () => {}
+    const held = new Promise<void>(done => { reached = done })
+    const go = new Promise<void>(done => { release = done })
+    beforeSave = async () => { beforeSave = async () => {}; reached(); await go }
+    return { held, release }
+  }
+
+  it('two people on different matchups: both picks are kept', async () => {
+    const id = share(8), sheet = new Sheet(names(8)), ann = new Visitor(), ben = new Visitor()
+    const { held, release } = holdNextSave()
+    const hers = ann.pick(id, 'left', 0, 0, 'Snack 1')
+    await held
+    expect((await ben.pick(id, 'right', 0, 0, 'Snack 6')).status).toBe(200)
+    release()
+    sheet.mark('right', 0, 0, 'Snack 6')
+    sheet.mark('left', 0, 0, 'Snack 1')
+    const { status, body } = await hers
+    expect(status).toBe(200)
+    expect(seen(body.bracket!)).toEqual(drawn(sheet))
+    expect(seen(await ben.open(id))).toEqual(drawn(sheet))
+    expect(votes(id)).toBe(2)
+  })
+
+  it('two people on one matchup: the last save counts, once', async () => {
+    const id = share(8), sheet = new Sheet(names(8)), ann = new Visitor(), ben = new Visitor()
+    const { held, release } = holdNextSave()
+    const hers = ann.pick(id, 'left', 0, 0, 'Snack 1')
+    await held
+    await ben.pick(id, 'left', 0, 0, 'Snack 2')
+    await ben.pick(id, 'left', 0, 1, 'Snack 3')
+    release()
+    expect((await hers).status).toBe(200)
+    sheet.mark('left', 0, 0, 'Snack 1')
+    sheet.mark('left', 0, 1, 'Snack 3')
+    expect(seen(await ben.open(id))).toEqual(drawn(sheet))
+    expect(votes(id)).toBe(3)
+  })
+
+  it('a final whose item has just gone out is refused, and nothing is recorded for it', async () => {
+    const id = share(8), sheet = new Sheet(names(8)), ann = new Visitor(), ben = new Visitor()
+    for (const [side, r, i] of sheet.matchups().slice(0, -1)) {
+      const { top } = sheet.at(side, r, i)
+      await ben.pick(id, side, r, i, top!)
+      sheet.mark(side, r, i, top!)
+    }
+    const before = votes(id), { held, release } = holdNextSave()
+    const hers = ann.pick(id, 'finals', 0, 0, 'Snack 1')
+    await held
+    await ben.pick(id, 'left', 0, 0, 'Snack 2')
+    sheet.mark('left', 0, 0, 'Snack 2')
+    release()
+    expect((await hers).status).toBe(400)
+    expect(seen(await ann.open(id))).toEqual(drawn(sheet))
+    expect(votes(id)).toBe(before)
+  })
+
+  it('five people at once: all five picks are kept', async () => {
+    const id = share(32), sheet = new Sheet(names(32))
+    const all = await Promise.all([0, 1, 2, 3, 4].map(i => new Visitor().pick(id, 'left', 0, i, `Snack ${2 * i + 1}`)))
+    expect(all.map(r => r.status)).toEqual([200, 200, 200, 200, 200])
+    for (let i = 0; i < 5; i++) sheet.mark('left', 0, i, `Snack ${2 * i + 1}`)
+    expect(seen(await new Visitor().open(id))).toEqual(drawn(sheet))
+    expect(votes(id)).toBe(5)
+  })
+
+  it('a crowd at once: each pick is either kept or asked for again, and trying again gets them all in', async () => {
+    const id = share(64), sheet = new Sheet(names(64))
+    let waiting = Array.from({ length: 16 }, (_, i) => ({ i, who: new Visitor() })), rounds = 0
+    while (waiting.length && rounds++ < 16) {
+      const done = await Promise.all(waiting.map(async w => ({ ...w, status: (await w.who.pick(id, 'left', 0, w.i, `Snack ${2 * w.i + 1}`)).status })))
+      for (const d of done) {
+        expect([200, 409]).toContain(d.status)
+        if (d.status === 200) sheet.mark('left', 0, d.i, `Snack ${2 * d.i + 1}`)
+      }
+      waiting = done.filter(d => d.status !== 200)
+      expect(seen(await new Visitor().open(id))).toEqual(drawn(sheet))
+    }
+    expect(waiting).toEqual([])
+    expect(votes(id)).toBe(16)
+  })
+
+  it('stops after five tries with an answer the page offers to try again', async () => {
+    const id = share(8), ann = new Visitor(), ben = new Visitor()
+    let saves = 0
+    // Someone else always gets in first.
+    const busy = async () => {
+      saves++
+      beforeSave = async () => {}
+      expect((await ben.pick(id, 'right', 0, 0, saves % 2 ? 'Snack 5' : 'Snack 6')).status).toBe(200)
+      beforeSave = busy
+    }
+    beforeSave = busy
+    const { sendPick } = await import('@/lib/pickflow')
+    const page = () => sendPick({
+      url: `/api/brackets/${id}`, pick: { side: 'left', round: 0, matchIdx: 0, winner: itemNamed(id, 'Snack 1')! },
+      verified: true, takeToken: async () => null, freshToken: async () => null, fetchFn: ann.send as typeof fetch,
+    })
+    expect(await page()).toMatchObject({ kind: 'failed', retryable: true, message: 'That pick didn’t save. Try again.' })
+    expect(saves).toBe(5)
+    expect(slot((await ann.open(id)).left[0][0]).winner).toBeNull()
+    expect(votes(id)).toBe(1) // the other visitor's
+
+    beforeSave = async () => {}
+    expect(await page()).toMatchObject({ kind: 'saved' })
+    const now = await ann.open(id)
+    expect([slot(now.left[0][0]).winner, slot(now.right[0][0]).winner]).toEqual(['Snack 1', 'Snack 5'])
+    expect(votes(id)).toBe(2)
+  })
+
+  it('150 pairs of picks at once: always the same as one after the other', async () => {
+    const id = share(8), items = names(8), roll = dice(11)
+    let ann = new Visitor(), ben = new Visitor()
+    type Marked = [Side, number, number, string]
+    const history: Marked[] = []
+    const after = (more: Marked[]) => {
+      const sheet = new Sheet(items)
+      for (const m of history) sheet.mark(...m)
+      return { fits: more.map(m => sheet.mark(...m)), sheet }
+    }
+    let champions = 0, refused = 0
+    for (let n = 0; n < 150; n++) {
+      if (n === 75) { ann = new Visitor(); ben = new Visitor() } // 120 picks a minute each
+      const now = after([]).sheet, ready = now.matchups().filter(m => now.at(...m).top && now.at(...m).bottom)
+      const open = ready.filter(m => !now.at(...m).winner)
+      const from = (some: typeof ready): Marked => {
+        const m = some[some.length - 1 - roll(Math.min(4, some.length))]
+        return [...m, now.at(...m)[roll(2) ? 'top' : 'bottom']!]
+      }
+      // Two new picks, or one new pick while someone changes another.
+      const a = from(open.length ? open : ready), b = from(open.length && roll(3) ? open : ready)
+      const [ra, rb] = await Promise.all([ann.pick(id, ...a), ben.pick(id, ...b)])
+      const page = seen(await ann.open(id)), said = [ra.status === 200, rb.status === 200]
+      const ab = after([a, b]), ba = after([b, a])
+      const orders = [{ order: [a, b], fits: ab.fits, sheet: ab.sheet }, { order: [b, a], fits: [...ba.fits].reverse(), sheet: ba.sheet }]
+      const match = orders.find(o => JSON.stringify([o.fits, drawn(o.sheet)]) === JSON.stringify([said, page]))
+      expect(match, `pair ${n}: ${a.join(' ')} and ${b.join(' ')}`).toBeDefined()
+      history.push(...match!.order)
+      if (page.champion) champions++
+      if (said.includes(false)) refused++
+    }
+    expect(Math.min(champions, refused), `${champions} champions, ${refused} refused`).toBeGreaterThan(0)
+  })
+})
+
 describe('featured brackets', () => {
   it('300 picks by three visitors: each has their own copy, and a later pick stands while its item is in', async () => {
     const row = () => db.prepare('SELECT * FROM brackets WHERE id = ?').get(FEATURED)
@@ -311,5 +458,16 @@ describe('featured brackets', () => {
     expect(champions).toBeGreaterThan(0)
     expect(row()).toEqual(before)
     expect(votes(FEATURED)).toBe(people.reduce((sum, p) => sum + p.picks.size, 0))
+  })
+
+  it('five visitors at once: each keeps their own pick', async () => {
+    const start = stored(FEATURED), saves = vi.fn(async () => {})
+    beforeSave = saves
+    const people = Array.from({ length: 5 }, () => new Visitor())
+    const { top, bottom } = start.left[0][0]
+    await Promise.all(people.map((who, i) => who.pick(FEATURED, 'left', 0, 0, (i % 2 ? top : bottom)!.name)))
+    for (const [i, who] of people.entries()) expect((await who.open(FEATURED)).left[0][0].winner).toEqual(i % 2 ? top : bottom)
+    expect(stored(FEATURED)).toEqual(start)
+    expect(saves).not.toHaveBeenCalled()
   })
 })
