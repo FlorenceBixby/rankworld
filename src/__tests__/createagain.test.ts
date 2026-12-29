@@ -82,10 +82,9 @@ describe('Create after a save that did not go through', () => {
 describe('Create when the check does not load', () => {
   it('says so and offers to load it again, without turning Create on', () => {
     expect(page).toMatch(/<Turnstile\s+key=\{checkKey\}/)
-    expect(page).toContain('onError={() => setCheckFailed(true)}')
-    expect(page).toContain('The human check didn’t load. Check your connection or ad blocker.')
-    expect(page).toMatch(/setCheckFailed\(false\); setCheckKey\(k => k \+ 1\)/)
-    expect(page).toMatch(/onVerify=\{t => \{ setCheckFailed\(false\); onTsVerify\(t\) \}\}/)
+    expect(page).toContain('onError={() => { setFailedKey(checkKey); setReloading(false) }}')
+    expect(page).toContain('The human check didn’t load or finish. Check your connection or ad blocker, then try again.')
+    expect(page).toContain('setFailedKey(null); setReloading(false); onTsVerify(t)')
     // Off without a pass, with or without the busy state in the same attribute.
     expect(page).toMatch(/ disabled=\{(submitting \|\| )?!tsToken\}/)
   })
@@ -95,5 +94,27 @@ describe('Create left while saving', () => {
   it('does not pull the visitor to the new bracket', () => {
     expect(page).toContain('return () => { here.current = false }')
     expect(page).toContain('if (here.current) router.push(')
+  })
+})
+
+describe('a second press on Try again', () => {
+  const press = page.match(/const tryCheckAgain = \(\) => \{[\s\S]*?\n  \}/)?.[0] ?? ''
+  it('is ignored while the check reloads, and focus stays on the button', () => {
+    expect(press).toContain('if (reloading) return')
+    expect(press).toContain('setCheckKey(k => k + 1)')
+    expect(press).not.toContain('focus')
+    expect(press).not.toContain('setFailedKey')
+    expect(page).toContain('aria-disabled={reloading || undefined}')
+  })
+  it('lands on nothing that acts once the check passes and the button goes', () => {
+    expect(page).toContain('if (document.activeElement === retryRef.current) actionsRef.current?.focus()')
+    expect(page).toContain('<div ref={actionsRef} tabIndex={-1}')
+  })
+})
+
+describe('Browse, named in a message', () => {
+  it('is a link that opens in a new tab, so what was typed stays', () => {
+    expect(page).toContain('<a key={i} href="/browse" target="_blank" rel="noopener"')
+    expect(page).toContain("message.split(/(Browse)/)")
   })
 })

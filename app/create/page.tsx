@@ -333,7 +333,7 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
 
 // ── Review step ───────────────────────────────────────────────────────────────
 
-function ReviewStep({ title, category, size, items, submitting, error, tsToken, onTsVerify, onBack, onSubmit }: {
+function ReviewStep({ title, category, size, items, submitting, error: message, tsToken, onTsVerify, onBack, onSubmit }: {
   title: string; category: string; size: BracketSize; items: string[]
   submitting: boolean; error: string | null; tsToken: string | null
   onTsVerify: (t: string) => void; onBack: () => void; onSubmit: () => void
@@ -341,13 +341,31 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
   // A failed save drops the check, which turns Create off until a new one is done. Focus that was
   // on it would be lost, so it goes to Back, next to Create and the check.
   const backRef = useRef<HTMLButtonElement>(null)
-  // The check could not load or run here. A new key loads it afresh. Create stays off until it passes.
-  const [checkFailed, setCheckFailed] = useState(false)
+  // The check did not load or finish: failedKey is the load that said so. A new key loads it afresh.
+  // Create stays off until it passes. The message and its button stay put while it reloads.
+  const [failedKey, setFailedKey] = useState<number | null>(null)
+  const [reloading, setReloading] = useState(false)
   const [checkKey, setCheckKey] = useState(0)
+  const retryRef = useRef<HTMLButtonElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const tryCheckAgain = () => {
+    if (reloading) return
+    setReloading(true)
+    setCheckKey(k => k + 1)
+  }
+  // Try again goes away with the pass. Its focus moves to the row below, where a late press does nothing.
+  const checkPassed = (t: string) => {
+    if (document.activeElement === retryRef.current) actionsRef.current?.focus()
+    setFailedKey(null); setReloading(false); onTsVerify(t)
+  }
   useEffect(() => {
     const on = document.activeElement as HTMLButtonElement | null
-    if (error && (!on || on === document.body || on.disabled)) backRef.current?.focus()
-  }, [error])
+    if (message && (!on || on === document.body || on.disabled)) backRef.current?.focus()
+  }, [message])
+  // Browse, where a message names it, is a link to a new tab, so what was typed stays here.
+  const error = message && message.split(/(Browse)/).map((part, i) => part === 'Browse'
+    ? <a key={i} href="/browse" target="_blank" rel="noopener" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>Browse</a>
+    : part)
 
   return (
     <div>
@@ -390,13 +408,16 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
 
       {!tsToken && (
         <div style={{ marginBottom: 16 }}>
-          {checkFailed && (
+          {failedKey !== null && (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 13, color: 'var(--text2)' }}>
-              <span role="alert">The human check didn’t load. Check your connection or ad blocker.</span>
+              {/* A new key for each load that fails, so it is read out again. */}
+              <span key={failedKey} role="alert">The human check didn’t load or finish. Check your connection or ad blocker, then try again.</span>
               <button
+                ref={retryRef}
                 type="button"
-                onClick={() => { setCheckFailed(false); setCheckKey(k => k + 1); backRef.current?.focus() }}
-                style={{ padding: '4px 14px', minHeight: 44, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+                aria-disabled={reloading || undefined}
+                onClick={tryCheckAgain}
+                style={{ padding: '4px 14px', minHeight: 44, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: reloading ? 'progress' : 'pointer', opacity: reloading ? 0.5 : 1 }}
               >
                 Try again
               </button>
@@ -404,14 +425,14 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
           )}
           <Turnstile
             key={checkKey}
-            onVerify={t => { setCheckFailed(false); onTsVerify(t) }}
+            onVerify={checkPassed}
             onExpire={() => onTsVerify('')}
-            onError={() => setCheckFailed(true)}
+            onError={() => { setFailedKey(checkKey); setReloading(false) }}
           />
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 12 }}>
+      <div ref={actionsRef} tabIndex={-1} style={{ display: 'flex', gap: 12 }}>
         <button ref={backRef} onClick={onBack}
           style={{ padding: '12px 24px', fontSize: 13, color: 'var(--text2)', background: 'none', border: '1px solid var(--border2)', borderRadius: 4, cursor: 'pointer' }}>
           ← Back
