@@ -25,34 +25,53 @@ const CHECKS: [name: string, path: string][] = [
 let server: Server
 let dir: string
 let requests: string[] = []
-let notReady = 0 // how many requests get a bare 404 first
+type Trouble = '404' | 'stall' | 'cut'
+let notReady = 0 // how many requests go wrong first
+let trouble: Trouble = '404'
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'rw-smoke-steps-'))
-  // Record the pauses instead of waiting.
-  writeFileSync(path.join(dir, 'env.sh'), `sleep() { echo "PAUSE $1"; }\n`)
+  // Record the pauses instead of waiting, and give up sooner on answers that stall.
+  writeFileSync(path.join(dir, 'env.sh'), `
+sleep() { echo "PAUSE $1"; }
+curl() {
+  local args=() a
+  for a in "$@"; do if [ "$a" = 15 ]; then a=$TIME_LIMIT; fi; args+=("$a"); done
+  command curl "\${args[@]}"
+}
+`)
   server = createServer((req, res) => {
     requests.push(req.url!)
-    if (requests.length <= notReady) { res.writeHead(404).end('Not found'); return }
+    if (requests.length <= notReady) {
+      if (trouble === '404') { res.writeHead(404).end('Not found'); return }
+      // A 200 with everything the checks look for, but the answer never finishes. A HEAD answer is
+      // only headers, so there the last header is left open.
+      req.socket.write('HTTP/1.1 200 OK\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nX-Robots-Tag: noindex\r\nContent-Length: 9999\r\n'
+        + (req.method === 'HEAD' ? 'X-More: ' : '\r\nRank anything on rankworld'))
+      if (trouble === 'cut') setTimeout(() => req.method === 'HEAD' ? req.socket.resetAndDestroy() : req.socket.destroy(), 20)
+      return
+    }
     res.writeHead(200, { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' })
       .end('Rank anything on rankworld')
   })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
 })
 afterAll(async () => {
+  server.closeAllConnections()
   await new Promise(r => server.close(r))
   rmSync(dir, { recursive: true, force: true })
 })
 
-function run(name: string, not_ready: number, url?: string) {
+function run(name: string, not_ready: number, how: Trouble = '404', url?: string) {
   requests = []
   notReady = not_ready
+  trouble = how
   const file = path.join(dir, 'step.sh')
   writeFileSync(file, steps.get(name)!)
   const PREVIEW_URL = url ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   // GitHub runs these steps with `bash -e`.
   return new Promise<{ code: number; out: string; pauses: string[] }>(resolve =>
-    execFile('bash', ['-e', file], { env: { ...process.env, PREVIEW_URL, BASH_ENV: path.join(dir, 'env.sh') } }, (err, out) =>
+    execFile('bash', ['-e', file], { env: { ...process.env, PREVIEW_URL, BASH_ENV: path.join(dir, 'env.sh'), TIME_LIMIT: how !== 'stall' ? '15' : not_ready > 1 ? '0.3' : '1' } }, (err, out) =>
       resolve({ code: err ? Number(err.code) : 0, out, pauses: out.match(/PAUSE \d+/g) ?? [] })))
 }
 
@@ -81,8 +100,19 @@ describe('smoke test steps in ci.yml', () => {
       expect(requests).toHaveLength(7)
       expect(r.pauses).toHaveLength(6)
     })
+    it.each(['stall', 'cut'] as const)('fails when every answer starts with a 200 and then goes wrong (%s)', async how => {
+      const r = await run(name, Infinity, how)
+      expect(r.code).toBe(1)
+      expect(r.out).toMatch(/ERROR: request failed \(curl error \d+\)/)
+      expect(requests).toHaveLength(7)
+    }, 20_000)
+    it.each(['stall', 'cut'] as const)('passes when only the first answer goes wrong (%s)', async how => {
+      const r = await run(name, 1, how)
+      expect(r.code).toBe(0)
+      expect(requests).toHaveLength(2)
+    })
     it('fails when nothing answers at all', async () => {
-      const r = await run(name, 0, 'http://127.0.0.1:1')
+      const r = await run(name, 0, '404', 'http://127.0.0.1:1')
       expect(r.code).toBe(1)
       expect(r.pauses).toHaveLength(6)
     })

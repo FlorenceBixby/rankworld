@@ -125,12 +125,13 @@ jobs:
 
       # The SHA on the homepage doesn't mean the other routes are ready: they can answer 404 for
       # some seconds longer. So each check below tries 7 times, 10s apart. One that is still
-      # wrong after a minute fails the release.
+      # wrong after 7 tries fails the release. A curl error (timeout, cut connection) is never a
+      # pass, even when a 200 or the right content came first.
       - name: Check landing page contains expected content
         run: |
           for i in $(seq 1 7); do
-            BODY=$(curl -s --max-time 15 "$PREVIEW_URL" || true)
             PROBLEM=""
+            BODY=$(curl -s --max-time 15 "$PREVIEW_URL") || PROBLEM="request failed (curl error $?)"
             echo "$BODY" | grep -q "Rank anything" || PROBLEM="landing page missing 'Rank anything'"
             echo "$BODY" | grep -q "rankworld" || PROBLEM="landing page missing 'rankworld'"
             if [ -z "$PROBLEM" ]; then echo "OK: landing page content checks passed"; exit 0; fi
@@ -143,8 +144,8 @@ jobs:
       - name: Check /create page loads
         run: |
           for i in $(seq 1 7); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/create" || true)
             PROBLEM=""
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/create") || PROBLEM="request failed (curl error $?)"
             [ "$STATUS" = "200" ] || PROBLEM="/create returned $STATUS"
             if [ -z "$PROBLEM" ]; then echo "OK: /create returned 200"; exit 0; fi
             echo "Attempt $i: $PROBLEM"
@@ -156,8 +157,8 @@ jobs:
       - name: Check brackets API responds
         run: |
           for i in $(seq 1 7); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/api/brackets" || true)
             PROBLEM=""
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$PREVIEW_URL/api/brackets") || PROBLEM="request failed (curl error $?)"
             [ "$STATUS" = "200" ] || PROBLEM="/api/brackets returned $STATUS"
             if [ -z "$PROBLEM" ]; then echo "OK: /api/brackets returned 200"; exit 0; fi
             echo "Attempt $i: $PROBLEM"
@@ -169,8 +170,8 @@ jobs:
       - name: Check security headers present
         run: |
           for i in $(seq 1 7); do
-            HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL" || true)
             PROBLEM=""
+            HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL") || PROBLEM="request failed (curl error $?)"
             echo "$HEADERS" | grep -qi "x-frame-options" || PROBLEM="X-Frame-Options missing"
             echo "$HEADERS" | grep -qi "x-content-type-options" || PROBLEM="X-Content-Type-Options missing"
             if [ -z "$PROBLEM" ]; then echo "OK: security headers present"; exit 0; fi
@@ -183,8 +184,8 @@ jobs:
       - name: Check preview is noindex
         run: |
           for i in $(seq 1 7); do
-            HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL" || true)
             PROBLEM=""
+            HEADERS=$(curl -sI --max-time 15 "$PREVIEW_URL") || PROBLEM="request failed (curl error $?)"
             echo "$HEADERS" | grep -qi "x-robots-tag.*noindex" || PROBLEM="preview is missing noindex X-Robots-Tag"
             if [ -z "$PROBLEM" ]; then echo "OK: preview is noindex"; exit 0; fi
             echo "Attempt $i: $PROBLEM"

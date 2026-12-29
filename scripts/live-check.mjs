@@ -33,7 +33,12 @@ const PROD_URL    = 'https://rankworld.net'
 const CF_API      = 'https://api.cloudflare.com/client/v4'
 const RETRY_MAX   = 30   // 30 × 10s = 5 minutes (SHA wait)
 const RETRY_WAIT  = 10_000
-const READY_PAUSES = 6   // 6 × 10s = 1 more minute for routes that aren't ready yet, shared by all of them
+const ROUNDS_MAX  = 36
+// No new round of route checks starts later than this. The CI step stops at 7 minutes, and a round
+// is under 30s when requests take 2s. If slower requests overrun the step, it counts as failed and
+// CI rolls back, so an overrun can't let a bad release through.
+const LAST_ROUND  = 390_000
+const API_IN_A_ROW = 5
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -100,17 +105,18 @@ async function with_retries(fn, attempts, delay_ms = 0) {
  * @param {Function} fetcher        - injectable for tests
  * @param {string}   sha            - expected deploy SHA
  * @param {boolean}  is_drill       - deliberately fail to prove rollback
- * @param {number}   retry_delay_ms - delay between SHA poll attempts, and between tries of a route that isn't ready
- * @param {number}   check_retries  - retries per individual check (~3 gives blip tolerance)
+ * @param {number}   retry_delay_ms - delay between SHA poll attempts, and between rounds of route checks
+ * @param {number}   check_retries  - wrong answers from the new version before a check fails (7 is about a minute)
  */
 export async function run_live_checks(
   fetcher = fetch,
   sha = DEPLOY_SHA,
   is_drill = IS_DRILL,
   retry_delay_ms = RETRY_WAIT,
-  check_retries = 3,
+  check_retries = 7,
 ) {
   const failures = []
+  const started = Date.now()
 
   if (is_drill) {
     failures.push('DRILL: live checks deliberately failed to test rollback')
@@ -135,98 +141,101 @@ export async function run_live_checks(
     failures.push(`SHA ${sha} never appeared in x-deploy-sha meta tag after ${RETRY_MAX * RETRY_WAIT / 1000}s`)
   }
 
-  // helper: run a check with retries; push to failures on final failure
-  async function checked(label, fn) {
-    try {
-      await with_retries(fn, check_retries)
-    } catch (e) {
-      failures.push(`${label}: ${e.message}`)
-    }
+  // The new SHA on the homepage doesn't mean every route is ready: for some seconds a route can
+  // answer 404, and for a few minutes the old version can still answer some requests. So a page
+  // counts only when its x-deploy-sha tag shows the new version. An answer from the old version
+  // says nothing about this release: ask again, but don't count it as a wrong answer.
+  class OldVersion extends Error {}
+  async function page(path) {
+    const r = await fetcher(`${PROD_URL}${path}`, { signal: AbortSignal.timeout(15_000) })
+    const body = await r.text()
+    const version = body.match(/name="x-deploy-sha" content="([^"]*)"/)?.[1]
+    if (version !== undefined && version !== sha) throw new OldVersion('the old version is still answering')
+    if (r.status !== 200) throw new Error(`returned ${r.status}`)
+    if (version === undefined) throw new Error('missing x-deploy-sha tag')
+    return { headers: r.headers, body }
   }
 
-  // helper: same, but pause between tries. The new SHA on the homepage doesn't mean the other
-  // routes are ready: they can answer 404 for some seconds longer. The pauses are shared, so a
-  // site that is down fails after a minute, not a minute per check. No pauses if the SHA never
-  // showed: that release has already failed.
-  let pauses_left = sha_seen ? READY_PAUSES : 0
-  async function checked_when_ready(label, fn) {
-    await checked(label, async () => {
-      for (;;) {
-        try { return await fn() } catch (e) {
-          if (pauses_left === 0) throw e
-          pauses_left--
-          console.log(`  ${label}: ${e.message}; trying again in ${retry_delay_ms / 1000}s`)
-          await sleep(retry_delay_ms)
-        }
-      }
-    })
-  }
+  let pending = []
+  const add = (label, fn) => pending.push({ label, fn, wrong: 0, error: '' })
 
   // 2. Real content on /
-  await checked_when_ready('/ content', async () => {
-    const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
-    const body = await r.text()
+  add('/ content', async () => {
+    const { body } = await page('/')
     if (!body.includes('Rank anything')) throw new Error('missing "Rank anything"')
     if (!body.includes('rankworld'))    throw new Error('missing "rankworld"')
   })
 
   // 3. /create — check real content
-  await checked_when_ready('/create content', async () => {
-    const r = await fetcher(`${PROD_URL}/create`, { signal: AbortSignal.timeout(15_000) })
-    if (r.status !== 200) throw new Error(`returned ${r.status}`)
-    const body = await r.text()
+  add('/create content', async () => {
+    const { body } = await page('/create')
     if (!body.includes('Create')) throw new Error('missing "Create"')
   })
 
   // 4. /browse — check real content
-  await checked_when_ready('/browse content', async () => {
-    const r = await fetcher(`${PROD_URL}/browse`, { signal: AbortSignal.timeout(15_000) })
-    if (r.status !== 200) throw new Error(`returned ${r.status}`)
-    const body = await r.text()
+  add('/browse content', async () => {
+    const { body } = await page('/browse')
     if (!body.toLowerCase().includes('browse')) throw new Error('missing browse content')
   })
 
-  // 5. /api/brackets — 200 + valid JSON + at least one bracket
-  let first_bracket = null
-  await checked_when_ready('/api/brackets', async () => {
-    const r = await fetcher(`${PROD_URL}/api/brackets`, { signal: AbortSignal.timeout(15_000) })
-    if (r.status !== 200) throw new Error(`returned ${r.status}`)
-    const data = await r.json()
-    if (!Array.isArray(data?.brackets)) throw new Error('response missing brackets array')
-    if (data.brackets.length === 0)     throw new Error('returned empty brackets array')
-    first_bracket = data.brackets[0]
+  // 5. /api/brackets — 200 + valid JSON + at least one bracket. Its answers don't say which version
+  // sent them, so one good answer isn't enough: it takes several in a row.
+  add('/api/brackets', async () => {
+    let first_bracket
+    for (let i = 0; i < API_IN_A_ROW; i++) {
+      if (i > 0) await sleep(retry_delay_ms / 10)
+      const r = await fetcher(`${PROD_URL}/api/brackets`, { signal: AbortSignal.timeout(15_000) })
+      if (r.status !== 200) throw new Error(`returned ${r.status}`)
+      const data = await r.json()
+      if (!Array.isArray(data?.brackets)) throw new Error('response missing brackets array')
+      if (data.brackets.length === 0)     throw new Error('returned empty brackets array')
+      first_bracket = data.brackets[0]
+    }
+
+    // 6. One real bracket page — use share_token, verify title on page
+    const { share_token, title } = first_bracket
+    if (!share_token) {
+      failures.push('bracket page check: first bracket has no share_token')
+      return
+    }
+    add(`bracket page /b/${share_token}`, async () => {
+      const { body } = await page(`/b/${share_token}`)
+      if (title && !body.includes(title)) throw new Error(`title "${title}" not found on page`)
+    })
   })
 
-  // 6. One real bracket page — use share_token, verify title on page
-  if (first_bracket !== null) {
-    if (!first_bracket.share_token) {
-      failures.push('bracket page check: first bracket has no share_token')
-    } else {
-      await checked_when_ready(`bracket page /b/${first_bracket.share_token}`, async () => {
-        const br = await fetcher(`${PROD_URL}/b/${first_bracket.share_token}`, { signal: AbortSignal.timeout(15_000) })
-        if (br.status !== 200) throw new Error(`returned ${br.status}`)
-        if (first_bracket.title) {
-          const body = await br.text()
-          if (!body.includes(first_bracket.title)) throw new Error(`title "${first_bracket.title}" not found on page`)
-        }
-      })
-    }
-  }
-
   // 7. Security headers
-  await checked_when_ready('security headers', async () => {
-    const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
-    if (!r.headers.get('x-frame-options'))           throw new Error('X-Frame-Options header missing')
-    if (!r.headers.get('x-content-type-options'))    throw new Error('X-Content-Type-Options header missing')
-    if (!r.headers.get('strict-transport-security')) throw new Error('Strict-Transport-Security header missing')
+  add('security headers', async () => {
+    const { headers } = await page('/')
+    if (!headers.get('x-frame-options'))           throw new Error('X-Frame-Options header missing')
+    if (!headers.get('x-content-type-options'))    throw new Error('X-Content-Type-Options header missing')
+    if (!headers.get('strict-transport-security')) throw new Error('Strict-Transport-Security header missing')
   })
 
   // 8. No Turnstile test sitekey on prod
-  await checked('no Turnstile test sitekey', async () => {
-    const r = await fetcher(`${PROD_URL}/`, { signal: AbortSignal.timeout(15_000) })
-    const body = await r.text()
+  add('no Turnstile test sitekey', async () => {
+    const { body } = await page('/')
     if (body.includes('1x00000000000000000000AA')) throw new Error('Turnstile TEST sitekey found on rankworld.net')
   })
+
+  // Go round the checks that haven't passed yet until all have, one has had too many wrong answers,
+  // or time is up. One round only if the SHA never showed: that release has already failed.
+  for (let round = 1; pending.length > 0; round++) {
+    const left = []
+    for (const check of pending) { // the API check adds the bracket page to this list
+      try { await check.fn() } catch (e) {
+        if (!(e instanceof OldVersion)) check.wrong++
+        check.error = e.message
+        left.push(check)
+        console.log(`  round ${round}, ${check.label}: ${e.message}`)
+      }
+    }
+    pending = left
+    if (failures.length > 0 || round >= ROUNDS_MAX || Date.now() - started + retry_delay_ms > LAST_ROUND
+        || pending.some(c => c.wrong >= check_retries)) break
+    if (pending.length > 0) await sleep(retry_delay_ms)
+  }
+  for (const c of pending) failures.push(`${c.label}: ${c.error}`)
 
   return { passed: failures.length === 0, failures }
 }

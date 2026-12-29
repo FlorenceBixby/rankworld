@@ -26,6 +26,8 @@ function make_response(status: number, body: string, headers: Record<string, str
 }
 
 const SHA = 'abc1234567890abc1234567890abc1234567890ab'
+/** Every page carries the version that rendered it. */
+const TAG = `<meta name="x-deploy-sha" content="${SHA}"/>`
 
 function good_home(sha = SHA) {
   return make_response(200,
@@ -41,7 +43,7 @@ function good_api() {
 }
 
 function good_bracket() {
-  return make_response(200, '<html><body>Test Bracket page content</body></html>')
+  return make_response(200, TAG + '<html><body>Test Bracket page content</body></html>')
 }
 
 /** Fetcher that returns good responses for all URLs. */
@@ -49,8 +51,8 @@ function good_fetcher() {
   return vi.fn(async (url: string) => {
     if (url.includes('/api/brackets')) return good_api()
     if (url.includes('/b/tok123')) return good_bracket()
-    if (url.includes('/create')) return make_response(200, '<html>Create a Tournament</html>', GOOD_HEADERS)
-    if (url.includes('/browse')) return make_response(200, '<html>Browse Brackets</html>', GOOD_HEADERS)
+    if (url.includes('/create')) return make_response(200, TAG + '<html>Create a Tournament</html>', GOOD_HEADERS)
+    if (url.includes('/browse')) return make_response(200, TAG + '<html>Browse Brackets</html>', GOOD_HEADERS)
     return good_home()
   })
 }
@@ -70,8 +72,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, 'Create something', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse here', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create something', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse here', GOOD_HEADERS)
       return make_response(200,
         '<html><body>Rank anything, rankworld</body></html>',
         GOOD_HEADERS,
@@ -86,8 +88,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, 'Create something', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse here', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create something', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse here', GOOD_HEADERS)
       return make_response(200,
         `<meta name="x-deploy-sha" content="${SHA}"/>` +
         '<html><body>Welcome to rankworld</body></html>',
@@ -103,8 +105,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return make_response(200, JSON.stringify({ brackets: [] }))
       if (url.includes('/b/')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return good_home()
     })
     const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
@@ -116,8 +118,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return make_response(200,
         `<meta name="x-deploy-sha" content="${SHA}"/>Rank anything rankworld`,
         { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' },
@@ -132,8 +134,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return make_response(200,
         `<meta name="x-deploy-sha" content="${SHA}"/>` +
         `Rank anything rankworld 1x00000000000000000000AA`,
@@ -161,9 +163,9 @@ describe('run_live_checks', () => {
       if (url.includes('/create')) {
         // Fail the first attempt for /create, succeed on retry
         if (call_count <= 3) throw new Error('temporary blip')
-        return make_response(200, 'Create something', GOOD_HEADERS)
+        return make_response(200, TAG + 'Create something', GOOD_HEADERS)
       }
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return good_home()
     })
     const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 3)
@@ -176,9 +178,9 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/tok123'))
-        return make_response(200, '<html>Test Bracket</html>', GOOD_HEADERS)
-      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+        return make_response(200, TAG + '<html>Test Bracket</html>', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return good_home()
     })
     const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
@@ -191,8 +193,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets'))
         return make_response(200, JSON.stringify({ brackets: [{ id: 'test-id', title: 'No Token' }] }))
-      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return good_home()
     })
     const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
@@ -204,8 +206,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/tok123')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, '<html>Welcome!</html>', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, 'browse', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + '<html>Welcome!</html>', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + 'browse', GOOD_HEADERS)
       return good_home()
     })
     const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
@@ -217,8 +219,8 @@ describe('run_live_checks', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('/api/brackets')) return good_api()
       if (url.includes('/b/tok123')) return good_bracket()
-      if (url.includes('/create')) return make_response(200, 'Create', GOOD_HEADERS)
-      if (url.includes('/browse')) return make_response(200, '<html>Welcome!</html>', GOOD_HEADERS)
+      if (url.includes('/create')) return make_response(200, TAG + 'Create', GOOD_HEADERS)
+      if (url.includes('/browse')) return make_response(200, TAG + '<html>Welcome!</html>', GOOD_HEADERS)
       return good_home()
     })
     const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 1)
@@ -227,54 +229,132 @@ describe('run_live_checks', () => {
   })
 })
 
-describe('run_live_checks — routes that are not ready yet', () => {
-  const ROUTES = ['/create', '/browse', '/api/brackets', '/b/tok123']
-  /** Good site, except `bad(path, nth request for it)` answers 404 without our headers. */
-  function site(bad: (path: string, nth: number) => boolean) {
+describe('run_live_checks — while a deploy spreads', () => {
+  const PAGES = ['/', '/create', '/browse', '/b/tok123']
+  const API = '/api/brackets'
+  const OLD_TAG = '<meta name="x-deploy-sha" content="old"/>'
+  type Answer = 'new' | 'old' | '404' | 'broken'
+
+  /**
+   * A site where `answer(path, nth request for it, seconds since the start)` picks who answers. The
+   * first request for / is always the new version, so the SHA check passes at once unless `sha_after`.
+   * Runs on a fake clock; each request takes `secs` seconds.
+   */
+  async function release(answer: (path: string, nth: number, at: number) => Answer, { secs = 1, sha_after = 0 } = {}) {
+    vi.useFakeTimers()
+    const start = Date.now()
     const seen = new Map<string, number>()
     const good = good_fetcher()
-    const fetcher = vi.fn(async (url: string) => {
+    let sha_shown = false
+    const fetcher = async (url: string) => {
+      await new Promise(r => setTimeout(r, secs * 1000))
+      const at = (Date.now() - start) / 1000
       const path = new URL(url).pathname
+      if (path === '/' && !sha_shown) {
+        sha_shown = at >= sha_after
+        return sha_shown ? good_home() : good_home('old')
+      }
       const nth = (seen.get(path) ?? 0) + 1
       seen.set(path, nth)
-      return bad(path, nth) ? make_response(404, 'Not found') : good(url)
-    })
-    return { fetcher, seen }
+      const who = answer(path, nth, at)
+      const ok = await good(url)
+      if (who === 'new') return ok
+      if (who === '404') return make_response(404, 'Not found')
+      // Broken: the new version answers, with an error.
+      if (who === 'broken') return make_response(500, path === API ? '{}' : TAG + 'Error', GOOD_HEADERS)
+      return make_response(200, (await ok.text()).replace(TAG, OLD_TAG), GOOD_HEADERS)
+    }
+    try {
+      const run = run_live_checks(fetcher as any, SHA)
+      await vi.runAllTimersAsync()
+      return { ...await run, seconds: (Date.now() - start) / 1000, seen }
+    } finally { vi.useRealTimers() }
+  }
+  /** Repeatable random numbers from 0 to 1. */
+  function random(seed: number) {
+    let x = seed * 7919 + 1
+    for (let i = 0; i < 5; i++) x = (x * 16807) % 2147483647
+    return () => (x = (x * 16807) % 2147483647) / 2147483647
   }
 
-  it.each([...ROUTES, '/'])('passes when %s answers 404 a few times, then works', async (route) => {
-    // The first request for / is the SHA check.
-    const from = route === '/' ? 2 : 1
-    const { fetcher, seen } = site((path, nth) => path === route && nth >= from && nth < from + 6)
-    expect(await run_live_checks(fetcher as any, SHA, false, FAST, 3)).toEqual({ passed: true, failures: [] })
-    expect(seen.get(route)).toBeGreaterThanOrEqual(7)
+  it('passes at once when everything is ready', async () => {
+    const r = await release(() => 'new')
+    expect(r).toMatchObject({ passed: true, failures: [] })
+    expect(r.seconds).toBeLessThan(30)
   })
 
-  it.each(ROUTES)('fails when %s stays down, after a limited number of tries', async (route) => {
-    const { fetcher, seen } = site(path => path === route)
-    const { passed, failures } = await run_live_checks(fetcher as any, SHA, false, FAST, 3)
-    expect(passed).toBe(false)
-    expect(failures).toHaveLength(1)
-    expect(failures[0]).toContain(route)
-    expect(failures[0]).toContain('404')
-    expect(seen.get(route)).toBe(9)
+  it.each([...PAGES, API])('passes when %s answers 404 for the first 45 seconds', async (route) => {
+    expect(await release((path, _n, at) => path === route && at < 45 ? '404' : 'new')).toMatchObject({ passed: true, failures: [] })
   })
 
-  it('pauses between tries, and at most a minute in all when several routes stay down', async () => {
-    const wait = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void) => { fn(); return 0 }) as any)
-    try {
-      const { fetcher } = site(path => path !== '/')
-      const { failures } = await run_live_checks(fetcher as any, SHA, false, undefined, 3)
-      expect(failures).toHaveLength(3) // /create, /browse, /api/brackets
-      expect(wait.mock.calls.map(c => c[1])).toEqual(Array(6).fill(10_000))
-    } finally { wait.mockRestore() }
+  it.each([...PAGES, API])('fails within two minutes when %s stays broken', async (route) => {
+    for (const bad of ['404', 'broken'] as const) {
+      const r = await release(path => path === route ? bad : 'new')
+      expect(r.passed).toBe(false)
+      expect(r.failures.join()).toContain(route === '/' ? '/ content' : route)
+      expect(r.seconds).toBeLessThan(120)
+    }
   })
 
-  it('does not wait longer for a release whose SHA never showed', async () => {
-    const { fetcher, seen } = site(path => path !== '/')
-    const { passed } = await run_live_checks(fetcher as any, 'another-sha', false, FAST, 3)
-    expect(passed).toBe(false)
-    expect(seen.get('/create')).toBe(3)
+  it.each(PAGES)('fails every time when %s is broken and the old version answers some requests', async (route) => {
+    for (const share of [0.2, 0.5, 0.8]) for (let seed = 0; seed < 50; seed++) {
+      const rnd = random(seed)
+      const r = await release(path => rnd() < share ? 'old' : path === route ? 'broken' : 'new')
+      expect(r.passed, `share ${share}, seed ${seed}`).toBe(false)
+    }
+  })
+
+  it('fails when the API is broken and the old version answers every other request', async () => {
+    for (const first of [0, 1]) {
+      const r = await release((path, nth) => path !== API ? 'new' : nth % 2 === first ? 'old' : 'broken')
+      expect(r.passed).toBe(false)
+      expect(r.failures.join()).toContain(API)
+    }
+  })
+
+  it('the old version hides a broken API less often than with three tries where one good answer is enough', async () => {
+    for (const share of [0.2, 0.5, 0.8]) {
+      let hidden = 0
+      for (let seed = 0; seed < 300; seed++) {
+        const rnd = random(seed)
+        if ((await release(path => path !== API ? 'new' : rnd() < share ? 'old' : 'broken')).passed) hidden++
+      }
+      expect(hidden / 300, `share ${share}`).toBeLessThan(1 - (1 - share) ** 3)
+    }
+  })
+
+  it('passes a healthy release while the old version still answers half the requests', async () => {
+    for (let seed = 0; seed < 100; seed++) {
+      const rnd = random(seed)
+      expect(await release(() => rnd() < 0.5 ? 'old' : 'new'), `seed ${seed}`).toMatchObject({ passed: true, failures: [] })
+    }
+  })
+
+  it('passes a healthy release when the old version answers a page for the first four minutes', async () => {
+    expect((await release((path, _n, at) => path === '/create' && at < 240 ? 'old' : 'new')).passed).toBe(true)
+  })
+
+  it('fails when a page never comes from the new version', async () => {
+    const r = await release(path => path === '/create' ? 'old' : 'new')
+    expect(r.failures).toEqual(['/create content: the old version is still answering'])
+  })
+
+  it('stays inside the 7-minute step when requests take 2 seconds, whenever the SHA shows', async () => {
+    const answers: ((path: string, nth: number, at: number) => Answer)[] = [
+      () => 'new', () => 'old', () => '404', () => 'broken',
+      // The API costs most when only its last answer in a row is wrong.
+      (path, nth) => path !== API ? 'old' : nth % 5 === 0 ? 'broken' : 'new',
+      (path, nth) => path === API && nth > 1 ? 'new' : 'old',
+    ]
+    for (let sha_after = 0; sha_after <= 360; sha_after += 10) for (const answer of answers) {
+      expect((await release(answer, { secs: 2, sha_after })).seconds).toBeLessThan(420)
+    }
+  })
+
+  it('checks once and does not wait longer when the SHA never showed', async () => {
+    const r = await release(() => '404', { sha_after: Infinity })
+    expect(r.failures[0]).toContain('never appeared')
+    expect(r.seen.get('/create')).toBe(1)
   })
 })
 
