@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getRequestContext } from '@cloudflare/next-on-pages'
@@ -14,17 +15,22 @@ interface Props {
   params: Promise<{ token: string }>
 }
 
+// One lookup per request, shared by the page and its metadata.
+const findBracket = cache(async (token: string): Promise<BracketRow | null> => {
+  const env = getRequestContext().env as unknown as Env
+  const find = (key: string) => env.DB.prepare('SELECT * FROM brackets WHERE id = ? OR share_token = ?')
+    .bind(key, key)
+    .first() as Promise<BracketRow | null>
+  const row = await find(token)
+  if (row) return row
+  const fromSlug = tokenFromSlug(token)
+  return fromSlug ? find(fromSlug) : null
+})
+
 async function getBracket(token: string, forVisitor = false): Promise<{ data: BracketData; row: BracketRow } | null> {
   try {
     const env = getRequestContext().env as unknown as Env
-    const find = (key: string) => env.DB.prepare('SELECT * FROM brackets WHERE id = ? OR share_token = ?')
-      .bind(key, key)
-      .first() as Promise<BracketRow | null>
-    let row = await find(token)
-    if (!row) {
-      const fromSlug = tokenFromSlug(token)
-      if (fromSlug) row = await find(fromSlug)
-    }
+    const row = await findBracket(token)
     if (!row) return null
     let data: BracketData = JSON.parse(row.data)
     // Featured brackets are shared starting points; show only this visitor's own picks.
@@ -71,6 +77,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function BracketPage({ params }: Props) {
   const { token } = await params
   const result = await getBracket(token, true)
+  // Next.js sends the title and description after <body> if the page is ready before they are, and
+  // some readers only look in <head>. They wait on the same lookup and then need no more I/O, so
+  // they are ready once this timer fires. Goes with the move off Next.js.
+  await new Promise(resolve => setTimeout(resolve, 0))
   if (!result) notFound()
 
   const { data, row } = result
