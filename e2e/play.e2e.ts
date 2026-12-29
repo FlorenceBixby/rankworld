@@ -74,8 +74,8 @@ async function pickMost(page: Page, id: string, left: number) {
   await open(page)
 }
 
-/** Lets the site deal with the next request of this kind, but keeps its answer from the page until `letGo`. */
-async function holdNext(page: Page, method: 'GET' | 'PUT') {
+/** Lets the site deal with the next request of this kind, or refuses it, but keeps the answer from the page until `letGo`. */
+async function holdNext(page: Page, method: 'GET' | 'PUT', refusal?: number) {
   let taken = false, reached = () => {}, letGo = () => {}, over = () => {}
   const atSite = new Promise<void>(done => { reached = done })
   const free = new Promise<void>(done => { letGo = done })
@@ -83,10 +83,10 @@ async function holdNext(page: Page, method: 'GET' | 'PUT') {
   await page.route('**/api/brackets/*', async (route: Route, request: Request) => {
     if (taken || request.method() !== method) return route.fallback()
     taken = true
-    const answer = await route.fetch({ maxRedirects: 0 })
+    const answer = refusal ? { status: refusal, json: {} } : { response: await route.fetch({ maxRedirects: 0 }) }
     reached()
     await free
-    await route.fulfill({ response: answer }).catch(() => {}) // the page may have stopped waiting for it
+    await route.fulfill(answer).catch(() => {}) // the page may have stopped waiting for it
     over()
   })
   return {
@@ -448,38 +448,47 @@ test('More brackets, then Back, still shows the champion', async ({ page, contex
   await expect(slots(page)).toHaveCount(0)
 })
 
-test('a slow save says so in its slot', async ({ page }) => {
+test('a slow save says so in its slot until it is refused or saved', async ({ page }) => {
   await open(page, `/b/${MOVIES}`)
   await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6)
-  const slow = await holdNext(page, 'PUT')
-  await slot(page, 'Up (2009)').click()
-  const busy = page.getByRole('button', { name: /^Pick Up \(2009\)/ })
-  await expect(busy).toContainText('Saving')
-  await expect(busy).toHaveAttribute('aria-busy', 'true')
-  await expect(bracket(page).getByText(/Saving/)).toHaveCount(1)
-  await slow.letGo()
+  const chosen = page.getByRole('button', { name: /^Pick Up \(2009\)/ }), signs = bracket(page).getByText(/Saving/)
+  const refused = await holdNext(page, 'PUT', 500)
+  await chosen.click()
+  await expect(chosen).toContainText('Saving')
+  await expect(chosen).toHaveAttribute('aria-busy', 'true')
+  await expect(signs).toHaveCount(1)
+  await refused.letGo()
+  await expect(page.getByText(/That pick didn.t save/)).toBeVisible()
+  await expect(signs).toHaveCount(0)
+  await expect(slots(page)).toHaveCount(6)
+  expectRefusal(500, `/api/brackets/${MOVIES}`)
+
+  const saved = await holdNext(page, 'PUT')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(chosen).toContainText('Saving')
+  await saved.letGo()
   await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0)
-  await expect(bracket(page).getByText(/Saving/)).toHaveCount(0)
+  await expect(signs).toHaveCount(0)
+  await expect(page.getByText(/That pick didn.t save/)).toHaveCount(0)
 })
 
 test('a quick save shows no sign of saving', async ({ page }) => {
   await page.clock.install()
   await open(page, `/b/${MOVIES}`)
   await bracket(page).evaluate(el => {
-    new MutationObserver(() => { if (/Saving/.test(el.textContent!) || el.querySelector('[aria-busy]')) el.dataset.said = 'yes' })
+    new MutationObserver(() => { if (/Saving/.test(el.textContent!) || el.querySelector('[aria-busy]')) document.title = 'It said so' })
       .observe(el, { subtree: true, childList: true, attributes: true, characterData: true })
   })
   // The page's clock is moved by hand: the answer comes after a tenth of a second, however busy the computer is.
-  // Playwright's own waiting stands still with that clock, hence expect.poll.
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   const quick = await holdNext(page, 'PUT')
   await slot(page, 'Up (2009)').click()
   await quick.atSite
   await page.clock.runFor(100)
   await quick.letGo()
-  await expect.poll(() => slot(page, 'WALL-E (2008)').count()).toBe(0)
+  await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0)
   await page.clock.runFor(5000)
-  expect(await bracket(page).evaluate(el => el.dataset.said)).toBeUndefined()
+  await expect(page).not.toHaveTitle('It said so')
 })
 
 /** Fills in the create page up to its last step, typing `items` in order. */
