@@ -72,7 +72,19 @@ Done against real data, with no new cloud resources:
 
 Also equal: total bracket data length (10038), distinct share tokens (6) and title length (176). `d1_migrations` came across too (3 rows). The unit tests (`src/__tests__/backup.test.ts`) repeat the round trip on a real SQLite with quotes, newlines, emoji, SQL-looking text, blobs and 2,500 rows.
 
-**Not yet rehearsed:** a restore from the R2 file the deployed Worker writes. Do that after the first nightly run (see "Is it healthy?" above), then add the date here. Time Travel restore has not been exercised on production; `info` was checked, `restore` was not run, because it rewinds live data.
+Time Travel restore has not been exercised on production; `info` was checked, `restore` was not run, because it rewinds live data.
+
+## Restore rehearsal: 2026-12-29, from a nightly file (passed)
+
+The file the deployed Worker wrote on 2026-12-29 was downloaded, loaded into an empty LOCAL database and compared with production. About 1 minute in all; the download and the load took a few seconds each. Its SHA-256 matched `status.json`. Row counts matched (brackets 10, sessions 1, votes 1, reports 0, `d1_migrations` 3), and one bracket's picks read back correctly. The steps for a new remote database were not run.
+
+Wrong or missing in the steps under "2. Nightly backup":
+
+- Step 1 names an old day. Use the `key` in `status.json`, and check the file's SHA-256 against `sha256` there (`shasum -a 256 restore.sql`).
+- Download to a folder outside the repo: the file contains session tokens. Delete it when done.
+- There are no steps for a local database. In an empty folder, write a `wrangler.toml` with `name`, `compatibility_date` and one `[[d1_databases]]` entry (`binding = "DB"`, any `database_name`, `database_id` all zeros). There, run `wrangler d1 execute <database_name> --local --file=<path to the file>`.
+- Step 3 leaves out `d1_migrations`.
+- `d1_migrations` lists 0001 to 0003 only, though the featured brackets from 0004 and 0005 are in the data. Don't run `wrangler d1 migrations apply` on a restored copy.
 
 ## 3. Hand copy before risky work
 
