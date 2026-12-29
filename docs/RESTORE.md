@@ -16,10 +16,13 @@ Deleting real user data needs Burke's yes every time; restores that overwrite li
 # Where is the database now? (also proves Time Travel is on; checked 2026-12-23)
 CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w) \
   npx wrangler d1 time-travel info rankworld
+```
 
-# Rewind to a moment (UTC) or to a bookmark from `info`. This rewinds the live database.
+**STOP: this rewinds the live database. Get Burke's yes to this specific restore first.** Fill in the moment (UTC), or use a bookmark from `info`.
+
+```bash
 CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w) \
-  npx wrangler d1 time-travel restore rankworld --timestamp=2026-12-23T14:00:00Z
+  npx wrangler d1 time-travel restore rankworld --timestamp=YYYY-MM-DDTHH:MM:SSZ
 ```
 
 Restoring returns a bookmark for the state just before the rewind, so a rewind can itself be undone.
@@ -36,39 +39,65 @@ CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-writ
   npx wrangler r2 object get rankworld-backups/status.json --remote --pipe
 ```
 
-**Restore into a NEW database (does not touch live data):**
+**Restore into a database on this Mac (does not touch live data):**
+
+Paste one block at a time.
+
+1. In the repo root, make a new empty folder outside the repo and read `status.json`. Its `key` names the newest backup.
 
 ```bash
-# Start in the repo root. Use a new empty folder outside the repo every time.
 W="$PWD/node_modules/.bin/wrangler"
 DIR=$(mktemp -d) && cd "$DIR"
 export CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w)
-
-# 1. Read status.json. Its "key" names the newest backup.
 "$W" r2 object get rankworld-backups/status.json --remote --pipe
-KEY=backup/YYYY-MM-DD.sql   # the "key" from status.json, or an older day
-"$W" r2 object get "rankworld-backups/$KEY" --remote --file=restore.sql
-shasum -a 256 restore.sql   # for the newest backup, must equal "sha256" in status.json
+```
 
-# 2. Load it into an empty LOCAL database
-printf '%s\n' 'name = "restore-test"' 'compatibility_date = "2024-09-23"' '[[d1_databases]]' \
+2. Put that `key`, or an older day, in the first line. For the newest backup, the checksum must equal `sha256` in `status.json`.
+
+```bash
+KEY=backup/YYYY-MM-DD.sql
+"$W" r2 object get "rankworld-backups/$KEY" --remote --file=restore.sql
+shasum -a 256 restore.sql
+```
+
+3. Load it into an empty LOCAL database. The counts must equal the last line of the file, which is printed at the end.
+
+```bash
+cd "${DIR:?}" && printf '%s\n' 'name = "restore-test"' 'compatibility_date = "2024-09-23"' '[[d1_databases]]' \
   'binding = "DB"' 'database_name = "restore-test"' 'database_id = "00000000-0000-0000-0000-000000000000"' > wrangler.toml
 "$W" d1 execute restore-test --local --file=restore.sql
-
-# 3. Compare row counts with the last line of restore.sql (and "counts" in status.json for the newest backup)
 for t in brackets sessions votes reports d1_migrations; do
   "$W" d1 execute restore-test --local --command "SELECT '$t' AS t, COUNT(*) AS n FROM $t"
 done
-
-# 4. Only to go live (needs Burke's yes): load the file into a new remote database
-"$W" d1 create rankworld-restore-test
-"$W" d1 execute rankworld-restore-test --remote --file=restore.sql
-#    Then point the `DB` binding at it in the Pages project, or load the file into a wiped live database.
-#    Either overwrites live data. Delete the test database when done.
-
-# 5. Delete the folder, with its downloaded file and local database
-echo "$DIR"                 # then delete that folder by its full path
+tail -1 restore.sql
 ```
+
+4. When you are done, delete the folder this prints, by its full path. It holds the downloaded file and the local database.
+
+```bash
+unset CLOUDFLARE_API_TOKEN
+cd && echo "$DIR"
+```
+
+**Going live with a backup: STOP. Get Burke's yes to this specific restore first.**
+
+This changes what the live site shows: anything saved after the backup is missing from it. These steps have not been rehearsed. Do steps 1 to 3 first and stay in the same terminal; do step 4 last.
+
+1. Make a new database. If wrangler offers to add it to a config file, say no.
+
+```bash
+"$W" d1 create rankworld-restored
+```
+
+2. Load the file into it, then compare its row counts as in step 3 above, with `rankworld-restored --remote` in place of `restore-test --local`.
+
+```bash
+"$W" d1 execute rankworld-restored --remote --file=restore.sql
+```
+
+3. In a pull request, put the new name and id in `wrangler.toml` (the first `[[d1_databases]]`, not the preview one), in `workers/backup/wrangler.toml`, and in this file. CI publishes it after the merge.
+
+From then on `rankworld-restored` is the live database: never delete it. The old `rankworld` database is unchanged; keep it until Burke says yes to deleting it.
 
 The file is plain SQL: CREATE TABLE, one INSERT per row, then indexes. Newlines in text are written as `char(10)` so every statement is one line. It holds private data, so keep downloaded copies out of git and delete them after use.
 
