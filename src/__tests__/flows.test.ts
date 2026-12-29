@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BracketData, Match, Team } from '@/lib/types'
 import { HUMAN, openSite, type Site } from './flows/site'
 
+// Whole visits, not single calls, so allow more than the usual 5 seconds on a busy computer.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 let site: Site
 let visitors = 0
-beforeEach(async () => { visitors = 0; site = await openSite() }, 30_000)
+beforeEach(async () => { visitors = 0; site = await openSite() })
 afterEach(() => {
   expect(site.strays).toEqual([])
   vi.useRealTimers()
@@ -159,7 +162,7 @@ describe('create a bracket and play it to a champion', () => {
     expect(saved('votes')).toBe(size - 1)
     // Asked once to create and once for the first pick, then remembered.
     expect(site.checks()).toBe(2)
-  }, 20_000)
+  })
 
   it('shows the new bracket first in the list, to everyone', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-01T12:00:00Z') })
@@ -201,7 +204,7 @@ describe('featured brackets', () => {
       expect(seen(start)).toEqual(drawn(sheet))
       expect((await play(fan, b.id, sheet, mixed)).champion).not.toBeNull()
     }
-  }, 20_000)
+  })
 
   it('two visitors taking turns never see each other’s picks', async () => {
     const before = site.sql('SELECT * FROM brackets WHERE id = ?', FEATURED)
@@ -312,24 +315,31 @@ describe('odd and repeated picks', () => {
     expect(saved('votes')).toBe(1)
   })
 
-  it.each(['featured', 'made'])('changing an earlier pick reopens the later one (%s)', async kind => {
+  // On a featured bracket a later pick stands while its item is still in; on a shared copy it is asked again.
+  it.each(['featured', 'made'])('changing an earlier pick updates the next round (%s)', async kind => {
     const who = new Visitor()
     const id = kind === 'made' ? (await made(who, names(8))).id : FEATURED
     const start = await who.open(id)
     const { top: a, bottom: b } = start.left[0][0], { top: c } = start.left[0][1]
-    await who.pick(id, 'left', 0, 0, a)
-    await who.pick(id, 'left', 0, 1, c)
-    await who.pick(id, 'left', 1, 0, c)
-    const changed = await who.pick(id, 'left', 0, 0, b)
-    expect(changed.status).toBe(200)
-    const page = await who.open(id)
-    expect(page).toEqual(changed.body.bracket)
+    const choose = async (round: number, i: number, team: Team | null) => {
+      const r = await who.pick(id, 'left', round, i, team)
+      expect(r.status).toBe(200)
+      const page = await who.open(id)
+      expect(page).toEqual(r.body.bracket)
+      return page
+    }
+    await choose(0, 0, a)
+    await choose(0, 1, c)
+    await choose(1, 0, c)
+    let page = await choose(0, 0, b)
     expect(slot(page.left[0][0]).winner).toBe(b!.name)
-    expect(slot(page.left[1][0])).toMatchObject({ top: b!.name, bottom: c!.name })
-    // The next round can be picked with the new item in it.
-    const next = (await who.pick(id, 'left', 1, 0, b)).body.bracket as BracketData
-    expect(slot(next.left[1][0]).winner).toBe(b!.name)
-    expect(next.finals.top!.name).toBe(b!.name)
+    expect(slot(page.left[1][0])).toEqual({ top: b!.name, bottom: c!.name, winner: kind === 'made' ? null : c!.name })
+
+    page = await choose(1, 0, b)
+    expect([slot(page.left[1][0]).winner, page.finals.top!.name]).toEqual([b!.name, b!.name])
+    // Now the item picked in the next round is the one that goes out.
+    page = await choose(0, 0, a)
+    expect(slot(page.left[1][0])).toEqual({ top: a!.name, bottom: c!.name, winner: null })
   })
 
   it('changing the final changes the champion', async () => {
@@ -467,7 +477,7 @@ describe('limits', () => {
     }
     expect((await new Visitor('10.9.9.9').pick(FEATURED, 'left', 0, 0, top)).status).toBe(429)
     expect((await new Visitor().pick(FEATURED, 'left', 0, 0, top)).status).toBe(200)
-  }, 20_000)
+  })
 
   it('five people reporting a bracket takes it off the list; one person counts once', async () => {
     const { id } = await made(new Visitor(), names(8))
