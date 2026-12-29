@@ -69,8 +69,7 @@ export function summarizeVotes(base: BracketData, votes: CrowdVote[]): CrowdStat
       session = v.session
       picks = new Map()
     }
-    // Finals are a single match, whatever round and index were stored.
-    picks.set(v.side === 'finals' ? 'finals|0|0' : `${v.side}|${v.round}|${v.match_idx}`, v.winner_id)
+    picks.set(`${v.side}|${v.round}|${v.match_idx}`, v.winner_id)
   }
   if (session !== null) addVisitor(picks)
 

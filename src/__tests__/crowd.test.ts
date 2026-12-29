@@ -59,6 +59,14 @@ describe('summarizeVotes', () => {
     expect(headToHead(s, 'L-t1', 'L-t0')).toEqual({ wins: 10, total: 10 })
     expect(headToHead(s, 'L-t0', 'L-t2')).toBeNull()
   })
+  it('counts only picks for a match the bracket has, as the bracket page does', () => {
+    // A finished bracket for L-t0, plus rows for matches an 8-team bracket doesn't have.
+    const rows = Array.from({ length: 10 }, (_, i) => [
+      ...finish(`s${i}`), vote(`s${i}`, 'finals', 1, 0, 'R-t0'), vote(`s${i}`, 'finals', 0, 1, 'R-t0'), vote(`s${i}`, 'left', 2, 0, 'L-t2'),
+    ]).flat()
+    expect(replayPicks(base, rows.slice(0, 10) as StoredPick[]).champion?.id).toBe('L-t0')
+    expect(summarizeVotes(base, rows)).toEqual(summarizeVotes(base, Array.from({ length: 10 }, (_, i) => finish(`s${i}`)).flat()))
+  })
   it('agrees with replayPicks on random, partly stale votes', () => {
     const ids = [...base.left[0], ...base.right[0]].flatMap(m => [m.top!.id, m.bottom!.id])
     let seed = 7
