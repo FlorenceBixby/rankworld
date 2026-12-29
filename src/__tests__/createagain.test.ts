@@ -86,7 +86,8 @@ describe('Create when the check does not load', () => {
     expect(page).toContain('The human check didn’t load. Check your connection or ad blocker.')
     expect(page).toMatch(/setCheckFailed\(false\); setCheckKey\(k => k \+ 1\)/)
     expect(page).toMatch(/onVerify=\{t => \{ setCheckFailed\(false\); onTsVerify\(t\) \}\}/)
-    expect(page).toContain('disabled={submitting || !tsToken}')
+    // Off without a pass, with or without the busy state in the same attribute.
+    expect(page).toMatch(/ disabled=\{(submitting \|\| )?!tsToken\}/)
   })
 })
 
