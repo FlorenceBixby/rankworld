@@ -45,10 +45,20 @@ button waits for the human check, which the tests leave alone. They bundle the c
 stand-ins for the human check, the link and the router (`e2e/create-form.ts`), and send the bracket to the local site.
 So nothing here covers:
 
-- the real human check, or whether the site accepts its answer (the page is only checked to send the answer along);
-- how the create page looks in those two tests: they load no layout and no CSS;
-- `next/link` and the router's own navigation from the create page after a save;
-- the create page's last step in the production bundle.
+- the real human check: the API tests answer for it, the browser tests run without it, and neither uses its real keys, so
+  whether it accepts what the site sends is not tested;
+- the real D1: both sets use a local database;
+- cookies given out by the site as it was before, when another build takes over: visitors must keep their picks;
+- `/api/session`;
+- redirects, apart from `/browse/` to `/browse` (`www` and the `pages.dev` address go to the main one);
+- `noindex` on previews and unknown pages, the sitemap and `robots.txt`;
+- the titles, descriptions and share tags of any page but a bracket's;
+- how anything looks: compare two builds with `scripts/baseline.mjs`, which also writes down headers, titles and redirects;
+- the crowd panel in the browser (its numbers are tested through the API) and the category filter;
+- the create page's layout, CSS, `next/link` and router after a save, and its last step in the production bundle;
+- the page a browser keeps whole in memory for Back and Forward, which Playwright turns off;
+- a real share sheet or clipboard: stand-ins write down what they are given;
+- Safari and Firefox.
 
 For another build of the site:
 
@@ -57,6 +67,8 @@ For another build of the site:
   `react-router`, and the human check perhaps from another path, so each needs its own stand-in;
 - set `FLOW_URL` to its local address, with a new database that has the migrations and then `e2e/seed.sql`.
 
+**Never point these tests at a local server that is bound to a remote database** (`wrangler dev --remote`, or a binding with
+`remote = true`). They create brackets, make picks and send reports, and a local address doesn't show where those end up.
 Both sets stay on this computer.
 
 ## Deploy to Cloudflare Pages

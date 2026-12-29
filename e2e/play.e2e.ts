@@ -1,12 +1,13 @@
 // Everything is found the way a visitor finds it, by role and visible words, so a change of layout
 // or framework doesn't break these flows but a change in what the site does will.
-import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
-import type { BracketData } from '../src/lib/types'
+import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Route } from '@playwright/test'
+import type { BracketData, Team } from '../src/lib/types'
 import { ANSWER, createForm } from './create-form'
 
 const ITEMS = ['Pretzels', 'Popcorn', 'Nachos', 'Olives', 'Peanuts', 'Crackers', 'Hummus', 'Grapes']
 
-const BREAKFAST = 'GDTXcw2gF6DQ' // Best Breakfast Foods
+const BREAKFAST = 'GDTXcw2gF6DQ' // Best Breakfast Foods, 16 items
+const MOVIES = '5llvIfiKzIuu' // Best Animated Movies of All Time, 8 items
 
 let trouble: string[] = []
 /** Notes every page error, failed response and request to another address; any of them fails the test. */
@@ -22,6 +23,14 @@ async function watch(context: BrowserContext, baseURL: string) {
 }
 test.beforeEach(async ({ context, baseURL }) => { trouble = []; await watch(context, baseURL!) })
 test.afterEach(() => expect(trouble).toEqual([]))
+
+/** The site refused this once, and nothing else has gone wrong so far. */
+function expectRefusal(status: number, path: string) {
+  const rest = trouble.filter(t => t !== `${status} ${path}` && !(t.startsWith('console:') && t.includes(`status of ${status}`)))
+  expect(rest).toEqual([])
+  expect(trouble).toContain(`${status} ${path}`)
+  trouble = []
+}
 
 /** Requests made without a page. A redirect is an answer like any other here, never followed. */
 const read = (request: APIRequestContext, path: string) => request.get(path, { maxRedirects: 0 })
@@ -47,6 +56,48 @@ async function pick(page: Page, item: string, over: string, open: number) {
   await slot(page, item).click()
   await expect(slot(page, over)).toHaveCount(0)
   await expect(slots(page)).toHaveCount(open)
+}
+
+/** Makes the visitor's picks without the page, always the top item, until `left` are still to be made. Then reloads. */
+async function pickMost(page: Page, id: string, left: number) {
+  await page.evaluate(async ({ id, left }) => {
+    let data = (await (await fetch(`/api/brackets/${id}`)).json() as { bracket: { data: BracketData } }).bracket.data
+    const all = data.left.flatMap((round, r) => (['left', 'right'] as const).flatMap(side => round.map((_, i) => [side, r, i] as const)))
+    for (const [side, round, matchIdx] of [...all, ['finals', 0, 0] as const].slice(0, data.size - 1 - left)) {
+      const winner: Team | null = (side === 'finals' ? data.finals : data[side][round][matchIdx]).top
+      const answer = await fetch(`/api/brackets/${id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ side, round, matchIdx, winner }),
+      })
+      data = (await answer.json() as { bracket: BracketData }).bracket
+    }
+  }, { id, left })
+  await open(page)
+}
+
+/** Lets the site deal with the next request of this kind, but keeps its answer from the page until `letGo`. */
+async function holdNext(page: Page, method: 'GET' | 'PUT') {
+  let taken = false, reached = () => {}, letGo = () => {}, over = () => {}
+  const atSite = new Promise<void>(done => { reached = done })
+  const free = new Promise<void>(done => { letGo = done })
+  const answered = new Promise<void>(done => { over = done })
+  await page.route('**/api/brackets/*', async (route: Route, request: Request) => {
+    if (taken || request.method() !== method) return route.fallback()
+    taken = true
+    const answer = await route.fetch({ maxRedirects: 0 })
+    reached()
+    await free
+    await route.fulfill({ response: answer }).catch(() => {}) // the page may have stopped waiting for it
+    over()
+  })
+  return {
+    atSite,
+    /** Gives the page its answer and the time to act on it. */
+    letGo: async () => {
+      letGo()
+      await answered
+      await page.evaluate(() => new Promise(done => setTimeout(done, 250)))
+    },
+  }
 }
 
 test('play a bracket to its champion, reloading on the way', async ({ page, request }) => {
@@ -154,6 +205,279 @@ test('the Report button sends a report, once', async ({ page, request }) => {
   expect(await (await request.post(path, { data: { reason: 'other' }, maxRedirects: 0 })).json()).toEqual({ ok: true, duplicate: true })
 })
 
+test('a report that was refused says so, and can be sent again', async ({ page }) => {
+  await open(page, '/b/quiet-tk_1')
+  const path = '/api/brackets/QuietSnacks1/report'
+  let sent = 0
+  await page.route(`**${path}`, route => sent++ ? route.fallback() : route.fulfill({ status: 429, json: { error: 'Too many requests' } }))
+  const button = page.getByRole('button', { name: /^Report/ }), sorry = page.getByText(/didn.t send/)
+  await button.click()
+  await expect(sorry).toBeVisible()
+  await expect(button).toHaveText('Report')
+  expectRefusal(429, path)
+
+  await button.click()
+  await expect(button).toHaveText('Reported')
+  await expect(sorry).toHaveCount(0)
+  await button.click()
+  expect(sent).toBe(2)
+})
+
+// ── What a page says about itself ─────────────────────────────────────────────
+
+test('a bracket names its own address and says what to show when it is shared', async ({ page, request }) => {
+  await open(page, '/browse')
+  const url = 'https://rankworld.net/b/quiet-snacks-quiet-tk_1'
+  const title = 'Quiet snacks — Rankworld', line = 'Movies bracket tournament. Can you pick the winner?'
+  const image = { '': 'https://rankworld.net/og.png', ':width': '1200', ':height': '630', ':alt': 'Rankworld: rank anything, settle everything' }
+  const images = (name: string) => Object.entries(image).map(([part, value]) => [`${name}:image${part}`, value])
+  const tags = [
+    ['canonical', url], ['title', title],
+    ['description', 'Movies bracket with 8 teams. Play along and see how your picks compare.'],
+    ['og:title', title], ['og:description', line], ['og:url', url], ['og:site_name', 'Rankworld'], ['og:type', 'website'], ...images('og'),
+    ['twitter:card', 'summary_large_image'], ['twitter:title', title], ['twitter:description', line], ...images('twitter'),
+  ].sort()
+  // The same from every form of its address, once each, in the <head> of the first HTML: who reads these runs no scripts.
+  for (const address of ['quiet-snacks-quiet-tk_1', 'an-older-title-quiet-tk_1', 'quiet-tk_1', 'QuietSnacks1']) {
+    const html = await (await read(request, `/b/${address}`)).text()
+    const found = await page.evaluate(html => {
+      const head = new DOMParser().parseFromString(html, 'text/html').head
+      return [
+        ...[...head.querySelectorAll('link[rel=canonical]')].map(l => ['canonical', l.getAttribute('href')]),
+        ...[...head.querySelectorAll('title')].map(t => ['title', t.textContent]),
+        ...[...head.querySelectorAll('meta[name=description], meta[property^="og:"], meta[name^="twitter:"]')]
+          .map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.getAttribute('content')]),
+      ]
+    }, html)
+    expect(found.sort(), address).toEqual(tags)
+  }
+})
+
+test('pages, API answers and 404s carry the site’s security headers', async ({ request, baseURL }) => {
+  const usual = {
+    'x-frame-options': 'DENY',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    'x-xss-protection': '0',
+    'cross-origin-opener-policy': 'same-origin',
+    'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+    'content-security-policy': [
+      "default-src 'self'", "script-src 'self' 'unsafe-inline' challenges.cloudflare.com", "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:", "font-src 'self'", "connect-src 'self' challenges.cloudflare.com", 'frame-src challenges.cloudflare.com',
+      "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+    ].join('; '),
+  }
+  for (const [path, status] of [
+    ['/', 200], ['/b/quiet-tk_1', 200], ['/api/brackets', 200], ['/api/brackets/QuietSnacks1', 200],
+    ['/nothing-here', 404], ['/b/nothing-here', 404], ['/api/brackets/nothing-here', 404],
+  ] as const) {
+    const answer = await read(request, path)
+    expect(answer.status(), path).toBe(status)
+    expect(answer.headers(), path).toMatchObject(usual)
+  }
+  // A redirect shows no page, so it may leave them out, but not say something else.
+  const moved = await read(request, '/browse/')
+  expect(moved.status()).toBe(308)
+  expect(new URL(moved.headers().location, baseURL).href).toBe(`${baseURL}/browse`)
+  expect({ ...moved.headers(), ...usual }).toMatchObject(moved.headers())
+})
+
+// ── Sharing ───────────────────────────────────────────────────────────────────
+
+type Told = { sheet: object[]; copied: string[] }
+/** Puts notebooks in place of the browser's share sheet and clipboard, so nothing on this computer is touched. */
+async function openForSharing(page: Page, sheet: 'opens' | 'is closed' | 'fails' | 'missing', clipboard = true) {
+  await page.addInitScript(({ sheet, clipboard }) => {
+    const told: Told = { sheet: [], copied: [] }
+    const share = async (what: object) => {
+      told.sheet.push(what)
+      if (sheet !== 'opens') throw new DOMException('no', sheet === 'is closed' ? 'AbortError' : 'NotAllowedError')
+    }
+    const writeText = async (text: string) => { if (!clipboard) throw new Error('no'); told.copied.push(text) }
+    Object.defineProperty(navigator, 'share', { value: sheet === 'missing' ? undefined : share })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText } })
+    Object.assign(window, { told })
+  }, { sheet, clipboard })
+  await open(page, `/b/${MOVIES}`)
+}
+const told = (page: Page) => page.evaluate(() => (window as unknown as { told: Told }).told)
+const shareButton = (page: Page) => page.getByRole('button', { name: /^(Share this bracket|Copied)$/ })
+const MOVIE_TITLE = 'Best Animated Movies of All Time'
+
+test('Share copies the address where there is no share sheet, and the result with it', async ({ page }) => {
+  await openForSharing(page, 'missing')
+  await shareButton(page).click()
+  await expect(shareButton(page)).toHaveText(/Copied/)
+  await expect(page.getByText('Link copied')).toHaveCount(1)
+  expect(await told(page)).toEqual({ sheet: [], copied: [page.url()] })
+  await expect(shareButton(page)).toHaveText(/Share/) // after a moment
+
+  await pickMost(page, MOVIES, 0)
+  await page.getByRole('button', { name: 'Share result' }).click()
+  await expect(page.getByText('Result copied')).toHaveCount(1)
+  await expect(shareButton(page)).toHaveText(/Share/)
+  expect(await told(page)).toEqual({
+    sheet: [], copied: [`“${MOVIE_TITLE}” champion: Spirited Away (2001). Who would you pick? ${page.url()}`],
+  })
+})
+
+test('Share opens a phone’s share sheet; a computer still copies', async ({ page, isMobile }) => {
+  await openForSharing(page, 'opens')
+  await pickMost(page, MOVIES, 0)
+  const title = `${MOVIE_TITLE} — Rankworld`, url = page.url()
+  const text = `“${MOVIE_TITLE}” champion: Spirited Away (2001). Who would you pick?`
+  await shareButton(page).click()
+  await expect.poll(async () => (await told(page))[isMobile ? 'sheet' : 'copied'].length).toBe(1)
+  await page.getByRole('button', { name: 'Share result' }).click()
+  const expected = isMobile ? { sheet: [{ title, url }, { title, url, text }], copied: [] } : { sheet: [], copied: [url, `${text} ${url}`] }
+  await expect.poll(() => told(page)).toEqual(expected)
+  await expect(page.getByText(/^(Link|Result) copied$/)).toHaveCount(isMobile ? 0 : 1)
+})
+
+test('closing the share sheet copies nothing; if sharing or copying can’t work, it says so', async ({ page, isMobile }) => {
+  await openForSharing(page, 'is closed')
+  await shareButton(page).click()
+  if (isMobile) {
+    await expect.poll(async () => (await told(page)).sheet.length).toBe(1)
+    await expect(shareButton(page)).toHaveText(/Share/)
+    expect((await told(page)).copied).toEqual([])
+  }
+
+  const other = await page.context().newPage()
+  await openForSharing(other, 'fails')
+  await shareButton(other).click()
+  await expect(shareButton(other)).toHaveText(/Copied/)
+  expect((await told(other)).copied).toEqual([other.url()])
+  await other.close()
+
+  const none = await page.context().newPage()
+  await openForSharing(none, 'missing', false)
+  await shareButton(none).click()
+  await expect(none.getByText('Copy failed')).toBeVisible()
+  await expect(shareButton(none)).toHaveText(/Share/)
+  await none.close()
+})
+
+// ── What only a browser can show ──────────────────────────────────────────────
+
+test('a slow save’s answer doesn’t replace a newer pick, after Back and Forward', async ({ page }) => {
+  await open(page, '/browse')
+  await page.getByRole('link', { name: /Best Animated Movies/ }).click()
+  await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6) // starts the visit
+
+  const slow = await holdNext(page, 'PUT')
+  await slot(page, 'Up (2009)').click()
+  await slow.atSite
+  await page.goBack()
+  await expect(page).toHaveURL(/\/browse$/)
+  await page.goForward()
+  await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0) // the site had it already
+  await expect(slots(page)).toHaveCount(4)
+  await pick(page, 'Finding Nemo (2003)', 'The Lion King (1994)', 4)
+  await expect(slot(page, 'Finding Nemo (2003)')).toBeVisible()
+
+  await slow.letGo()
+  await expect(slots(page)).toHaveCount(4)
+  for (const item of ['Toy Story (1995)', 'Finding Nemo (2003)']) await expect(slot(page, item)).toBeVisible()
+  await expect(slot(page, 'The Lion King (1994)')).toHaveCount(0)
+  await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0)
+})
+
+for (const by of ['pointer', 'keyboard']) {
+  test(`the last pick, by ${by}, brings up the champion and moves focus there`, async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 }) // so the panel starts off screen
+    await open(page, `/b/${BREAKFAST}`)
+    await pickMost(page, BREAKFAST, 1)
+    const last = slot(page, 'Pancakes'), result = page.getByRole('button', { name: 'Share result' })
+    await expect(slots(page)).toHaveCount(2)
+    await last.evaluate(el => el.scrollIntoView({ block: 'start' }))
+    if (by === 'pointer') await last.click()
+    else await last.press('Enter')
+    await expect(champion(page, 'Pancakes')).toBeInViewport()
+    await expect(result).toBeFocused()
+    // Opening a decided bracket leaves focus alone.
+    await open(page)
+    await expect(result).toBeVisible()
+    await expect(result).not.toBeFocused()
+  })
+}
+
+test('a keyboard pick keeps its place when Forward brings news from another tab', async ({ page, context }) => {
+  await open(page, '/browse')
+  await page.getByRole('link', { name: /Best Animated Movies/ }).click()
+  await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6)
+  const address = page.url()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/browse$/)
+  const tab = await context.newPage()
+  await open(tab, address)
+  await pick(tab, 'Finding Nemo (2003)', 'The Lion King (1994)', 6)
+  await tab.close()
+
+  const news = await holdNext(page, 'GET')
+  await page.goForward()
+  const pressed = page.getByRole('button', { name: /^Pick Spirited Away \(2001\)/ })
+  await pressed.focus()
+  const save = await holdNext(page, 'PUT')
+  await page.keyboard.press('Enter')
+  await save.atSite
+  await expect(pressed).toBeFocused()
+  // The other tab's pick appears while this one is still being saved.
+  await news.letGo()
+  await expect(slot(page, 'The Lion King (1994)')).toHaveCount(0)
+  await expect(pressed).toBeFocused()
+  // Saved: focus goes on to the next matchup.
+  await save.letGo()
+  await expect(slot(page, 'WALL-E (2008)')).toBeFocused()
+  await expect(slots(page)).toHaveCount(4)
+})
+
+test('More brackets, then Back, still shows the champion', async ({ page, context }) => {
+  // Without the block set up in `watch`, which also turns off the browser's memory of pages. Its name lookup still finds only this site.
+  await context.unrouteAll()
+  await open(page, `/b/${MOVIES}`)
+  await pickMost(page, MOVIES, 1)
+  await pick(page, 'Toy Story (1995)', 'Spirited Away (2001)', 0)
+  await expect(champion(page, 'Toy Story (1995)')).toBeVisible()
+  await page.getByRole('link', { name: 'More brackets' }).click()
+  await expect(page).toHaveURL(/\/browse$/)
+  await expect(page.getByRole('link', { name: /Best Animated Movies/ })).toBeVisible()
+  await page.goBack()
+  await expect(champion(page, 'Toy Story (1995)')).toBeVisible()
+  await expect(slots(page)).toHaveCount(0)
+})
+
+test('a slow save says so in its slot', async ({ page }) => {
+  await open(page, `/b/${MOVIES}`)
+  await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6)
+  const slow = await holdNext(page, 'PUT')
+  await slot(page, 'Up (2009)').click()
+  const busy = page.getByRole('button', { name: /^Pick Up \(2009\)/ })
+  await expect(busy).toContainText('Saving')
+  await expect(busy).toHaveAttribute('aria-busy', 'true')
+  await expect(bracket(page).getByText(/Saving/)).toHaveCount(1)
+  await slow.letGo()
+  await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0)
+  await expect(bracket(page).getByText(/Saving/)).toHaveCount(0)
+})
+
+test('a quick save shows no sign of saving', async ({ page }) => {
+  await page.clock.install()
+  await open(page, `/b/${MOVIES}`)
+  await bracket(page).evaluate(el => {
+    new MutationObserver(() => { if (/Saving/.test(el.textContent!) || el.querySelector('[aria-busy]')) el.dataset.said = 'yes' })
+      .observe(el, { subtree: true, childList: true, attributes: true, characterData: true })
+  })
+  // The page's clock stands still for this pick, so a busy computer can't turn a quick save into a slow one.
+  // Playwright's own waiting stands still with it, hence expect.poll.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+  await slot(page, 'Up (2009)').click()
+  await expect.poll(() => slot(page, 'WALL-E (2008)').count()).toBe(0)
+  await page.clock.runFor(5000)
+  expect(await bracket(page).evaluate(el => el.dataset.said)).toBeUndefined()
+})
+
 /** Fills in the create page up to its last step, typing `items` in order. */
 async function fillIn(page: Page, title: string, category: string, items: string[]) {
   await expect(page.getByRole('heading', { name: 'New bracket' })).toBeVisible()
@@ -225,10 +549,7 @@ test('a bracket the site refuses says why, keeps what was typed, and can be fixe
   await expect(page.getByText(/Each item must be 1–80 characters/)).toBeVisible()
   await expect(page).toHaveURL(/\/create-form$/)
   await expect(page.getByText(long, { exact: true })).toBeVisible()
-  // The refusal is the only trouble so far, and an expected one.
-  expect(trouble.filter(t => !/^400 \/api\/brackets$|^console: .*status of 400/.test(t))).toEqual([])
-  expect(trouble).toContain('400 /api/brackets')
-  trouble = []
+  expectRefusal(400, '/api/brackets')
 
   await page.getByRole('button', { name: /Back/ }).click()
   await page.getByPlaceholder('Item 8').fill('Grapes')

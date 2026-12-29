@@ -1,3 +1,5 @@
+-- Local test database only. Never run this against a remote one.
+--
 -- Two things a visitor can't set up in a test run. Applied to the local database after the migrations.
 
 -- A visit that has ended, with two picks on "Best Animated Movies of All Time".

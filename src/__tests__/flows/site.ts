@@ -18,6 +18,7 @@ const { DatabaseSync } = (process as any).getBuiltinModule('node:sqlite')
 
 /** The human check says yes to this answer and no to every other one. */
 export const HUMAN = 'a-person'
+export const SECRET = 'made-up-for-tests'
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
 const h = vi.hoisted(() => ({ env: {} as Record<string, unknown> }))
@@ -51,6 +52,8 @@ export interface Site {
   sql: (query: string, ...values: (string | number)[]) => Record<string, unknown>[]
   /** How often the human check was asked. */
   checks: () => number
+  /** The fields of each question to the human check, by the names they were sent under. */
+  asked: Record<string, unknown>[]
   /** Addresses outside the site that something tried to reach. Always empty in a good run. */
   strays: string[]
 }
@@ -69,10 +72,11 @@ export async function openSite(): Promise<Site> {
     run: async () => db.prepare(sql).run(...args),
   })
   h.env.DB = { prepare: (sql: string) => statement(sql) }
-  h.env.TURNSTILE_SECRET_KEY = 'made-up-for-tests'
+  h.env.TURNSTILE_SECRET_KEY = SECRET
 
   // Nothing leaves this process: the human check is answered here and any other address is an error.
-  let checks = 0
+  // Like the real one it takes a posted form or JSON, and needs the site's secret and the visitor's answer.
+  const asked: Site['asked'] = []
   const strays: string[] = []
   vi.stubGlobal('fetch', async (to: string | URL | Request, init?: RequestInit) => {
     const url = to instanceof Request ? to.url : String(to)
@@ -80,9 +84,14 @@ export async function openSite(): Promise<Site> {
       strays.push(url)
       throw new Error(`the tests must not reach ${url}`)
     }
-    checks++
-    return Response.json({ success: new URLSearchParams(String(init?.body)).get('response') === HUMAN })
+    const req = new Request(to, init)
+    if (req.method !== 'POST') return new Response(null, { status: 405 })
+    const type = req.headers.get('content-type') ?? '', body = await req.text()
+    const fields: Record<string, unknown> = type.startsWith('application/json') ? JSON.parse(body)
+      : type.startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(body)) : {}
+    asked.push(fields)
+    return Response.json({ success: fields.secret === SECRET && fields.response === HUMAN })
   })
 
-  return { send: await routes(), sql: (query, ...values) => db.prepare(query).all(...values), checks: () => checks, strays }
+  return { send: await routes(), sql: (query, ...values) => db.prepare(query).all(...values), checks: () => asked.length, asked, strays }
 }

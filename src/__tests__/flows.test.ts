@@ -3,7 +3,7 @@
 // in flows/site.ts, so these flows can check another build of the site without being changed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BracketData, Match, Team } from '@/lib/types'
-import { HUMAN, openSite, type Site } from './flows/site'
+import { HUMAN, SECRET, openSite, type Site } from './flows/site'
 
 // Whole visits, not single calls, so allow more than the usual 5 seconds on a busy computer.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -381,6 +381,16 @@ describe('cookies', () => {
     const end = await play(who, FEATURED, sheet, mixed, sheet.matchups().filter(([s, r, i]) => !(s === 'right' && r === 0 && i === 0)))
     expect(await who.open(FEATURED)).toEqual(end)
     expect(site.checks()).toBe(checks)
+  })
+
+  it('the human check gets the site’s secret, the visitor’s answer and their address, by the names it reads', async () => {
+    const who = new Visitor('203.0.113.7')
+    await made(who, names(8))
+    const { top } = (await who.open(FEATURED)).left[0][0]
+    expect((await who.pick(FEATURED, 'left', 0, 0, top)).status).toBe(200)
+    expect((await new Visitor('2001:db8::7').create(names(8), { turnstileToken: 'wrong' })).status).toBe(403)
+    const question = { secret: SECRET, response: HUMAN, remoteip: '203.0.113.7' }
+    expect(site.asked).toEqual([question, question, { secret: SECRET, response: 'wrong', remoteip: '2001:db8::7' }])
   })
 
   it('a failed human check creates nothing and saves no pick', async () => {
