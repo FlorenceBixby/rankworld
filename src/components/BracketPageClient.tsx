@@ -1,12 +1,15 @@
 'use client'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import Turnstile from '@/components/Turnstile'
-import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import type { BracketData, Team } from '@/lib/types'
 import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
+import {
+  fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale,
+  oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
+} from '@/lib/pickui'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
 import CrowdPanel from '@/components/CrowdPanel'
@@ -21,10 +24,12 @@ interface Props {
 }
 
 export default function BracketPageClient({ initialBracket, bracketId, shareToken, crowdStats = false }: Props) {
-  const [bracket, setBracket] = useState<BracketData>(initialBracket)
+  const [bracket, setBracket] = useState<BracketData>(() => latestOf(initialBracket))
   // Which share button last copied, so the confirmation shows on that one.
   const [copied, setCopied] = useState<'link' | 'pick' | null>(null)
   const [reported, setReported] = useState(false)
+  const [reportFailed, setReportFailed] = useState(false)
+  const reporting = useRef(oneAtATime())
   const { pct } = bracketProgress(bracket)
   // Verification happens once per visitor session: the first pick carries a widget token, then the
   // server remembers this browser (signed cookie) and later picks send none.
@@ -32,7 +37,26 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   const [tsKey, setTsKey] = useState(0)
   const [verified, setVerified] = useState(false)
   const verifiedRef = useRef(false)
-  const voting = useRef(false)
+  const gate = useRef(oneAtATime())
+  // The pick on its way to the server, and what to say if another is tapped before it lands.
+  const [saving, setSaving] = useState<PickInput | null>(null)
+  const [busyMsg, setBusyMsg] = useState('')
+  // The sign waits a moment, so a quick save doesn't flicker.
+  const [shownSaving, setShownSaving] = useState<PickInput | null>(null)
+  useEffect(() => showAfter(setShownSaving, saving), [saving])
+
+  // A page brought back may be behind: a save can land after it was left, or the browser can show
+  // the copy it first loaded.
+  useEffect(() => {
+    setBracket(latestOf(initialBracket))
+    return watchSaved(initialBracket, setBracket)
+  }, [initialBracket])
+  useEffect(() => {
+    const arrival = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (!mayBeStale(initialBracket, arrival?.type)) return
+    const shownNow = latestOf(initialBracket)
+    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => keepRead(initialBracket, shownNow, data), fetch)
+  }, [initialBracket, bracketId])
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
   const lastPick = useRef<PickInput | null>(null)
@@ -55,8 +79,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   useEffect(() => {
     if (!justDecided.current || !bracket.champion) return
     justDecided.current = false
-    panelRef.current?.scrollIntoView({ block: 'nearest' })
-    panelRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    focusPanel(panelRef.current)
   }, [bracket])
 
   // Crowd stats load only once the bracket is decided. An extra: if they don't load, show nothing.
@@ -78,25 +101,28 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     matchIdx: number,
     winner: Team
   ) => {
-    if (voting.current) return
-    voting.current = true
-    setVoteMsg(null)
-    setCanRetry(false)
     const pick: PickInput = { side, round, matchIdx, winner }
-    lastPick.current = pick
-    try {
+    await holdWhileSaving(gate.current, {
+      start: () => setSaving(pick),
+      busy: () => setBusyMsg('Still saving your last pick. That tap wasn’t counted.'),
+      done: () => { setSaving(null); setBusyMsg('') },
+    }, async () => {
+      setVoteMsg(null)
+      setCanRetry(false)
+      lastPick.current = pick
+      const number = startSave(initialBracket)
       const out = await sendPick({
         url: `/api/brackets/${bracketId}`,
         pick,
         verified: verifiedRef.current,
         takeToken: waitForToken,
         freshToken: async () => { tsToken.current = null; setVerified(false); setTsKey(k => k + 1); return waitForToken() },
-        fetchFn: fetch,
+        fetchFn: withTimeLimit(fetch),
       })
       if (out.kind === 'saved') {
         verifiedRef.current = true
         setVerified(true)
-        if (out.bracket) {
+        if (out.bracket && keepSaved(initialBracket, out.bracket, number)) {
           justDecided.current = !!out.bracket.champion
           setBracket(out.bracket)
         }
@@ -108,16 +134,35 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         setVoteMsg(out.message)
         setCanRetry(out.retryable)
       }
-    } finally {
-      voting.current = false
-    }
-  }, [bracketId, waitForToken])
+    })
+  }, [bracketId, waitForToken, initialBracket])
 
   const retryPick = useCallback(() => {
     const p = lastPick.current
-    if (!p) { setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
+    if (!p) { retriedByKey.current = false; setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
     handlePick(p.side, p.round, p.matchIdx, p.winner)
   }, [handlePick])
+
+  // Try again goes away while the pick is sent. Pressed from the keyboard, that would drop focus to
+  // the page, so it goes back to the button if the pick fails again, or on to a slot if it is saved.
+  // A visitor who has moved on in the meantime stays where they are.
+  const retryRef = useRef<HTMLButtonElement>(null)
+  const retriedByKey = useRef(false)
+  useEffect(() => {
+    if (!canRetry || !retriedByKey.current) return
+    retriedByKey.current = false
+    if (focusWasLost(document.activeElement, document.body)) retryRef.current?.focus()
+  }, [canRetry])
+  useEffect(() => {
+    const movedOn = () => { retriedByKey.current = false }
+    document.addEventListener('pointerdown', movedOn, true)
+    return () => document.removeEventListener('pointerdown', movedOn, true)
+  }, [])
+  useEffect(() => {
+    if (!retriedByKey.current) return
+    retriedByKey.current = false
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="vote-slot"]')?.focus()
+  }, [bracket])
 
   const [shareFailed, setShareFailed] = useState(false)
   const sharing = useRef(false)
@@ -142,13 +187,11 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   }, [])
 
   const report = useCallback(async () => {
-    if (reported) return
-    await fetch(`/api/brackets/${bracketId}/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'other' }),
-    })
-    setReported(true)
+    if (reported || !reporting.current.enter()) return
+    setReportFailed(false)
+    if (await sendReport(`/api/brackets/${bracketId}/report`, withTimeLimit(fetch))) setReported(true)
+    else setReportFailed(true)
+    reporting.current.leave()
   }, [bracketId, reported])
 
   return (
@@ -157,13 +200,13 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       <div style={{
         position: 'sticky', top: 56, zIndex: 40,
         background: 'var(--bg)', borderBottom: '1px solid var(--border)',
-        padding: '0 32px', height: 44,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '0 32px', minHeight: 44,
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
         maxWidth: 1300, margin: '0 auto',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{ width: 100, height: 2, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
-            <motion.div animate={{ width: `${pct}%` }} style={{ height: '100%', background: 'var(--accent)', borderRadius: 2 }} />
+            <div className="bracket-progress" style={{ width: `${pct}%`, height: '100%', background: 'var(--accent)', borderRadius: 2 }} />
           </div>
           <span className="mono" style={{ fontSize: 11, color: 'var(--text3)' }}>{pct}%</span>
         </div>
@@ -172,20 +215,24 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           <span role="status" aria-live="polite" data-testid="share-msg" className={shareFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
             {shareFailed ? 'Copy failed' : copied === 'link' ? 'Link copied' : copied === 'pick' ? 'Result copied' : ''}
           </span>
-          <motion.button
+          <button
             data-testid="share-btn"
+            className="share-btn tap"
             onClick={() => share('link')}
-            whileHover={{ borderColor: 'var(--text2)' }}
             style={{ padding: '5px 14px', background: 'none', color: copied === 'link' ? 'var(--accent)' : 'var(--text2)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
-            aria-label="Share this bracket"
+            aria-label={copied === 'link' ? 'Copied' : 'Share this bracket'}
           >
             {copied === 'link' ? '✓ Copied' : '↑ Share'}
-          </motion.button>
+          </button>
+          <span role="status" data-testid="report-msg" className={reportFailed ? undefined : 'sr-only'} style={{ fontSize: 11, color: 'var(--text2)' }}>
+            {reported ? 'Reported' : reportFailed ? 'That didn’t send. Try again.' : ''}
+          </span>
           <button
             data-testid="report-btn"
+            className="tap"
             onClick={report}
             style={{ padding: '5px 10px', background: 'none', color: 'var(--text3)', border: 'none', fontSize: 11, cursor: reported ? 'default' : 'pointer' }}
-            aria-label="Report this bracket"
+            aria-label={reported ? 'Reported' : 'Report this bracket'}
           >
             {reported ? 'Reported' : 'Report'}
           </button>
@@ -194,36 +241,30 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
       {/* Champion banner */}
       <div style={{ padding: '0 32px', maxWidth: 1300, margin: '0 auto' }}>
-        {/* Always mounted, so screen readers hear the champion when it appears. */}
-        <div role="status" className="sr-only">{bracket.champion ? `Champion: ${bracket.champion.name}` : ''}</div>
-        <AnimatePresence>
-          {bracket.champion && (
-            <motion.div
-              ref={panelRef}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              style={{ marginTop: 16, scrollMarginTop: 112 }}
-            >
-              <ChampionPanel
-                champion={bracket.champion.name}
-                copied={copied === 'pick'}
-                onShare={() => share('pick', championShareText(bracket.champion!.name, bracket.title))}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* No status of its own: the last pick moves focus into the panel, which names the champion. */}
+        {bracket.champion && (
+          <div ref={panelRef} className="champion-in" style={{ marginTop: 16, scrollMarginTop: 112 }}>
+            <ChampionPanel
+              champion={bracket.champion.name}
+              copied={copied === 'pick'}
+              onShare={() => share('pick', championShareText(bracket.champion!.name, bracket.title))}
+            />
+          </div>
+        )}
         {decided && crowd && <CrowdPanel bracket={bracket} stats={crowd} />}
       </div>
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
+        <div role="status" className="sr-only" data-testid="busy-msg">{busyMsg}</div>
         <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>
           {voteMsg}
           {voteMsg && canRetry && (
             <button
+              ref={retryRef}
               type="button"
               data-testid="vote-retry"
-              aria-label="Try the pick again"
-              onClick={retryPick}
+              className="tap"
+              onClick={(e) => { retriedByKey.current = e.detail === 0; retryPick() }}
               style={{ marginLeft: 10, padding: '4px 14px', minHeight: 28, minWidth: 28, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
             >
               Try again
@@ -242,7 +283,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       </div>
 
       {/* Bracket */}
-      <BracketView bracket={bracket} onPick={handlePick} />
+      <BracketView bracket={bracket} onPick={handlePick} saving={shownSaving} />
     </>
   )
 }

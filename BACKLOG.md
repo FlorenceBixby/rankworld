@@ -47,7 +47,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 20 | Schema.org structured data on bracket pages | M | M | Frontend | ✅ | ItemList JSON-LD |
 | 21 | In-app feedback widget | M | M | Frontend | — | |
 | 22 | Nightly D1 backup Worker + R2 | M | H | SRE | — | Needs R2 bucket (Burke creates) |
-| 23 | Accessibility pass (axe to 0) | M | M | A11y | — | |
+| 23 | Accessibility pass (axe to 0) | M | M | A11y | ✅ | Done 2026-12-29: axe 0 on home, browse, create and bracket pages, phone and desktop, in every step. Next.js's own 404 page has no main landmark; give the new site its own |
 | 24 | Privacy & terms pages | M | L | Content | — | Required before public launch |
 | 25 | CSP header | M | M | Security | ✅ | live |
 | 26 | Security headers pass | M | L | Security | — | |

@@ -6,13 +6,11 @@ export const runtime = 'edge'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'Rankworld — Rank anything. Settle everything.',
-  description: 'Create bracket tournaments for anything. Share them. See what wins.',
-  alternates: { canonical: '/' },
+  // Title, description and canonical address are each page's own; a default here would point
+  // a page that forgets them at the homepage.
   openGraph: {
     siteName: 'Rankworld',
     type: 'website',
-    url: SITE_URL,
     images: [OG_IMAGE],
   },
   twitter: { card: 'summary_large_image' },
@@ -25,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <head>
         <meta name="x-deploy-sha" content={DEPLOY_SHA} />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
       </head>
       <body>{children}</body>
     </html>
