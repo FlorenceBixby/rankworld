@@ -102,3 +102,24 @@ squash-merged pinned to that commit. The guard and its never list are unchanged.
 - **Minimum 10 people** for each figure, applied on the server. Below that, a plain note and no percentage.
 - **Shown once the bracket has a champion,** so the crowd can't sway picks.
 - Served by `GET /api/brackets/[id]?crowd=1`, because new Next.js route files aren't allowed. Rollback: revert the PR.
+
+---
+
+## 2026-12-29 — Checks after a deploy wait for slow routes; the merge guard's test no longer depends on the clock
+
+Burke approved: "yes to all the D&D and Rankworld decisions". For Rankworld that covered these two changes.
+
+- **Retry after a deploy.** The smoke test (`.github/workflows/ci.yml`) and the live checks (`scripts/live-check.mjs`) used to fail when
+  a route answered 404 a few seconds after a deploy, even though it worked moments later. That stopped two good releases: `/create` on
+  2026-12-28 and `/api/brackets` on 2026-12-29. Seeing the new SHA on the homepage doesn't mean the other routes are ready. Every check
+  now gets 7 tries, 10 seconds apart. A route that stays down still fails the release, and the rollback is unchanged. No check was removed.
+- **Old version still answering.** For a few minutes after a deploy the old version can answer some live requests. More tries must not let
+  its answers stand in for a broken new route, so a live page check passes only on an answer whose `x-deploy-sha` tag is the new SHA. An old
+  answer is asked again and is not one of the 7 tries. The API has no such tag, so it needs 5 good answers in a row where one used to be
+  enough. That was the smallest option: keeping the old 3 quick tries would leave the 404 above, and a tag on the API would change the app.
+- **Time limit.** No new round of live checks starts after 6.5 minutes, so the step ends inside its 7 minutes when requests take 2 seconds.
+  If slower requests overrun it, the step counts as failed and the rollback runs, so an overrun can't let a bad release through.
+- **Overnight test.** "refuses when 3 loop/ PRs already merged today" failed between midnight and 3:30 AM Central, because its sample
+  merges were then from the day before. It now sets the clock itself, in winter and summer time. The guard's rules are unchanged.
+
+Both files are on the guard's never list, so Burke's approval is what allows the merge, by hand. Rollback: revert the PR.

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { decide, RESULT_LINES, central_midnight, uncleared_rollbacks } from '../../scripts/self-merge.mjs'
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
@@ -316,18 +316,36 @@ describe('decide — rate limits', () => {
     expect(reasons.some(r => r.includes('loop/ PR was merged'))).toBe(true)
   })
 
-  it('refuses when 3 loop/ PRs already merged today', () => {
-    // 4 hours ago is in the past 3h window → first check fires first.
-    // Use 3.5h ago to be outside 3h window but within today in Chicago.
-    const three_and_half_hours_ago = new Date(Date.now() - 3.5 * 60 * 60 * 1000).toISOString()
-    const merges = [
-      { merged_at: three_and_half_hours_ago, head: { ref: 'loop/a' } },
-      { merged_at: three_and_half_hours_ago, head: { ref: 'loop/b' } },
-      { merged_at: three_and_half_hours_ago, head: { ref: 'loop/c' } },
-    ]
-    const { allowed, reasons } = call_decide({ merges })
+  // Fixed clocks, so the result doesn't depend on when the tests run. Central is UTC-6 in winter, UTC-5 in summer.
+  afterEach(() => { vi.useRealTimers() })
+  const three_merged_at = (merged_at: string) =>
+    ['loop/a', 'loop/b', 'loop/c'].map(ref => ({ merged_at, head: { ref } }))
+
+  it.each([
+    // now, merged at (just after Central midnight)
+    ['winter 00:05', '2026-01-15T06:05:00Z', '2026-01-15T06:01:00Z'],
+    ['winter 02:00', '2026-01-15T08:00:00Z', '2026-01-15T06:01:00Z'],
+    ['winter 03:35', '2026-01-15T09:35:00Z', '2026-01-15T06:01:00Z'],
+    ['winter 23:55', '2026-01-16T05:55:00Z', '2026-01-15T06:01:00Z'],
+    ['summer 00:05', '2026-07-15T05:05:00Z', '2026-07-15T05:01:00Z'],
+    ['summer 02:00', '2026-07-15T07:00:00Z', '2026-07-15T05:01:00Z'],
+    ['summer 03:35', '2026-07-15T08:35:00Z', '2026-07-15T05:01:00Z'],
+    ['summer 23:55', '2026-07-16T04:55:00Z', '2026-07-15T05:01:00Z'],
+  ])('refuses when 3 loop/ PRs already merged today (%s Central)', (_label, now, merged_at) => {
+    vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
+    const { allowed, reasons } = call_decide({ merges: three_merged_at(merged_at) })
     expect(allowed).toBe(false)
-    expect(reasons.some(r => r.includes('3 loop/ PRs already merged today') || r.includes('loop/ PRs already merged today'))).toBe(true)
+    expect(reasons).toContain('3 loop/ PRs already merged today (max 3)')
+  })
+
+  it.each([
+    ['winter 03:35', '2026-01-15T09:35:00Z', '2026-01-15T05:59:00Z'],
+    ['summer 03:35', '2026-07-15T08:35:00Z', '2026-07-15T04:59:00Z'],
+  ])('does not count merges from before Central midnight (%s Central)', (_label, now, merged_at) => {
+    vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
+    const { allowed, reasons } = call_decide({ merges: three_merged_at(merged_at) })
+    expect(reasons).toEqual([])
+    expect(allowed).toBe(true)
   })
 })
 
