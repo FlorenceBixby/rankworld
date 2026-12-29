@@ -226,16 +226,19 @@ const SCREENS = {
   desktop: { viewport: { width: 1280, height: 800 } },
 }
 
+/** The human check and the visit counter. */
+const LEFT_OUT = ['challenges.cloudflare.com', 'static.cloudflareinsights.com', 'cloudflareinsights.com']
+
 async function shots(site, folder) {
   const { chromium } = await import('@playwright/test')
   const browser = await chromium.launch()
   try {
     for (const [screen, options] of Object.entries(SCREENS)) {
       const context = await browser.newContext({ ...options, reducedMotion: 'reduce', colorScheme: 'light' })
-      // Only read, and leave out the human check and the visit counter, which aren't part of the page
+      // Only read, and leave out what isn't part of the page
       await context.route('**/*', route => {
         const request = route.request(), { hostname, pathname } = new URL(request.url())
-        const left_out = hostname === 'challenges.cloudflare.com' || hostname.endsWith('cloudflareinsights.com') || pathname.startsWith('/cdn-cgi/')
+        const left_out = LEFT_OUT.includes(hostname) || pathname.startsWith('/cdn-cgi/')
         return request.method() === 'GET' && !left_out ? route.continue() : route.abort()
       })
       for (const [kind, path] of Object.entries({ ...KINDS, missing: '/nope' })) {
