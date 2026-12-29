@@ -177,7 +177,7 @@ function MatchSlot({ match, onPick, saving, ready = !!(match.top && match.bottom
             onClick={() => team && pickable && onPick(team)}
             role={pickable ? 'button' : undefined}
             tabIndex={pickable ? 0 : undefined}
-            aria-label={team && pickable ? `Pick ${team.name}` : undefined}
+            aria-label={team && pickable ? `Pick ${team.name}${busy ? ', saving' : ''}` : undefined}
             aria-busy={busy || undefined}
             onKeyDown={(e: React.KeyboardEvent) => {
               if (!team || !pickable || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return
@@ -208,7 +208,7 @@ function MatchSlot({ match, onPick, saving, ready = !!(match.top && match.bottom
             ) : (
               <span style={{ fontSize: 11, color: 'var(--text3)' }}>—</span>
             )}
-            {busy && <span className="mono" style={{ marginLeft: 'auto', paddingLeft: 6, flexShrink: 0, fontSize: 10, color: 'var(--text2)' }}>Saving…</span>}
+            {busy && <span className="mono" style={{ marginLeft: 'auto', paddingLeft: 6, flexShrink: 0, fontSize: 10, color: 'var(--text2)' }}>{' Saving…'}</span>}
           </div>
         )
       })}

@@ -23,8 +23,92 @@ export function oneAtATime() {
   }
 }
 
-// Back and Forward bring a page back with the data it first arrived with. What was saved after
+/** One save from tap to answer. A tap made meanwhile is only reported, and the sign always clears. */
+export async function holdWhileSaving(
+  gate: ReturnType<typeof oneAtATime>,
+  on: { start: () => void; busy: () => void; done: () => void },
+  save: () => Promise<void>,
+) {
+  if (!gate.enter()) return on.busy()
+  on.start()
+  try { await save() } finally { gate.leave(); on.done() }
+}
+
+/** Shows a value only once it has lasted, so a quick save doesn't flicker; clearing is at once. */
+export function showAfter<T>(set: (value: T | null) => void, value: T | null, ms = 300): () => void {
+  if (value === null) { set(null); return () => {} }
+  const timer = setTimeout(() => set(value), ms)
+  return () => clearTimeout(timer)
+}
+
+/** Gives up on a request, its body included, that takes longer than this. */
+export function withTimeLimit(fetchFn: typeof fetch, ms = 20_000): typeof fetch {
+  return async (url, init) => {
+    const stop = new AbortController()
+    const timer = setTimeout(() => stop.abort(), ms)
+    try {
+      const res = await fetchFn(url, { ...init, signal: stop.signal })
+      const body = await res.arrayBuffer()
+      return new Response(res.status === 204 || res.status === 304 ? null : body, res)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+/** The last pick is made far from the champion panel, so the panel is brought up and takes focus. */
+export function focusPanel(panel: HTMLElement | null): void {
+  panel?.scrollIntoView({ block: 'nearest' })
+  panel?.querySelector('button')?.focus({ preventScroll: true })
+}
+
+/** True only when the site accepted the report. */
+export async function sendReport(url: string, fetchFn: typeof fetch): Promise<boolean> {
+  try {
+    const res = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'other' }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+// Back and Forward can bring a page back with the data it first arrived with. What was saved after
 // that is kept here, by that data, so a newly fetched copy is never replaced.
 const savedSince = new WeakMap<BracketData, BracketData>()
-export function keepSaved(arrived: BracketData, saved: BracketData): void { savedSince.set(arrived, saved) }
+const watching = new WeakMap<BracketData, Set<(saved: BracketData) => void>>()
+export function keepSaved(arrived: BracketData, saved: BracketData): void {
+  savedSince.set(arrived, saved)
+  watching.get(arrived)?.forEach(on => on(saved))
+}
 export function latestOf(arrived: BracketData): BracketData { return savedSince.get(arrived) ?? arrived }
+
+/** Hears of saves for this data, also one that answers after the page was left and brought back. */
+export function watchSaved(arrived: BracketData, on: (saved: BracketData) => void): () => void {
+  const all = watching.get(arrived) ?? new Set()
+  watching.set(arrived, all.add(on))
+  return () => { all.delete(on) }
+}
+
+// A whole page load from history can be an old copy kept by the browser.
+const shown = new WeakSet<BracketData>()
+export function mayBeStale(arrived: BracketData, navigation: string | undefined): boolean {
+  const again = shown.has(arrived)
+  shown.add(arrived)
+  return again || navigation === 'back_forward'
+}
+
+/** Asks the site for the bracket as it is now. Says nothing unless it differs from what is shown. */
+export async function fetchLatest(url: string, shownNow: BracketData, on: (data: BracketData) => void, fetchFn: typeof fetch) {
+  try {
+    const res = await fetchFn(url, { cache: 'no-store' })
+    if (!res.ok) return
+    const data = (await res.json() as { bracket?: { data?: BracketData } }).bracket?.data
+    if (data && JSON.stringify(data) !== JSON.stringify(shownNow)) on(data)
+  } catch {
+    // The copy on screen stays.
+  }
+}
