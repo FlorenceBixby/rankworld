@@ -4,7 +4,8 @@ import { renderToStaticMarkup as render } from 'react-dom/server'
 import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
-import { announce, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepSaved, latestOf, mayBeStale, oneAtATime, sendReport, showAfter, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { settlePending } from '@/lib/focus'
+import { announce, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale, oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import { sendPick } from '@/lib/pickflow'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -92,7 +93,7 @@ describe('a bracket brought back by Back and Forward', () => {
   it('shows what was saved since it first arrived', () => {
     const arrived = structuredClone(fresh)
     expect(latestOf(arrived)).toBe(arrived)
-    keepSaved(arrived, decided)
+    keepSaved(arrived, decided, startSave(arrived))
     expect(latestOf(arrived)).toBe(decided)
   })
   it('leaves a newly fetched copy alone', () => {
@@ -184,13 +185,13 @@ describe('a bracket page that may be behind', () => {
     const arrived = structuredClone(fresh)
     const heard = vi.fn()
     const stop = watchSaved(arrived, heard)
-    keepSaved(arrived, decided)
+    keepSaved(arrived, decided, startSave(arrived))
     expect(heard).toHaveBeenCalledWith(decided)
     stop()
-    keepSaved(arrived, fresh)
+    keepSaved(arrived, fresh, startSave(arrived))
     expect(heard).toHaveBeenCalledTimes(1)
     expect(client).toContain('return watchSaved(initialBracket, setBracket)')
-    expect(client).toContain('keepSaved(initialBracket, out.bracket)')
+    expect(client).toContain('keepSaved(initialBracket, out.bracket, number)')
   })
   it('asks again if it was shown before, or the browser came back to it', () => {
     const arrived = structuredClone(fresh)
@@ -224,5 +225,63 @@ describe('the Report button', () => {
   it('says when it did not send, and stays usable', () => {
     expect(client).toMatch(/if \(await sendReport\([^\n]*\)\) setReported\(true\)\n\s*else setReportFailed\(true\)/)
     expect(client).toContain('That didn’t send. Try again.')
+  })
+})
+
+describe('answers that arrive out of order', () => {
+  const one = advanceTeam(fresh, 'left', 0, 0, fresh.left[0][0].top!)
+  const two = advanceTeam(one, 'left', 0, 1, one.left[0][1].top!)
+  it('never puts an older bracket over a newer one', () => {
+    const arrived = structuredClone(fresh), heard = vi.fn()
+    watchSaved(arrived, heard)
+    const slow = startSave(arrived), quick = startSave(arrived)
+    keepSaved(arrived, two, quick)
+    expect(keepSaved(arrived, one, slow)).toBe(false)
+    expect(latestOf(arrived)).toBe(two)
+    expect(heard.mock.calls).toEqual([[two]])
+  })
+  it('takes the slow answer when the newer pick was refused', () => {
+    const arrived = structuredClone(fresh)
+    const slow = startSave(arrived)
+    startSave(arrived) // refused: nothing kept
+    expect(keepSaved(arrived, one, slow)).toBe(true)
+    expect(latestOf(arrived)).toBe(one)
+  })
+  it('is what the page uses: a save is numbered before it is sent', () => {
+    expect(client).toMatch(/const number = startSave\(initialBracket\)\n\s*const out = await sendPick/)
+    expect(client).toMatch(/if \(out\.bracket && keepSaved\(initialBracket, out\.bracket, number\)\)/)
+  })
+})
+
+describe('the read on return from history', () => {
+  const one = advanceTeam(fresh, 'left', 0, 0, fresh.left[0][0].top!)
+  const two = advanceTeam(one, 'left', 0, 1, one.left[0][1].top!)
+  it('does not replace a pick saved while it was on its way', () => {
+    const arrived = structuredClone(fresh), shown = latestOf(arrived)
+    keepSaved(arrived, two, startSave(arrived))
+    keepRead(arrived, shown, one)
+    expect(latestOf(arrived)).toBe(two)
+  })
+  it('does not turn away a slower save that was still on its way', () => {
+    const arrived = structuredClone(fresh)
+    const slow = startSave(arrived)
+    keepRead(arrived, latestOf(arrived), one)
+    expect(latestOf(arrived)).toBe(one)
+    expect(keepSaved(arrived, two, slow)).toBe(true)
+  })
+  it('is what the page does with what it reads', () => {
+    expect(client).toContain('data => keepRead(initialBracket, shownNow, data), fetch)')
+  })
+})
+
+describe('a keyboard pick while the bracket changes under it', () => {
+  const pressed = {}, other = {}
+  it('keeps waiting while the pressed slot can still be picked', () => {
+    expect(settlePending({ el: pressed, at: 0 }, [pressed, other], 100)).toBe('wait')
+  })
+  it('moves on once it cannot, and gives up after 30 seconds', () => {
+    expect(settlePending({ el: pressed, at: 0 }, [other], 100)).toBe('move')
+    expect(settlePending({ el: pressed, at: 0 }, [pressed], 30_001)).toBe('drop')
+    expect(view).toContain('settlePending(pending, all, Date.now())')
   })
 })

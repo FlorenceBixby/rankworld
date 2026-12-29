@@ -7,8 +7,8 @@ import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
-  fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepSaved, latestOf, mayBeStale,
-  oneAtATime, sendReport, showAfter, watchSaved, withTimeLimit,
+  fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale,
+  oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -55,10 +55,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     const arrival = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
     if (!mayBeStale(initialBracket, arrival?.type)) return
     const shownNow = latestOf(initialBracket)
-    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => {
-      // A pick saved meanwhile is newer than this answer.
-      if (latestOf(initialBracket) === shownNow) keepSaved(initialBracket, data)
-    }, fetch)
+    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => keepRead(initialBracket, shownNow, data), fetch)
   }, [initialBracket, bracketId])
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
@@ -113,6 +110,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       setVoteMsg(null)
       setCanRetry(false)
       lastPick.current = pick
+      const number = startSave(initialBracket)
       const out = await sendPick({
         url: `/api/brackets/${bracketId}`,
         pick,
@@ -124,9 +122,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       if (out.kind === 'saved') {
         verifiedRef.current = true
         setVerified(true)
-        if (out.bracket) {
+        if (out.bracket && keepSaved(initialBracket, out.bracket, number)) {
           justDecided.current = !!out.bracket.champion
-          keepSaved(initialBracket, out.bracket)
           setBracket(out.bracket)
         }
         setVoteMsg(null)

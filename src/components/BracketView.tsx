@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { nextFocusTarget } from '@/lib/focus'
+import { nextFocusTarget, settlePending } from '@/lib/focus'
 import { announce } from '@/lib/pickui'
 import type { PickInput } from '@/lib/pickflow'
 import { finalistMatch, matchupLabel, nextMatchup, roundLabel } from '@/lib/bracket'
@@ -45,9 +45,10 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
     if (!pending || !root) return
     const slotsNow = () => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
     const all = slotsNow()
-    // Stale (failed pick), or the pressed slot is still pickable: nothing happened.
-    if (Date.now() - pending.at > 30000 || all.includes(pending.el)) { pendingFocus.current = null; return }
+    const step = settlePending(pending, all, Date.now())
+    if (step === 'wait') return
     pendingFocus.current = null
+    if (step === 'drop') return
     // Only rescue focus that was lost; never take it from something else.
     const active = document.activeElement
     if (active && active !== document.body && active !== pending.el) return

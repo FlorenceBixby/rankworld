@@ -78,13 +78,34 @@ export async function sendReport(url: string, fetchFn: typeof fetch): Promise<bo
 
 // Back and Forward can bring a page back with the data it first arrived with. What was saved after
 // that is kept here, by that data, so a newly fetched copy is never replaced.
-const savedSince = new WeakMap<BracketData, BracketData>()
+const savedSince = new WeakMap<BracketData, { data: BracketData; number: number }>()
+const started = new WeakMap<BracketData, number>()
 const watching = new WeakMap<BracketData, Set<(saved: BracketData) => void>>()
-export function keepSaved(arrived: BracketData, saved: BracketData): void {
-  savedSince.set(arrived, saved)
-  watching.get(arrived)?.forEach(on => on(saved))
+function keep(arrived: BracketData, data: BracketData, number: number): void {
+  savedSince.set(arrived, { data, number })
+  watching.get(arrived)?.forEach(on => on(data))
 }
-export function latestOf(arrived: BracketData): BracketData { return savedSince.get(arrived) ?? arrived }
+
+/** Numbers a save as it starts, so that answers arriving out of order can be told apart. */
+export function startSave(arrived: BracketData): number {
+  const number = (started.get(arrived) ?? 0) + 1
+  started.set(arrived, number)
+  return number
+}
+/** Keeps a save's answer unless a later save's answer is already kept. */
+export function keepSaved(arrived: BracketData, saved: BracketData, number: number): boolean {
+  if (number < (savedSince.get(arrived)?.number ?? 0)) return false
+  keep(arrived, saved, number)
+  return true
+}
+/**
+ * Keeps what a read brought, unless something was kept while it was on its way. A read is not a
+ * save: it takes no number, so a slower save still counts when it answers.
+ */
+export function keepRead(arrived: BracketData, shownWhenAsked: BracketData, read: BracketData): void {
+  if (latestOf(arrived) === shownWhenAsked) keep(arrived, read, savedSince.get(arrived)?.number ?? 0)
+}
+export function latestOf(arrived: BracketData): BracketData { return savedSince.get(arrived)?.data ?? arrived }
 
 /** Hears of saves for this data, also one that answers after the page was left and brought back. */
 export function watchSaved(arrived: BracketData, on: (saved: BracketData) => void): () => void {
