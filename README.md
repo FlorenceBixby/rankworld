@@ -40,8 +40,8 @@ npx playwright install chromium   # once
 npx playwright test -c e2e
 ```
 
-Neither depends on how the site is built. For another build of it, change `routes` in `src/__tests__/flows/site.ts`,
-and set `FLOW_URL` to its local address for the browser. Both stay on this computer.
+Neither depends on how the site is built. For another build of it, change `routes` in `src/__tests__/flows/site.ts`
+and `CREATE_PAGE` in `e2e/create-form.ts`, and set `FLOW_URL` to its local address for the browser. Both stay on this computer.
 
 ## Deploy to Cloudflare Pages
 

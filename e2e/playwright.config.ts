@@ -8,8 +8,9 @@ import { defineConfig, devices } from '@playwright/test'
 
 const given = process.env.FLOW_URL
 const url = given ?? 'http://127.0.0.1:8796'
-if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) {
-  throw new Error('FLOW_URL must be on this computer: these flows create brackets and make picks')
+const { host, hostname, port } = new URL(url)
+if (!['127.0.0.1', 'localhost'].includes(hostname) || !port) {
+  throw new Error('FLOW_URL must be on this computer, with a port: these flows create brackets and make picks')
 }
 
 // A new database for every run, kept out of git by .gitignore. No key is set, so the local site never
@@ -18,7 +19,7 @@ const state = '.wrangler/flow-tests'
 const serve = [
   `rm -rf ${state}`,
   `npx wrangler d1 migrations apply rankworld --local --persist-to ${state}`,
-  `npx wrangler pages dev --ip 127.0.0.1 --port ${new URL(url).port} --persist-to ${state} --binding TURNSTILE_SECRET_KEY= --show-interactive-dev-session=false`,
+  `npx wrangler pages dev --ip 127.0.0.1 --port ${port} --persist-to ${state} --binding TURNSTILE_SECRET_KEY= --show-interactive-dev-session=false`,
 ].join(' && ')
 
 export default defineConfig({
@@ -29,7 +30,12 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 20_000 },
   reporter: 'list',
-  use: { baseURL: url, trace: 'retain-on-failure' },
+  use: {
+    baseURL: url,
+    trace: 'retain-on-failure',
+    // The browser can find the site being tested and nothing else, not even through a redirect.
+    launchOptions: { args: [`--host-resolver-rules=MAP ${host} ${host}, MAP * ~NOTFOUND`] },
+  },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },

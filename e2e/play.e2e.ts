@@ -1,22 +1,33 @@
 // Everything is found the way a visitor finds it, by role and visible words, so a change of layout
 // or framework doesn't break these flows but a change in what the site does will.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import type { BracketData } from '../src/lib/types'
+import { createForm } from './create-form'
 
 const ITEMS = ['Pretzels', 'Popcorn', 'Nachos', 'Olives', 'Peanuts', 'Crackers', 'Hummus', 'Grapes']
 
 let trouble: string[] = []
-test.beforeEach(async ({ context, baseURL }) => {
-  trouble = []
-  // Nothing may leave this computer; a request that tries fails the test.
-  await context.route(url => url.origin !== baseURL && url.protocol.startsWith('http'), route => {
-    trouble.push(`tried to reach ${new URL(route.request().url()).host}`)
-    return route.abort()
+/** Notes every page error, failed response and request to another address; any of them fails the test. */
+async function watch(context: BrowserContext, baseURL: string) {
+  await context.route(url => url.origin !== baseURL && url.protocol.startsWith('http'), route => route.abort())
+  context.on('request', r => {
+    const { origin, protocol } = new URL(r.url())
+    if (origin !== baseURL && protocol.startsWith('http')) trouble.push(`tried to reach ${origin}`)
   })
   context.on('console', m => { if (m.type() === 'error') trouble.push(`console: ${m.text()}`) })
   context.on('weberror', e => trouble.push(`page error: ${e.error().message}`))
   context.on('response', r => { if (r.status() >= 400) trouble.push(`${r.status()} ${new URL(r.url()).pathname}`) })
-})
+}
+test.beforeEach(async ({ context, baseURL }) => { trouble = []; await watch(context, baseURL!) })
 test.afterEach(() => expect(trouble).toEqual([]))
+
+/** Requests made without a page. A redirect is an answer like any other here, never followed. */
+const read = (request: APIRequestContext, path: string) => request.get(path, { maxRedirects: 0 })
+async function create(request: APIRequestContext, title: string) {
+  const r = await request.post('/api/brackets', { data: { title, category: 'Food', size: 8, items: ITEMS }, maxRedirects: 0 })
+  expect(r.status()).toBe(201)
+  return await r.json() as { id: string; shareToken: string }
+}
 
 const slots = (page: Page) => page.getByRole('button', { name: /^Pick / })
 const slot = (page: Page, item: string) => page.getByRole('button', { name: `Pick ${item}`, exact: true })
@@ -37,9 +48,7 @@ async function pick(page: Page, item: string, over: string, open: number) {
 }
 
 test('play a bracket to its champion, reloading on the way', async ({ page, request }) => {
-  const made = await request.post('/api/brackets', { data: { title: 'Best snacks', category: 'Food', size: 8, items: ITEMS } })
-  expect(made.status()).toBe(201)
-  const { shareToken } = await made.json() as { shareToken: string }
+  const { shareToken } = await create(request, 'Best snacks')
 
   await open(page, '/browse')
   await page.getByRole('link', { name: /Best snacks/ }).first().click()
@@ -85,7 +94,7 @@ test('picks on a featured bracket stay with the visitor who made them', async ({
   await expect(slot(page, 'Up (2009)')).toHaveCount(0)
 
   const other = await browser.newContext({ baseURL })
-  await other.route(url => url.origin !== baseURL && url.protocol.startsWith('http'), route => route.abort())
+  await watch(other, baseURL!)
   const theirs = await other.newPage()
   await open(theirs, page.url())
   await expect(slots(theirs)).toHaveCount(8)
@@ -94,35 +103,58 @@ test('picks on a featured bracket stay with the visitor who made them', async ({
 })
 
 test('every form of a bracket’s address opens it, and an unknown one is a 404', async ({ request }) => {
-  const made = await request.post('/api/brackets', { data: { title: 'Best dips', category: 'Food', size: 8, items: ITEMS } })
-  const { id, shareToken } = await made.json() as { id: string; shareToken: string }
+  const { id, shareToken } = await create(request, 'Best dips')
   for (const address of [`best-dips-${shareToken}`, `an-older-title-${shareToken}`, shareToken, id]) {
-    const page = await request.get(`/b/${address}`)
+    const page = await read(request, `/b/${address}`)
     expect(page.status(), address).toBe(200)
     expect(await page.text(), address).toContain('Best dips')
   }
-  expect((await request.get('/b/nothing-here')).status()).toBe(404)
+  expect((await read(request, '/b/nothing-here')).status()).toBe(404)
 })
+
+/** Fills in the create page up to its last step, typing `items` in order. */
+async function fillIn(page: Page, title: string, category: string, items: string[]) {
+  await expect(page.getByRole('heading', { name: 'New bracket' })).toBeVisible()
+  await page.getByPlaceholder(/Best hip-hop albums/).fill(title)
+  const next = page.getByRole('button', { name: /Continue to Add Items/ })
+  await expect(next).toBeEnabled() // the page has taken in the title, so it hears clicks too
+  await page.getByRole('button', { name: new RegExp(`^${items.length} ?[A-Z]`) }).click()
+  await page.getByRole('button', { name: category, exact: true }).click()
+  await next.click()
+
+  const boxes = page.getByPlaceholder(/^Item \d+$/), review = page.getByRole('button', { name: /Review bracket/ })
+  await expect(boxes).toHaveCount(items.length)
+  for (const [i, item] of items.entries()) {
+    await expect(review).toBeDisabled()
+    await boxes.nth(i).fill(item)
+  }
+  await review.click()
+  await expect(page.getByRole('heading', { name: 'Review & create' })).toBeVisible()
+  for (const words of [title, category, `${items.length} items`, ...items]) await expect(page.getByText(words, { exact: true })).toBeVisible()
+}
 
 test('fill in a new bracket up to the last step', async ({ page }) => {
   await open(page, '/')
   await page.getByRole('link', { name: /create/i }).first().click()
-  await expect(page.getByRole('heading', { name: 'New bracket' })).toBeVisible()
-  await page.getByPlaceholder(/Best hip-hop albums/).fill('Best snacks')
-  await page.getByRole('button', { name: /^8 ?Quick/ }).click()
-  await page.getByRole('button', { name: 'Food', exact: true }).click()
-  await page.getByRole('button', { name: /Continue to Add Items/ }).click()
-
-  const boxes = page.getByPlaceholder(/^Item \d+$/)
-  await expect(boxes).toHaveCount(8)
-  for (const [i, item] of ITEMS.entries()) {
-    await expect(page.getByRole('button', { name: /Review bracket/ })).toBeDisabled()
-    await boxes.nth(i).fill(item)
-  }
-  await page.getByRole('button', { name: /Review bracket/ }).click()
-
-  await expect(page.getByRole('heading', { name: 'Review & create' })).toBeVisible()
-  for (const words of ['Best snacks', 'Food', '8 items', ...ITEMS]) await expect(page.getByText(words, { exact: true })).toBeVisible()
+  await fillIn(page, 'Best snacks', 'Food', ITEMS)
   // It stops here: creating waits for the human check, which these tests leave alone.
   await expect(page.getByRole('button', { name: /Create bracket/ })).toBeDisabled()
 })
+
+for (const size of [8, 16]) {
+  test(`what is typed on the create page is what gets saved (${size} items)`, async ({ page, context, request }) => {
+    const body = await createForm()
+    await context.route('**/create-form', route => route.fulfill({ contentType: 'text/html', body }))
+    const items = [...ITEMS, ...ITEMS.map(i => `${i} & “dip”`)].slice(0, size)
+    await open(page, '/create-form')
+    await fillIn(page, 'Best bar snacks', 'Sports', items)
+    await page.getByRole('button', { name: /Create bracket/ }).click()
+
+    // The new bracket's own page opens, with every item where it was typed.
+    await expect(page).toHaveURL(/\/b\/best-bar-snacks-[^/]{10}$/)
+    await expect(page.getByRole('heading', { name: 'Best bar snacks' })).toBeVisible()
+    const saved = (await (await read(request, `/api/brackets/${page.url().slice(-10)}`)).json() as { bracket: { data: BracketData } }).bracket.data
+    expect(saved).toMatchObject({ title: 'Best bar snacks', category: 'Sports', size })
+    expect([...saved.left[0], ...saved.right[0]].flatMap(m => [m.top!.name, m.bottom!.name])).toEqual(items)
+  })
+}
