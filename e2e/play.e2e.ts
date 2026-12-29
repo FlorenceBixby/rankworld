@@ -2,9 +2,11 @@
 // or framework doesn't break these flows but a change in what the site does will.
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 import type { BracketData } from '../src/lib/types'
-import { createForm } from './create-form'
+import { ANSWER, createForm } from './create-form'
 
 const ITEMS = ['Pretzels', 'Popcorn', 'Nachos', 'Olives', 'Peanuts', 'Crackers', 'Hummus', 'Grapes']
+
+const BREAKFAST = 'GDTXcw2gF6DQ' // Best Breakfast Foods
 
 let trouble: string[] = []
 /** Notes every page error, failed response and request to another address; any of them fails the test. */
@@ -102,14 +104,54 @@ test('picks on a featured bracket stay with the visitor who made them', async ({
   await other.close()
 })
 
-test('every form of a bracket’s address opens it, and an unknown one is a 404', async ({ request }) => {
-  const { id, shareToken } = await create(request, 'Best dips')
-  for (const address of [`best-dips-${shareToken}`, `an-older-title-${shareToken}`, shareToken, id]) {
-    const page = await read(request, `/b/${address}`)
-    expect(page.status(), address).toBe(200)
-    expect(await page.text(), address).toContain('Best dips')
+test('a visit that has ended still shows its picks', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'rw_session', value: 'a-visit-that-has-ended', url: baseURL }]) // from seed.sql
+  await open(page, '/browse')
+  await page.getByRole('link', { name: /Best Animated Movies of All Time/ }).click()
+  // Two first-round picks closed two matchups and opened the next one.
+  await expect(slots(page)).toHaveCount(6)
+  const [one, two] = ['Spider-Man: Into the Spider-Verse (2018)', 'WALL-E (2008)']
+  await expect(slot(page, one)).toBeVisible()
+  await expect(slot(page, two)).toBeVisible()
+  await expect(slot(page, 'Spirited Away (2001)')).toHaveCount(0)
+  await open(page)
+  await expect(slots(page)).toHaveCount(6)
+  await expect(slot(page, one)).toBeVisible()
+})
+
+test('every form of a bracket’s address opens it, on the list or not, and an unknown one is a 404', async ({ page, request }) => {
+  // From seed.sql: a bracket that is off the list.
+  const [id, shareToken] = ['QuietSnacks1', 'quiet-tk_1']
+  for (const address of [`quiet-snacks-${shareToken}`, `an-older-title-${shareToken}`, shareToken, id]) {
+    const answer = await read(request, `/b/${address}`)
+    expect(answer.status(), address).toBe(200)
+    expect(await answer.text(), address).toContain('Quiet snacks')
   }
   expect((await read(request, '/b/nothing-here')).status()).toBe(404)
+
+  await open(page, '/browse')
+  await expect(page.getByRole('link', { name: /Best Animated Movies/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Quiet snacks/ })).toHaveCount(0)
+  await open(page, `/b/${shareToken}`)
+  await expect(page.getByRole('heading', { name: 'Quiet snacks' })).toBeVisible()
+  await expect(slots(page)).toHaveCount(8)
+})
+
+test('the Report button sends a report, once', async ({ page, request }) => {
+  await open(page, '/browse')
+  await page.getByRole('link', { name: /Best Breakfast Foods/ }).click()
+  const button = page.getByRole('button', { name: /^Report/ })
+  await expect(button).toHaveText('Report')
+  const sent: (string | null)[] = []
+  page.on('request', r => { if (r.method() === 'POST') sent.push(`${new URL(r.url()).pathname} ${r.postData()}`) })
+  const [answer] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/report')), button.click()])
+  expect(await answer.json()).toMatchObject({ ok: true })
+  await expect(button).toHaveText('Reported')
+  await button.click()
+  const path = `/api/brackets/${BREAKFAST}/report`
+  expect(sent).toEqual([`${path} {"reason":"other"}`])
+  // The site has it: the same network is told so.
+  expect(await (await request.post(path, { data: { reason: 'other' }, maxRedirects: 0 })).json()).toEqual({ ok: true, duplicate: true })
 })
 
 /** Fills in the create page up to its last step, typing `items` in order. */
@@ -141,20 +183,56 @@ test('fill in a new bracket up to the last step', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Create bracket/ })).toBeDisabled()
 })
 
-for (const size of [8, 16]) {
-  test(`what is typed on the create page is what gets saved (${size} items)`, async ({ page, context, request }) => {
-    const body = await createForm()
-    await context.route('**/create-form', route => route.fulfill({ contentType: 'text/html', body }))
-    const items = [...ITEMS, ...ITEMS.map(i => `${i} & “dip”`)].slice(0, size)
-    await open(page, '/create-form')
-    await fillIn(page, 'Best bar snacks', 'Sports', items)
-    await page.getByRole('button', { name: /Create bracket/ }).click()
-
-    // The new bracket's own page opens, with every item where it was typed.
-    await expect(page).toHaveURL(/\/b\/best-bar-snacks-[^/]{10}$/)
-    await expect(page.getByRole('heading', { name: 'Best bar snacks' })).toBeVisible()
-    const saved = (await (await read(request, `/api/brackets/${page.url().slice(-10)}`)).json() as { bracket: { data: BracketData } }).bracket.data
-    expect(saved).toMatchObject({ title: 'Best bar snacks', category: 'Sports', size })
-    expect([...saved.left[0], ...saved.right[0]].flatMap(m => [m.top!.name, m.bottom!.name])).toEqual(items)
-  })
+/** Opens the create page's own code, with the stand-in for the human check (see create-form.ts). */
+async function openForm(page: Page) {
+  const body = await createForm()
+  await page.context().route('**/create-form', route => route.fulfill({ contentType: 'text/html', body }))
+  await open(page, '/create-form')
 }
+
+/** Presses Create and returns what the page sent. */
+async function press(page: Page) {
+  const [sent] = await Promise.all([
+    page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/brackets'),
+    page.getByRole('button', { name: /Create bracket/ }).click(),
+  ])
+  return sent.postDataJSON() as unknown
+}
+
+/** The new bracket's own page opens, and the site has every item where it was typed. */
+async function expectSaved(page: Page, request: APIRequestContext, title: string, category: string, items: string[]) {
+  await expect(page).toHaveURL(new RegExp(`/b/${title.toLowerCase().replaceAll(' ', '-')}-[^/]{10}$`))
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  const saved = (await (await read(request, `/api/brackets/${page.url().slice(-10)}`)).json() as { bracket: { data: BracketData } }).bracket.data
+  expect(saved).toMatchObject({ title, category, size: items.length })
+  expect([...saved.left[0], ...saved.right[0]].flatMap(m => [m.top!.name, m.bottom!.name])).toEqual(items)
+}
+
+test('what is typed on the create page is what gets sent and saved', async ({ page, request }) => {
+  const items = [...ITEMS, ...ITEMS.map(i => `${i} & “dip”`)]
+  await openForm(page)
+  await fillIn(page, 'Best bar snacks', 'Sports', items)
+  // The human check's answer goes along, or the site would refuse the bracket.
+  expect(await press(page)).toEqual({ title: 'Best bar snacks', category: 'Sports', size: 16, items, turnstileToken: ANSWER })
+  await expectSaved(page, request, 'Best bar snacks', 'Sports', items)
+})
+
+test('a bracket the site refuses says why, keeps what was typed, and can be fixed', async ({ page, request }) => {
+  const long = 'x'.repeat(81), items = [...ITEMS.slice(0, 7), long]
+  await openForm(page)
+  await fillIn(page, 'Best odd snacks', 'Food', items)
+  await press(page)
+  await expect(page.getByText(/Each item must be 1–80 characters/)).toBeVisible()
+  await expect(page).toHaveURL(/\/create-form$/)
+  await expect(page.getByText(long, { exact: true })).toBeVisible()
+  // The refusal is the only trouble so far, and an expected one.
+  expect(trouble.filter(t => !/^400 \/api\/brackets$|^console: .*status of 400/.test(t))).toEqual([])
+  expect(trouble).toContain('400 /api/brackets')
+  trouble = []
+
+  await page.getByRole('button', { name: /Back/ }).click()
+  await page.getByPlaceholder('Item 8').fill('Grapes')
+  await page.getByRole('button', { name: /Review bracket/ }).click()
+  await press(page)
+  await expectSaved(page, request, 'Best odd snacks', 'Food', ITEMS)
+})

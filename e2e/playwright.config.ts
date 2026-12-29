@@ -4,6 +4,7 @@
 //   npx playwright test -c e2e
 //
 // To run the same flows against another local copy: FLOW_URL=http://127.0.0.1:5173 npx playwright test -c e2e
+// Its database needs the migrations and then e2e/seed.sql, and starts new for each run.
 import { defineConfig, devices } from '@playwright/test'
 
 const given = process.env.FLOW_URL
@@ -19,6 +20,7 @@ const state = '.wrangler/flow-tests'
 const serve = [
   `rm -rf ${state}`,
   `npx wrangler d1 migrations apply rankworld --local --persist-to ${state}`,
+  `npx wrangler d1 execute rankworld --local --persist-to ${state} --file e2e/seed.sql`,
   `npx wrangler pages dev --ip 127.0.0.1 --port ${port} --persist-to ${state} --binding TURNSTILE_SECRET_KEY= --show-interactive-dev-session=false`,
 ].join(' && ')
 

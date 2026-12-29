@@ -357,12 +357,17 @@ describe('cookies', () => {
     await play(who, FEATURED, new Sheet(items), mixed, [['left', 0, 0], ['left', 0, 1]])
     site.sql('UPDATE sessions SET expires_at = ?', Math.floor(Date.now() / 1000) - 1)
     const old = new Map(who.cookies), votes = saved('votes')
+    // Reloading still shows what was picked.
+    const kept = new Sheet(items)
+    for (const i of [0, 1]) kept.mark('left', 0, i, start.left[0][i][mixed('left', 0, i) ? 'bottom' : 'top']!.name)
+    expect(seen(await who.open(FEATURED))).toEqual(drawn(kept))
 
     const winner = start.right[0][0].top
     const asked = await who.pick(FEATURED, 'right', 0, 0, winner)
     expect(asked.status).toBe(403)
     expect(asked.body.code).toBe('captcha_required')
     expect(saved('votes')).toBe(votes)
+    expect(seen(await who.open(FEATURED))).toEqual(drawn(kept))
 
     const again = await who.pick(FEATURED, 'right', 0, 0, winner, { turnstileToken: HUMAN })
     expect(again.status).toBe(200)
@@ -626,8 +631,28 @@ describe('limits', () => {
     expect((await report(FEATURED)).status).toBe(200)
   })
 
+  it('a second report from the same network or the same visitor isn’t counted', async () => {
+    const report = async (who: Visitor) => (await who.call('POST', `/api/brackets/${FEATURED}/report`, { reason: 'spam' })).body
+    const one = new Visitor('10.7.7.7')
+    expect(await report(one)).toEqual({ ok: true })
+    // Someone else at the same address, who has no cookie.
+    expect(await report(new Visitor('10.7.7.7'))).toEqual({ ok: true, duplicate: true })
+    // The first visitor, now somewhere else.
+    const moved = new Visitor('10.8.8.8')
+    moved.cookies = new Map(one.cookies)
+    expect(await report(moved)).toEqual({ ok: true, duplicate: true })
+    expect(saved('reports')).toBe(1)
+    // IPv6 addresses of one site count as one network.
+    expect(await report(new Visitor('2001:db8:1:1::1'))).toEqual({ ok: true })
+    expect(await report(new Visitor('2001:db8:1:2::1'))).toEqual({ ok: true, duplicate: true })
+    expect(await report(new Visitor('2001:db8:2:1::1'))).toEqual({ ok: true })
+    expect(saved('reports')).toBe(3)
+  })
+
   it('five people reporting a bracket takes it off the list; one person counts once', async () => {
-    const { id } = await made(new Visitor(), names(8))
+    const maker = new Visitor(), { id, shareToken } = await made(maker, names(8))
+    const sheet = new Sheet(names(8))
+    await play(maker, id, sheet, mixed, sheet.matchups().slice(0, 2))
     const listed = async () => (await new Visitor().list()).some(b => b.id === id)
     const report = (who: Visitor) => who.call('POST', `/api/brackets/${id}/report`, { reason: 'spam' })
     const one = new Visitor()
@@ -637,5 +662,10 @@ describe('limits', () => {
     expect(await listed()).toBe(true)
     await report(new Visitor())
     expect(await listed()).toBe(false)
+    // Its address still opens it, for its maker and for anyone else, and it plays on.
+    for (const who of [maker, new Visitor()]) {
+      for (const key of [id, shareToken]) expect(seen(await who.open(key))).toEqual(drawn(sheet))
+    }
+    await play(maker, id, sheet, mixed, sheet.matchups().slice(2))
   })
 })

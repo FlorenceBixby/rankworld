@@ -32,7 +32,7 @@ npx wrangler d1 execute rankworld --local --file=migrations/0001_init.sql
 Two sets of tests play the site from start to finish, the way a visitor does:
 
 - `src/__tests__/flows.test.ts` plays the API against a real local database. It runs with `npm test`.
-- `e2e/` plays a bracket in a real browser, phone and desktop size, against a local copy of the site:
+- `e2e/` plays the site in a real browser, phone and desktop size:
 
 ```bash
 npm run pages:build:preview
@@ -40,8 +40,24 @@ npx playwright install chromium   # once
 npx playwright test -c e2e
 ```
 
-Neither depends on how the site is built. For another build of it, change `routes` in `src/__tests__/flows/site.ts`
-and `CREATE_PAGE` in `e2e/create-form.ts`, and set `FLOW_URL` to its local address for the browser. Both stay on this computer.
+Most browser tests use a local copy of the built site. The two that press **Create bracket** can't: on the built page that
+button waits for the human check, which the tests leave alone. They bundle the create page's own source instead, with
+stand-ins for the human check, the link and the router (`e2e/create-form.ts`), and send the bracket to the local site.
+So nothing here covers:
+
+- the real human check, or whether the site accepts its answer (the page is only checked to send the answer along);
+- how the create page looks in those two tests: they load no layout and no CSS;
+- `next/link` and the router's own navigation from the create page after a save;
+- the create page's last step in the production bundle.
+
+For another build of the site:
+
+- change `routes` in `src/__tests__/flows/site.ts`;
+- change `CREATE_PAGE` in `e2e/create-form.ts`, and `STAND_INS` with it: a React Router page brings in its link and router from
+  `react-router`, and the human check perhaps from another path, so each needs its own stand-in;
+- set `FLOW_URL` to its local address, with a new database that has the migrations and then `e2e/seed.sql`.
+
+Both sets stay on this computer.
 
 ## Deploy to Cloudflare Pages
 

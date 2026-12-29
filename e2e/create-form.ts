@@ -7,10 +7,13 @@ const ROOT = path.resolve(__dirname, '..')
 /** Where the create page's code is. Change this when the page moves. */
 const CREATE_PAGE = path.join(ROOT, 'app/create/page.tsx')
 
+/** What the stand-in for the human check answers. */
+export const ANSWER = 'stand-in'
+
 const STAND_INS: Record<string, string> = {
   'human-check': `
     import { useEffect } from 'react'
-    export default function StandIn({ onVerify }) { useEffect(() => { onVerify('stand-in') }, []); return null }`,
+    export default function StandIn({ onVerify }) { useEffect(() => { onVerify(${JSON.stringify(ANSWER)}) }, []); return null }`,
   'next/navigation': `export const useRouter = () => ({ push: to => location.assign(to) })`,
   'next/link': `import { createElement } from 'react'; export default props => createElement('a', props)`,
   'create-form': `
