@@ -39,21 +39,40 @@ CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-writ
 **Restore into a NEW database (does not touch live data):**
 
 ```bash
+# Start in the repo root. Use a new empty folder outside the repo every time.
+W="$PWD/node_modules/.bin/wrangler"
+DIR=$(mktemp -d) && cd "$DIR"
 export CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w)
-# 1. Download the day you want
-npx wrangler r2 object get rankworld-backups/backup/2026-12-23.sql --remote --file=restore.sql
-# 2. Make an empty database and load the file into it
-npx wrangler d1 create rankworld-restore-test
-npx wrangler d1 execute rankworld-restore-test --remote --file=restore.sql
-# 3. Compare row counts with the counts in status.json (or the last line of restore.sql)
-for t in brackets sessions votes reports; do
-  npx wrangler d1 execute rankworld-restore-test --remote --command "SELECT '$t' AS t, COUNT(*) AS n FROM $t"
+
+# 1. Read status.json. Its "key" names the newest backup.
+"$W" r2 object get rankworld-backups/status.json --remote --pipe
+KEY=backup/YYYY-MM-DD.sql   # the "key" from status.json, or an older day
+"$W" r2 object get "rankworld-backups/$KEY" --remote --file=restore.sql
+shasum -a 256 restore.sql   # for the newest backup, must equal "sha256" in status.json
+
+# 2. Load it into an empty LOCAL database
+printf '%s\n' 'name = "restore-test"' 'compatibility_date = "2024-09-23"' '[[d1_databases]]' \
+  'binding = "DB"' 'database_name = "restore-test"' 'database_id = "00000000-0000-0000-0000-000000000000"' > wrangler.toml
+"$W" d1 execute restore-test --local --file=restore.sql
+
+# 3. Compare row counts with the last line of restore.sql (and "counts" in status.json for the newest backup)
+for t in brackets sessions votes reports d1_migrations; do
+  "$W" d1 execute restore-test --local --command "SELECT '$t' AS t, COUNT(*) AS n FROM $t"
 done
-# 4. To go live: point the `DB` binding at the new database in the Pages project, or load the file into a
-#    wiped live database. Either overwrites live data: needs Burke's yes. Delete the test database when done.
+
+# 4. Only to go live (needs Burke's yes): load the file into a new remote database
+"$W" d1 create rankworld-restore-test
+"$W" d1 execute rankworld-restore-test --remote --file=restore.sql
+#    Then point the `DB` binding at it in the Pages project, or load the file into a wiped live database.
+#    Either overwrites live data. Delete the test database when done.
+
+# 5. Delete the folder, with its downloaded file and local database
+echo "$DIR"                 # then delete that folder by its full path
 ```
 
-The file is plain SQL: CREATE TABLE, one INSERT per row, then indexes. Newlines in text are written as `char(10)` so every statement is one line. It contains session tokens, so keep downloaded copies out of git and delete them after use.
+The file is plain SQL: CREATE TABLE, one INSERT per row, then indexes. Newlines in text are written as `char(10)` so every statement is one line. It holds private data, so keep downloaded copies out of git and delete them after use.
+
+`d1_migrations` lists 0001 to 0003 only, though the featured brackets from 0004 and 0005 are in the data. Don't run `wrangler d1 migrations apply` on a restored copy.
 
 ## Restore rehearsal: 2026-12-23 (passed)
 
@@ -76,15 +95,7 @@ Time Travel restore has not been exercised on production; `info` was checked, `r
 
 ## Restore rehearsal: 2026-12-29, from a nightly file (passed)
 
-The file the deployed Worker wrote on 2026-12-29 was downloaded, loaded into an empty LOCAL database and compared with production. About 1 minute in all; the download and the load took a few seconds each. Its SHA-256 matched `status.json`. Row counts matched (brackets 10, sessions 1, votes 1, reports 0, `d1_migrations` 3), and one bracket's picks read back correctly. The steps for a new remote database were not run.
-
-Wrong or missing in the steps under "2. Nightly backup":
-
-- Step 1 names an old day. Use the `key` in `status.json`, and check the file's SHA-256 against `sha256` there (`shasum -a 256 restore.sql`).
-- Download to a folder outside the repo: the file contains session tokens. Delete it when done.
-- There are no steps for a local database. In an empty folder, write a `wrangler.toml` with `name`, `compatibility_date` and one `[[d1_databases]]` entry (`binding = "DB"`, any `database_name`, `database_id` all zeros). There, run `wrangler d1 execute <database_name> --local --file=<path to the file>`.
-- Step 3 leaves out `d1_migrations`.
-- `d1_migrations` lists 0001 to 0003 only, though the featured brackets from 0004 and 0005 are in the data. Don't run `wrangler d1 migrations apply` on a restored copy.
+The file the deployed Worker wrote on 2026-12-29 was downloaded, loaded into an empty LOCAL database and compared with production. About 1 minute in all; the download and the load took a few seconds each. Its SHA-256 matched `status.json`. Row counts matched in every table, and one bracket's picks read back correctly. The steps for a new remote database were not run.
 
 ## 3. Hand copy before risky work
 
