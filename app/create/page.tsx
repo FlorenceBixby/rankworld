@@ -6,6 +6,7 @@ import Turnstile from '@/components/Turnstile'
 import PageHead from '@/components/PageHead'
 import { CATEGORIES } from '@/lib/categories'
 import { bracketPath } from '@/lib/slug'
+import { sendCreate } from '@/lib/createflow'
 
 type Step = 'setup' | 'items' | 'review'
 type BracketSize = 8 | 16 | 32 | 64
@@ -19,6 +20,12 @@ const SIZE_INFO: Record<BracketSize, { label: string; note: string }> = {
 
 export default function CreatePage() {
   const router = useRouter()
+  // A save can outlast the page (Back while it is on its way). Only a page still there moves on.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
   const [step, setStep] = useState<Step>('setup')
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('Other')
@@ -56,19 +63,12 @@ export default function CreatePage() {
     setSubmitting(true)
     setError(null)
     try {
-      const res = await fetch('/api/brackets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title.trim(), category, size, items: items.map(i => i.trim()), turnstileToken: tsToken }),
-      })
-      if (!res.ok) {
-        const body = await res.json() as { error?: string }
-        throw new Error(body.error ?? 'Server error')
-      }
-      const { shareToken } = await res.json() as { shareToken: string }
-      router.push(bracketPath(title.trim(), shareToken))
+      const shareToken = await sendCreate(
+        { title: title.trim(), category, size, items: items.map(i => i.trim()), turnstileToken: tsToken },
+        () => setTsToken(null), fetch)
+      if (here.current) router.push(bracketPath(title.trim(), shareToken))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong')
+      setError((e as Error).message)
       setSubmitting(false)
     }
   }
@@ -124,7 +124,7 @@ export default function CreatePage() {
                 submitting={submitting} error={error}
                 tsToken={tsToken}
                 onTsVerify={setTsToken}
-                onBack={() => setStep('items')}
+                onBack={() => { setError(null); setStep('items') }}
                 onSubmit={submit}
               />
             </div>
@@ -339,11 +339,40 @@ function ItemsStep({ size, items, updateItem, filledCount, onBack, onNext, canNe
 
 // ── Review step ───────────────────────────────────────────────────────────────
 
-function ReviewStep({ title, category, size, items, submitting, error, tsToken, onTsVerify, onBack, onSubmit }: {
+function ReviewStep({ title, category, size, items, submitting, error: message, tsToken, onTsVerify, onBack, onSubmit }: {
   title: string; category: string; size: BracketSize; items: string[]
   submitting: boolean; error: string | null; tsToken: string | null
   onTsVerify: (t: string) => void; onBack: () => void; onSubmit: () => void
 }) {
+  // A failed save drops the check, which turns Create off until a new one is done. Focus that was
+  // on it would be lost, so it goes to Back, next to Create and the check.
+  const backRef = useRef<HTMLButtonElement>(null)
+  // The check did not load or finish: failedKey is the load that said so. A new key loads it afresh.
+  // Create stays off until it passes. The message and its button stay put while it reloads.
+  const [failedKey, setFailedKey] = useState<number | null>(null)
+  const [reloading, setReloading] = useState(false)
+  const [checkKey, setCheckKey] = useState(0)
+  const retryRef = useRef<HTMLButtonElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const tryCheckAgain = () => {
+    if (reloading) return
+    setReloading(true)
+    setCheckKey(k => k + 1)
+  }
+  // Try again goes away with the pass. Its focus moves to the row below, where a late press does nothing.
+  const checkPassed = (t: string) => {
+    if (document.activeElement === retryRef.current) actionsRef.current?.focus()
+    setFailedKey(null); setReloading(false); onTsVerify(t)
+  }
+  useEffect(() => {
+    const on = document.activeElement as HTMLButtonElement | null
+    if (message && (!on || on === document.body || on.disabled)) backRef.current?.focus()
+  }, [message])
+  // Browse, where a message names it, is a link to a new tab, so what was typed stays here.
+  const error = message && message.split(/(Browse)/).map((part, i) => part === 'Browse'
+    ? <a key={i} href="/browse" target="_blank" rel="noopener" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>Browse</a>
+    : part)
+
   return (
     <div>
       <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 8 }}>Review & create</h1>
@@ -378,15 +407,39 @@ function ReviewStep({ title, category, size, items, submitting, error, tsToken, 
       </div>
 
       {error && (
-        <div style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 4, fontSize: 13, color: '#f87171', marginBottom: 16 }}>
+        <div role="alert" style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 4, fontSize: 13, color: '#b91c1c', marginBottom: 16 }}>
           {error}
         </div>
       )}
 
-      {!tsToken && <div style={{ marginBottom: 16 }}><Turnstile onVerify={onTsVerify} onExpire={() => onTsVerify('')} /></div>}
+      {!tsToken && (
+        <div style={{ marginBottom: 16 }}>
+          {failedKey !== null && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 13, color: 'var(--text2)' }}>
+              {/* A new key for each load that fails, so it is read out again. */}
+              <span key={failedKey} role="alert">The human check didn’t load or finish. Check your connection or ad blocker, then try again.</span>
+              <button
+                ref={retryRef}
+                type="button"
+                aria-disabled={reloading || undefined}
+                onClick={tryCheckAgain}
+                style={{ padding: '4px 14px', minHeight: 44, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: reloading ? 'progress' : 'pointer', opacity: reloading ? 0.5 : 1 }}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          <Turnstile
+            key={checkKey}
+            onVerify={checkPassed}
+            onExpire={() => onTsVerify('')}
+            onError={() => { setFailedKey(checkKey); setReloading(false) }}
+          />
+        </div>
+      )}
 
-      <div style={{ display: 'flex', gap: 12 }}>
-        <button onClick={onBack}
+      <div ref={actionsRef} tabIndex={-1} style={{ display: 'flex', gap: 12 }}>
+        <button ref={backRef} onClick={onBack}
           style={{ padding: '12px 24px', fontSize: 13, color: 'var(--text2)', background: 'none', border: '1px solid var(--border2)', borderRadius: 4, cursor: 'pointer' }}>
           ← Back
         </button>

@@ -10,6 +10,8 @@ import { parseBody } from '@/lib/request'
 import { getCrowdStats } from '@/lib/crowd'
 
 const BODY_LIMIT = 32_768
+/** How often one pick is tried when others are saving picks on the same shared bracket. */
+const SAVE_TRIES = 5
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const env = getRequestContext().env as unknown as Env
@@ -98,26 +100,41 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     'SELECT winner_id FROM votes WHERE bracket_id = ? AND session = ? AND side = ? AND round = ? AND match_idx = ?'
   ).bind(id, token, side, round, matchIdx).first() as { winner_id: string } | null
 
-  const row = await env.DB.prepare('SELECT * FROM brackets WHERE id = ?').bind(id).first() as BracketRow | null
-  if (!row) return Response.json({ error: 'Not found' }, { status: 404 })
-
-  let data: BracketData
-  try { data = JSON.parse(row.data) }
-  catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
-
-  const featured = row.owner_session === 'featured'
-  const base = data
-  if (featured) {
-    const { results } = await env.DB.prepare(
-      'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
-    ).bind(id, token).all()
-    data = replayPicks(data, results ?? [])
-  }
-
-  let updated = advanceTeam(data, side as 'left' | 'right' | 'finals', round, matchIdx, winner)
-  if (updated === data) return Response.json({ error: 'Invalid pick' }, { status: 400 })
-
   const now = Math.floor(Date.now() / 1000)
+  let featured: boolean, base: BracketData, updated: BracketData
+  for (let tries = 1; ; tries++) {
+    const row = await env.DB.prepare('SELECT * FROM brackets WHERE id = ?').bind(id).first() as BracketRow | null
+    if (!row) return Response.json({ error: 'Not found' }, { status: 404 })
+
+    let data: BracketData
+    try { data = JSON.parse(row.data) }
+    catch { return Response.json({ error: 'Corrupt bracket data' }, { status: 500 }) }
+
+    featured = row.owner_session === 'featured'
+    base = data
+    if (featured) {
+      const { results } = await env.DB.prepare(
+        'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
+      ).bind(id, token).all()
+      data = replayPicks(data, results ?? [])
+    }
+
+    updated = advanceTeam(data, side as 'left' | 'right' | 'finals', round, matchIdx, winner)
+    if (updated === data) return Response.json({ error: 'Invalid pick' }, { status: 400 })
+
+    // Featured brackets stay pristine; the visitor's picks live only in votes.
+    if (featured) break
+
+    // Everyone fills in the same copy of a shared bracket. Save only if it is still as it was read;
+    // if someone else saved first, make the pick again on their version.
+    const saved = await env.DB.prepare('UPDATE brackets SET data = ?, updated_at = ? WHERE id = ? AND data = ? RETURNING id')
+      .bind(JSON.stringify(updated), now, id, row.data)
+      .first()
+    if (saved) break
+    if (tries === SAVE_TRIES) {
+      return Response.json({ error: 'Others are picking right now. Try again.' }, { status: 409 })
+    }
+  }
 
   // Record vote (upsert — session can change their pick)
   await env.DB.prepare(
@@ -130,13 +147,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       'SELECT side, round, match_idx, winner_id FROM votes WHERE bracket_id = ? AND session = ?'
     ).bind(id, token).all()
     updated = replayPicks(base, results ?? [])
-  }
-
-  // Featured brackets stay pristine; the visitor's picks live only in votes.
-  if (!featured) {
-    await env.DB.prepare('UPDATE brackets SET data = ?, updated_at = ? WHERE id = ?')
-      .bind(JSON.stringify(updated), now, id)
-      .run()
   }
 
   const headers = new Headers({ 'Content-Type': 'application/json' })

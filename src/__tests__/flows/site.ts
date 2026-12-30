@@ -1,0 +1,81 @@
+// Runs the site's API inside the test: a plain Request goes in, a plain Response comes out.
+// flows.test.ts knows nothing about how the site is built. To run it against another build of the
+// site, change only `routes` below, for example to `req => worker.fetch(req, env, ctx)`.
+import { vi } from 'vitest'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+// node:sqlite, loaded at runtime (same reason as backup.test.ts).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { DatabaseSync } = (process as any).getBuiltinModule('node:sqlite')
+
+/** The human check says yes to this answer and no to every other one. */
+export const HUMAN = 'a-person'
+const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+const h = vi.hoisted(() => ({ env: {} as Record<string, unknown> }))
+vi.mock('@cloudflare/next-on-pages', () => ({ getRequestContext: () => ({ env: h.env }) }))
+
+type Handler = (req: Request, ctx: { params: Promise<{ id: string }> }) => Promise<Response>
+type Route = Record<string, unknown>
+
+async function routes(): Promise<(req: Request) => Promise<Response>> {
+  const table: [RegExp, Route][] = [
+    [/^\/api\/brackets$/, await import('../../../app/api/brackets/route')],
+    [/^\/api\/brackets\/([^/]+)$/, await import('../../../app/api/brackets/[id]/route')],
+    [/^\/api\/brackets\/([^/]+)\/report$/, await import('../../../app/api/brackets/[id]/report/route')],
+  ]
+  return async req => {
+    const { pathname } = new URL(req.url)
+    for (const [pattern, route] of table) {
+      const found = pattern.exec(pathname)
+      if (!found) continue
+      const handler = route[req.method] as Handler | undefined
+      if (!handler) return new Response(null, { status: 405 })
+      return handler(req, { params: Promise.resolve({ id: decodeURIComponent(found[1] ?? '') }) })
+    }
+    return new Response('Not found', { status: 404 })
+  }
+}
+
+export interface Site {
+  send: (req: Request) => Promise<Response>
+  /** Reads or changes the database directly, for what a visitor can't do (such as letting time pass). */
+  sql: (query: string, ...values: (string | number)[]) => Record<string, unknown>[]
+  /** How often the human check was asked. */
+  checks: () => number
+  /** Addresses outside the site that something tried to reach. Always empty in a good run. */
+  strays: string[]
+}
+
+/** A new site with an empty memory and its own database, built from every migration. */
+export async function openSite(): Promise<Site> {
+  vi.resetModules()
+  const db = new DatabaseSync(':memory:')
+  const dir = join(process.cwd(), 'migrations')
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(join(dir, f), 'utf8'))
+
+  const statement = (sql: string, args: unknown[] = []) => ({
+    bind: (...a: unknown[]) => statement(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => db.prepare(sql).run(...args),
+  })
+  h.env.DB = { prepare: (sql: string) => statement(sql) }
+  h.env.TURNSTILE_SECRET_KEY = 'made-up-for-tests'
+
+  // Nothing leaves this process: the human check is answered here and any other address is an error.
+  let checks = 0
+  const strays: string[] = []
+  vi.stubGlobal('fetch', async (to: string | URL | Request, init?: RequestInit) => {
+    const url = to instanceof Request ? to.url : String(to)
+    if (url !== CHECK) {
+      strays.push(url)
+      throw new Error(`the tests must not reach ${url}`)
+    }
+    checks++
+    return Response.json({ success: new URLSearchParams(String(init?.body)).get('response') === HUMAN })
+  })
+
+  return { send: await routes(), sql: (query, ...values) => db.prepare(query).all(...values), checks: () => checks, strays }
+}

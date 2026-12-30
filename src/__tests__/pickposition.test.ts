@@ -36,6 +36,8 @@ function fakeDb(bracket: BracketData, owner: string, votes: StoredPick[] = []) {
           else votes.push({ side, round, match_idx, winner_id })
           return {}
         },
+        // Saving a bracket answers with the row it saved.
+        ...(sql.startsWith('UPDATE brackets') ? { first: async () => { row.data = a[0] as string; return { id: row.id } } } : {}),
       }),
     }),
   }
