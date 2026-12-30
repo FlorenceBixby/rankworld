@@ -7,8 +7,8 @@ import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
-  fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale,
-  oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
+  endSave, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale,
+  oneAtATime, readAfterBurst, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -73,6 +73,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
   // Set when a pick made here decides the bracket, not when a decided one is opened.
   const justDecided = useRef(false)
+  // A champion that a read brought, so that it is said too.
+  const [newChampion, setNewChampion] = useState<Team | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   // The last pick is made far below the panel and leaves no slot to focus. This
   // runs after BracketView's own focus effect, so it has the last word.
@@ -108,6 +110,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       done: () => { setSaving(null); setBusyMsg('') },
     }, async () => {
       setVoteMsg(null)
+      setNewChampion(null)
       setCanRetry(false)
       lastPick.current = pick
       const number = startSave(initialBracket)
@@ -134,6 +137,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         setVoteMsg(out.message)
         setCanRetry(out.retryable)
       }
+      endSave(initialBracket)
     })
   }, [bracketId, waitForToken, initialBracket])
 
@@ -163,6 +167,13 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     retriedByKey.current = false
     if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="vote-slot"]')?.focus()
   }, [bracket])
+
+  // Picks that were on their way together: once the last has its answer, show what the site has.
+  useEffect(() => readAfterBurst(initialBracket, `/api/brackets/${bracketId}`, (was, is) => {
+    if (is.champion?.id !== was.champion?.id) setNewChampion(is.champion)
+    // Without a champion the panel goes away. Focus that was in it moves on to a slot, as after Try again.
+    if (!is.champion && panelRef.current?.contains(document.activeElement)) retriedByKey.current = true
+  }, withTimeLimit(fetch)), [initialBracket, bracketId])
 
   const [shareFailed, setShareFailed] = useState(false)
   const sharing = useRef(false)
@@ -256,6 +267,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
       <div style={{ padding: '8px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
         <div role="status" className="sr-only" data-testid="busy-msg">{busyMsg}</div>
+        <div role="status" className="sr-only" data-testid="new-champion">{newChampion && newChampion.id === bracket.champion?.id && `Champion: ${newChampion.name}`}</div>
         <div role="status" aria-live="polite" data-testid="vote-msg" style={{ fontSize: 13, color: 'var(--text2)' }}>
           {voteMsg}
           {voteMsg && canRetry && (
