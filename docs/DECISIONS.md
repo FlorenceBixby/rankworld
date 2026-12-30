@@ -137,3 +137,17 @@ Burke approved: "yes to all the D&D and Rankworld decisions". For Rankworld that
   merges were then from the day before. It now sets the clock itself, in winter and summer time. The guard's rules are unchanged.
 
 Both files are on the guard's never list, so Burke's approval is what allows the merge, by hand. Rollback: revert the PR.
+
+---
+
+## 2026-12-29 — Content policy allows Cloudflare's analytics script
+
+- **What:** `script-src` now also lists `static.cloudflareinsights.com/beacon.min.js/`, in `middleware.ts` and `next.config.ts`. Cloudflare adds
+  that script to each page by itself, and the policy didn't list it, so page visits weren't counted.
+- **Only that folder,** not the whole host. `connect-src` is unchanged: the script reports to the site's own `/cdn-cgi/rum`.
+- `src/__tests__/headers.test.ts` holds the full policy and checks that both files send the same one. Rollback: revert the PR.
+
+## 2026-12-29 — One version each of postcss and ws
+
+`overrides` in `package.json` makes every package use the same `postcss` 8.5.x and `ws` 8.23.x, inside the major versions already in use. The built
+CSS is byte for byte the same. The overrides can go when Next.js and next-on-pages do. Rollback: revert the PR.
