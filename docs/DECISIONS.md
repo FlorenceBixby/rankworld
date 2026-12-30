@@ -105,6 +105,20 @@ squash-merged pinned to that commit. The guard and its never list are unchanged.
 
 ---
 
+## 2026-12-29 — How picks on a shared bracket are saved
+
+- **Changing a pick** opens every later matchup that followed from it again, and now that includes the final and the champion. The final
+  takes only the winners of the two sides.
+- **Making a pick that is already made** keeps every later pick, so friends filling in the same bracket don't undo each other.
+- **Picks at the same moment are all kept.** A pick is saved only over the version it was made on (`UPDATE … WHERE data = ?`). If someone
+  else saved first, it is made again on theirs, five tries in all, then a 409, which the page shows as "That pick didn't save. Try again."
+  The vote is recorded once the bracket is saved. The whole text is compared because `updated_at` counts in seconds; a version column
+  would need a migration.
+- **Featured brackets** are unchanged: each visitor has their own copy.
+- No migration and no change to saved data. Rollback: revert the PR.
+
+---
+
 ## 2026-12-29 — Checks after a deploy wait for slow routes; the merge guard's test no longer depends on the clock
 
 Burke approved: "yes to all the D&D and Rankworld decisions". For Rankworld that covered these two changes.
