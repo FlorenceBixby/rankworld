@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { createBracket } from '@/lib/bracket'
 import { cardPath, cardOf } from '@/lib/ogcard'
 import { handle, MAX_DRAWS, MAX_PNG_BYTES, type Deps, type Env } from '../../workers/og/handler'
+import { DRAW_LIMIT, FONT_LIMIT, sharedWork } from '../../workers/og/shared'
 
 // Who gets which picture, against a real SQLite with the real tables. The drawing itself is tested
 // in workers/og (its own packages and workflow).
@@ -79,7 +80,7 @@ describe('share picture Worker', () => {
     for (let i = 0; i < 20; i++) await (await t.get(`/og/public0001/${String(i).padStart(14, '0')}.png?x=${i}`)).text()
     expect(t.deps.draw).toHaveBeenCalledTimes(1)
     const card = cardOf(t.db.prepare('SELECT * FROM brackets').get())!
-    expect([...t.store.keys()]).toEqual([`https://rankworld.net${cardPath('public0001', card)}`])
+    expect([...t.store.keys()]).toEqual([`https://share-pictures.invalid${cardPath('public0001', card)}`])
   })
 
   it('draws once for requests that arrive together', async () => {
@@ -88,6 +89,44 @@ describe('share picture Worker', () => {
     const all = await Promise.all(Array.from({ length: 5 }, () => t.get(`/og/public0001/${V}.png`).then(r => r.text())))
     expect(all).toEqual(Array(5).fill('own picture'))
     expect(t.deps.draw).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps its own copies under an address nobody can open', async () => {
+    // Under the public address the network could hand out a hidden bracket's picture if the route ever goes.
+    const t = setup()
+    t.add('public0001')
+    await t.get(`/og/public0001/${V}.png`)
+    for (const key of t.store.keys()) expect(new URL(key).hostname).toMatch(/\.invalid$/)
+  })
+
+  it('has handed over a drawing before it waits for it, so it goes on when its request is cut off', async () => {
+    let finish = (_: Uint8Array) => {}
+    const t = setup(() => new Promise(done => { finish = done }))
+    t.add('public0001')
+    const kept: Promise<unknown>[] = []
+    t.deps.waitUntil = work => { kept.push(work) }
+    const first = t.get(`/og/public0001/${V}.png`)
+    await vi.waitFor(() => expect(t.deps.draw).toHaveBeenCalledTimes(1))
+    expect(kept).toHaveLength(1)
+    finish(OWN)
+    await kept[0]
+    expect(await (await first).text()).toBe('own picture')
+  })
+
+  it('gives the plain picture when a drawing takes too long, and draws again for the next request', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers()
+    let stuck = true
+    const t = setup(() => stuck ? new Promise(() => {}) : Promise.resolve(OWN))
+    t.add('public0001')
+    const waiting = [0, 1].map(() => t.get(`/og/public0001/${V}.png`))
+    await vi.advanceTimersByTimeAsync(DRAW_LIMIT)
+    for (const res of await Promise.all(waiting)) expect(await res.text()).toBe(PLAIN)
+    stuck = false
+    expect(await (await t.get(`/og/public0001/${V}.png`)).text()).toBe('own picture')
+    expect(t.deps.draw).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+    quiet.mockRestore()
   })
 
   it.each([
@@ -149,5 +188,69 @@ describe('share picture Worker', () => {
     expect(config.match(/pattern = .*/g)).toEqual(['pattern = "rankworld.net/og/*"'])
     expect(config).toContain('workers_dev = false')
     expect(config).toContain('run_worker_first = true')
+  })
+
+  it('runs with the date from which one request may wait for another one’s work', () => {
+    const date = /compatibility_date = "(.+)"/.exec(readFileSync(path.join(root, 'workers/og/wrangler.toml'), 'utf8'))![1]
+    expect(date >= '2024-10-14').toBe(true)
+  })
+})
+
+describe('work that several requests wait for', () => {
+  const setup = () => {
+    let now = 0
+    const kept: Promise<unknown>[] = []
+    return { work: sharedWork<string>(1000), kept, wait: { waitUntil: (p: Promise<unknown>) => { kept.push(p) }, now: () => now }, pass: async (ms: number) => { now += ms; await vi.advanceTimersByTimeAsync(ms) } }
+  }
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { expect(vi.getTimerCount()).toBe(0); vi.useRealTimers() })
+
+  it('is started once, handed over at once, and forgotten when it is done', async () => {
+    const t = setup(), start = vi.fn(async () => 'done')
+    const all = [t.work.get('a', start, t.wait), t.work.get('a', start, t.wait)]
+    expect([start.mock.calls.length, t.kept.length]).toEqual([1, 1])
+    expect(await Promise.all(all)).toEqual(['done', 'done'])
+    await t.kept[0]
+    expect(t.work.running('a', t.wait)).toBe(false)
+  })
+  it('is forgotten when it fails, and never leaves an unhandled failure', async () => {
+    const t = setup()
+    await expect(t.work.get('a', async () => { throw new Error('no') }, t.wait)).rejects.toThrow('no')
+    await expect(t.kept[0]).resolves.toBeUndefined()
+    expect(await t.work.get('a', async () => 'again', t.wait)).toBe('again')
+  })
+  it('is given up after the limit, counted from its start, by everyone who waits', async () => {
+    const t = setup(), never = () => new Promise<string>(() => {})
+    const first = expect(t.work.get('a', never, t.wait)).rejects.toThrow('too long')
+    await t.pass(600)
+    const second = expect(t.work.get('a', never, t.wait)).rejects.toThrow('too long')
+    await t.pass(400)
+    await Promise.all([first, second])
+    expect(await t.work.get('a', async () => 'again', t.wait)).toBe('again')
+  })
+  it('is started again when the request that would have given up on it is gone', async () => {
+    const t = setup()
+    t.work.get('a', () => new Promise<string>(() => {}), t.wait).catch(() => {})
+    vi.clearAllTimers() // a request that is cut off takes its timers with it
+    await t.pass(1000)
+    expect(t.work.running('a', t.wait)).toBe(false)
+    expect(await t.work.get('a', async () => 'again', t.wait)).toBe('again')
+  })
+  it('that comes in late doesn’t undo what replaced it', async () => {
+    const t = setup()
+    let finish = (_: string) => {}
+    const slow = expect(t.work.get('a', () => new Promise<string>(done => { finish = done }), t.wait)).rejects.toThrow('too long')
+    await t.pass(1000)
+    await slow
+    const next = t.work.get('a', () => new Promise<string>(done => setTimeout(() => done('new'), 500)), t.wait)
+    finish('old')
+    await t.pass(0)
+    expect(t.work.running('a', t.wait)).toBe(true)
+    await t.pass(500)
+    expect(await next).toBe('new')
+  })
+  it('gives up on a font before the picture that needs it', () => {
+    expect(FONT_LIMIT).toBeLessThan(DRAW_LIMIT)
+    expect(DRAW_LIMIT).toBeLessThanOrEqual(8000)
   })
 })

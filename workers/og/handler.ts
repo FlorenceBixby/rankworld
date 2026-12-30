@@ -1,17 +1,16 @@
 // Which picture a request gets: a bracket's own, or the site's plain one (/og.png). Drawing comes in
 // as a function, so everything that decides who sees what can be tested without fonts.
-import { cardOf, cardVersion, type Card, type CardRow } from '../../src/lib/ogcard'
+import { cardOf, cardPath, type Card, type CardRow } from '../../src/lib/ogcard'
+import { DRAW_LIMIT, sharedWork, type Wait } from './shared'
 
 export interface Env {
   DB: { prepare(sql: string): { bind(...args: unknown[]): { first(): Promise<unknown> } } }
   ASSETS: { fetch(url: string): Promise<Response> }
 }
-export interface Deps {
+export interface Deps extends Wait {
   /** PNG of the card, or null when it can't be drawn properly. */
-  draw(card: Card, env: Env): Promise<Uint8Array | null>
+  draw(card: Card, env: Env, wait: Wait): Promise<Uint8Array | null>
   cache: { match(key: string): Promise<Response | undefined>; put(key: string, response: Response): Promise<void> }
-  waitUntil(work: Promise<unknown>): void
-  now(): number
 }
 
 // A share token, then a version. The version only makes the address change with the picture: an old
@@ -25,7 +24,7 @@ export const MAX_DRAWS = 60
 const DAY = 86_400
 
 let minute = { start: 0, drawn: 0 }
-const drawing = new Map<string, Promise<Uint8Array | null>>()
+const drawings = sharedWork<Uint8Array | null>(DRAW_LIMIT)
 
 function mayDraw(now: number): boolean {
   if (now - minute.start >= 60_000) minute = { start: now, drawn: 0 }
@@ -43,18 +42,14 @@ const png = (body: BodyInit | null, seconds: number) => new Response(body, {
 
 /** The card's picture from the cache, or drawn now. Null when it has to be the plain one. */
 async function picture(token: string, card: Card, env: Env, deps: Deps): Promise<BodyInit | null> {
-  // Made here from what the picture shows, so nothing in the request can add to the cache.
-  const key = `https://rankworld.net/og/${token}/${cardVersion(card)}.png`
+  // Made here from what the picture shows, so nothing in the request can add to the cache. Not the
+  // picture's public address: there, the network could hand out a hidden bracket's picture by itself.
+  const key = `https://share-pictures.invalid${cardPath(token, card)}`
   const kept = await deps.cache.match(key).catch(() => undefined)
   if (kept) return kept.body
 
-  let work = drawing.get(key)
-  if (!work) {
-    if (!mayDraw(deps.now())) return null
-    work = deps.draw(card, env).finally(() => drawing.delete(key))
-    drawing.set(key, work)
-  }
-  const bytes = await work
+  if (!drawings.running(key, deps) && !mayDraw(deps.now())) return null
+  const bytes = await drawings.get(key, () => deps.draw(card, env, deps), deps)
   if (!bytes || bytes.length > MAX_PNG_BYTES) return null
   deps.waitUntil(deps.cache.put(key, png(bytes as BodyInit, 30 * DAY)).catch(() => {}))
   return bytes as BodyInit
