@@ -281,7 +281,7 @@ test('every kind of page, API answers and 404s carry the site’s security heade
     'cross-origin-opener-policy': 'same-origin',
     'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
     'content-security-policy': [
-      "default-src 'self'", "script-src 'self' 'unsafe-inline' challenges.cloudflare.com", "style-src 'self' 'unsafe-inline'",
+      "default-src 'self'", "script-src 'self' 'unsafe-inline' challenges.cloudflare.com static.cloudflareinsights.com/beacon.min.js/", "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:", "font-src 'self'", "connect-src 'self' challenges.cloudflare.com", 'frame-src challenges.cloudflare.com',
       "object-src 'none'", "base-uri 'self'", "form-action 'self'",
     ].join('; '),
