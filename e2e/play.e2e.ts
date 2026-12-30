@@ -75,15 +75,20 @@ async function pickMost(page: Page, id: string, left: number) {
   await open(page, `/b/${id}`)
 }
 
+/** Lets everything the page has queued up run first, on its own thread, however long that takes. No clock is involved. */
+const turns = (page: Page) => page.evaluate(async () => {
+  for (let i = 0; i < 50; i++) await new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0) })
+})
+
 /** Lets the site deal with the next request of this kind, or refuses it, but keeps the answer from the page until `letGo`. */
 async function holdNext(page: Page, method: 'GET' | 'PUT', refusal?: number) {
-  let taken = false, reached = () => {}, letGo = () => {}, over = () => {}
+  let taken: Request | undefined, reached = () => {}, letGo = () => {}, over = () => {}
   const atSite = new Promise<void>(done => { reached = done })
   const free = new Promise<void>(done => { letGo = done })
   const answered = new Promise<void>(done => { over = done })
   await page.route('**/api/brackets/*', async (route: Route, request: Request) => {
     if (taken || request.method() !== method) return route.fallback()
-    taken = true
+    taken = request
     const answer = refusal ? { status: refusal, json: {} } : { response: await route.fetch({ maxRedirects: 0 }) }
     reached()
     await free
@@ -92,11 +97,12 @@ async function holdNext(page: Page, method: 'GET' | 'PUT', refusal?: number) {
   })
   return {
     atSite,
-    /** Gives the page its answer and the time to act on it. */
+    /** Gives the page its answer, and waits until it has arrived there and been acted on. */
     letGo: async () => {
       letGo()
       await answered
-      await page.waitForTimeout(250)
+      await taken!.response().then(r => r?.finished())
+      await turns(page)
     },
   }
 }
@@ -136,6 +142,8 @@ test('play a bracket to its champion, reloading on the way', async ({ page, requ
   // Round one, the semifinal, the final and the champion's own place.
   await expect(bracket(page).getByText('Grapes', { exact: true })).toHaveCount(4)
   await expect(bracket(page).getByText('Popcorn', { exact: true })).toHaveCount(3)
+  await expect(page.locator('meta[name=description]')).toHaveAttribute('content',
+    'Food bracket with 8 teams. Play along and see how your picks compare. · Champion: Grapes')
 })
 
 test('picks on a featured bracket stay with the visitor who made them', async ({ page, browser, baseURL }) => {
@@ -226,7 +234,7 @@ test('a report that was refused says so, and can be sent again', async ({ page }
 
 // ── What a page says about itself ─────────────────────────────────────────────
 
-test('a bracket names its own address and says what to show when it is shared', async ({ page, request }) => {
+test('a bracket names its own address and tells other sites what it is', async ({ page, request }) => {
   await open(page, '/browse')
   const url = 'https://rankworld.net/b/quiet-snacks-quiet-tk_1'
   const title = 'Quiet snacks — Rankworld', line = 'Movies bracket tournament. Can you pick the winner?'
@@ -238,23 +246,32 @@ test('a bracket names its own address and says what to show when it is shared', 
     ['og:title', title], ['og:description', line], ['og:url', url], ['og:site_name', 'Rankworld'], ['og:type', 'website'], ...images('og'),
     ['twitter:card', 'summary_large_image'], ['twitter:title', title], ['twitter:description', line], ...images('twitter'),
   ].sort()
+  // In the order the items are ranked, not the order of the matchups.
+  const items = ['Chips & "dip" </script>', 'Toy Story (1995)', 'The Lion King (1994)', 'WALL-E (2008)', 'Up (2009)',
+    'Finding Nemo (2003)', 'Snow White (1937)', 'Spider-Man: Into the Spider-Verse (2018)']
+  const list = {
+    '@context': 'https://schema.org', '@type': 'ItemList', name: 'Quiet snacks', url, numberOfItems: 8,
+    itemListElement: items.map((name, i) => ({ '@type': 'ListItem', position: i + 1, name })),
+  }
   // The same from every form of its address, once each, in the <head> of the first HTML: who reads these runs no scripts.
   for (const address of ['quiet-snacks-quiet-tk_1', 'an-older-title-quiet-tk_1', 'quiet-tk_1', 'QuietSnacks1']) {
     const html = await (await read(request, `/b/${address}`)).text()
-    const found = await page.evaluate(html => {
-      const head = new DOMParser().parseFromString(html, 'text/html').head
-      return [
+    const { found, data } = await page.evaluate(html => {
+      const doc = new DOMParser().parseFromString(html, 'text/html'), { head } = doc
+      const data = [...doc.querySelectorAll('script[type="application/ld+json"]')].map(s => s.textContent!)
+      return { data, found: [
         ...[...head.querySelectorAll('link[rel=canonical]')].map(l => ['canonical', l.getAttribute('href')]),
         ...[...head.querySelectorAll('title')].map(t => ['title', t.textContent]),
         ...[...head.querySelectorAll('meta[name=description], meta[property^="og:"], meta[name^="twitter:"]')]
           .map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.getAttribute('content')]),
-      ]
+      ] }
     }, html)
     expect(found.sort(), address).toEqual(tags)
+    expect(data.map(d => JSON.parse(d) as unknown), address).toEqual([list])
   }
 })
 
-test('pages, API answers and 404s carry the site’s security headers', async ({ request, baseURL }) => {
+test('every kind of page, API answers and 404s carry the site’s security headers', async ({ request, baseURL }) => {
   const usual = {
     'x-frame-options': 'DENY',
     'x-content-type-options': 'nosniff',
@@ -270,7 +287,7 @@ test('pages, API answers and 404s carry the site’s security headers', async ({
     ].join('; '),
   }
   for (const [path, status] of [
-    ['/', 200], ['/b/quiet-tk_1', 200], ['/api/brackets', 200], ['/api/brackets/QuietSnacks1', 200],
+    ['/', 200], ['/browse', 200], ['/create', 200], ['/b/quiet-tk_1', 200], ['/api/brackets', 200], ['/api/brackets/QuietSnacks1', 200],
     ['/nothing-here', 404], ['/b/nothing-here', 404], ['/api/brackets/nothing-here', 404],
   ] as const) {
     const answer = await read(request, path)
@@ -288,14 +305,25 @@ test('pages, API answers and 404s carry the site’s security headers', async ({
 
 type Told = { sheet: object[]; copied: string[] }
 /** Puts notebooks in place of the browser's share sheet and clipboard, so nothing on this computer is touched. */
-async function useNotebooks(page: Page, sheet: 'opens' | 'is closed' | 'fails' | 'missing', clipboard = true) {
+async function useNotebooks(page: Page, sheet: 'opens' | 'stays open' | 'is closed' | 'fails' | 'missing', clipboard: 'works' | 'fails once' = 'works') {
   await page.addInitScript(({ sheet, clipboard }) => {
     const told: Told = { sheet: [], copied: [] }
+    let open = false
     const share = async (what: object) => {
       told.sheet.push(what)
-      if (sheet !== 'opens') throw new DOMException('no', sheet === 'is closed' ? 'AbortError' : 'NotAllowedError')
+      if (open) throw new DOMException('one is open', 'InvalidStateError')
+      if (sheet === 'stays open') {
+        open = true
+        await new Promise(done => addEventListener('close-sheet', done, { once: true }))
+        open = false
+      }
+      if (sheet === 'is closed' || sheet === 'fails') throw new DOMException('no', sheet === 'is closed' ? 'AbortError' : 'NotAllowedError')
     }
-    const writeText = async (text: string) => { if (!clipboard) throw new Error('no'); told.copied.push(text) }
+    let broken = clipboard === 'fails once'
+    const writeText = async (text: string) => {
+      if (broken) { broken = false; throw new Error('no') }
+      told.copied.push(text)
+    }
     Object.defineProperty(navigator, 'share', { value: sheet === 'missing' ? undefined : share })
     Object.defineProperty(navigator, 'clipboard', { value: { writeText } })
     Object.assign(window, { told })
@@ -357,12 +385,32 @@ test('closing the share sheet copies nothing; if sharing or copying can’t work
   await other.close()
 
   const none = await page.context().newPage()
-  await useNotebooks(none, 'missing', false)
+  await useNotebooks(none, 'missing', 'fails once')
   await open(none, `/b/${MOVIES}`)
   await shareButton(none).click()
   await expect(none.getByText('Copy failed')).toBeVisible()
   await expect(shareButton(none)).toHaveText(/Share/)
+  await shareButton(none).click()
+  await expect(shareButton(none)).toHaveText(/Copied/)
+  await expect(none.getByText('Copy failed')).toHaveCount(0)
   await none.close()
+})
+
+test('a second tap while the share sheet is open does nothing', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a computer copies, without a sheet')
+  await useNotebooks(page, 'stays open')
+  await open(page, `/b/${MOVIES}`)
+  const sheet = [{ title: `${MOVIE_TITLE} — Rankworld`, url: page.url() }]
+  await shareButton(page).click()
+  await shareButton(page).click()
+  await turns(page)
+  expect(await told(page)).toEqual({ sheet, copied: [] })
+  await expect(shareButton(page)).toHaveText(/Share/)
+  // Closed, it can be opened again.
+  await page.evaluate(() => dispatchEvent(new Event('close-sheet')))
+  await turns(page)
+  await shareButton(page).click()
+  await expect.poll(() => told(page)).toEqual({ sheet: [...sheet, ...sheet], copied: [] })
 })
 
 // ── What only a browser can show ──────────────────────────────────────────────
@@ -390,6 +438,19 @@ test('a slow save’s answer doesn’t replace a newer pick, after Back and Forw
   await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0)
 })
 
+/** Picks the other finalist behind the page's back, then has the page fetch its bracket again, without loading anew. */
+async function changeChampion(page: Page, id: string) {
+  await page.evaluate(async id => {
+    const { bracket } = await (await fetch(`/api/brackets/${id}`)).json() as { bracket: { data: BracketData } }
+    const winner = bracket.data.finals.bottom
+    await fetch(`/api/brackets/${id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ side: 'finals', round: 0, matchIdx: 0, winner }),
+    })
+    // How the framework does this. Change it when the page moves.
+    ;(window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh()
+  }, id)
+}
+
 for (const by of ['pointer', 'keyboard']) {
   test(`the last pick, by ${by}, brings up the champion and moves focus there`, async ({ page }) => {
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 }) // so the panel starts off screen
@@ -401,6 +462,13 @@ for (const by of ['pointer', 'keyboard']) {
     else await last.press('Enter')
     await expect(champion(page, 'Pancakes')).toBeInViewport()
     await expect(result).toBeFocused()
+    // Only once: a later change, here another tab's, leaves focus where the visitor has moved it.
+    const more = page.getByRole('link', { name: 'More brackets' })
+    await more.focus()
+    await changeChampion(page, BREAKFAST)
+    await expect(champion(page, 'Bacon and Eggs')).toBeVisible()
+    await turns(page)
+    await expect(more).toBeFocused()
     // Opening a decided bracket leaves focus alone.
     await open(page)
     await expect(result).toBeVisible()

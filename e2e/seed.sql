@@ -9,7 +9,7 @@ SELECT id, 'a-visit-that-has-ended', 'left', 0, 0, json_extract(data, '$.left[0]
 UNION ALL
 SELECT id, 'a-visit-that-has-ended', 'left', 0, 1, json_extract(data, '$.left[0][1].top.id'), 1 FROM brackets WHERE id = '5llvIfiKzIuu';
 
--- A bracket that is off the list. Its address has a dash in its last part.
+-- A bracket that is off the list. Its address has a dash in its last part, and one name has signs that mean something in HTML.
 INSERT INTO brackets (id, owner_session, title, category, size, data, is_public, share_token, created_at, updated_at)
-SELECT 'QuietSnacks1', 'someone', 'Quiet snacks', category, size, json_set(data, '$.id', 'QuietSnacks1', '$.title', 'Quiet snacks'), 0, 'quiet-tk_1', 1, 1
+SELECT 'QuietSnacks1', 'someone', 'Quiet snacks', category, size, json_set(data, '$.id', 'QuietSnacks1', '$.title', 'Quiet snacks', '$.left[0][0].top.name', 'Chips & "dip" </script>'), 0, 'quiet-tk_1', 1, 1
 FROM brackets WHERE id = '5llvIfiKzIuu';

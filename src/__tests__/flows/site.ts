@@ -54,6 +54,8 @@ export interface Site {
   checks: () => number
   /** The fields of each question to the human check, by the names they were sent under. */
   asked: Record<string, unknown>[]
+  /** What happens to the next questions to the human check: answered as usual, met with an error, or lost on the way. */
+  humanCheck: (now: 'works' | 'error' | 'unreachable') => void
   /** Addresses outside the site that something tried to reach. Always empty in a good run. */
   strays: string[]
 }
@@ -77,6 +79,7 @@ export async function openSite(): Promise<Site> {
   // Nothing leaves this process: the human check is answered here and any other address is an error.
   // Like the real one it takes a posted form or JSON, and needs the site's secret and the visitor's answer.
   const asked: Site['asked'] = []
+  let state = 'works'
   const strays: string[] = []
   vi.stubGlobal('fetch', async (to: string | URL | Request, init?: RequestInit) => {
     const url = to instanceof Request ? to.url : String(to)
@@ -90,8 +93,15 @@ export async function openSite(): Promise<Site> {
     const fields: Record<string, unknown> = type.startsWith('application/json') ? JSON.parse(body)
       : type.startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(body)) : {}
     asked.push(fields)
+    if (state === 'unreachable') throw new TypeError('fetch failed')
+    if (state === 'error') return new Response('<h1>Service unavailable</h1>', { status: 503, headers: { 'Content-Type': 'text/html' } })
     return Response.json({ success: fields.secret === SECRET && fields.response === HUMAN })
   })
 
-  return { send: await routes(), sql: (query, ...values) => db.prepare(query).all(...values), checks: () => asked.length, asked, strays }
+  // Whatever serves the site turns an exception into a 500, so a visitor gets an answer here too.
+  const handle = await routes()
+  const send: Site['send'] = async req => {
+    try { return await handle(req) } catch { return Response.json({}, { status: 500 }) }
+  }
+  return { send, humanCheck: now => { state = now }, sql: (query, ...values) => db.prepare(query).all(...values), checks: () => asked.length, asked, strays }
 }

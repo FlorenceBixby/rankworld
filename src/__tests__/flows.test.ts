@@ -25,10 +25,10 @@ interface Listed { id: string; title: string; category: string; size: number; sh
 
 class Visitor {
   cookies = new Map<string, string>()
-  constructor(readonly ip = `10.0.0.${++visitors}`) {}
+  constructor(readonly ip = `10.0.0.${++visitors}`, readonly also: Record<string, string> = {}) {}
 
   async call(method: string, path: string, body?: unknown): Promise<Answer> {
-    const headers: Record<string, string> = { 'CF-Connecting-IP': this.ip }
+    const headers: Record<string, string> = { ...this.also, 'CF-Connecting-IP': this.ip }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (this.cookies.size) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ')
     const res = await site.send(new Request(`https://rankworld.test${path}`, {
@@ -384,13 +384,31 @@ describe('cookies', () => {
   })
 
   it('the human check gets the site’s secret, the visitor’s answer and their address, by the names it reads', async () => {
-    const who = new Visitor('203.0.113.7')
+    // The address is the one Cloudflare gives, whatever other headers say.
+    const other = '198.51.100.9'
+    const who = new Visitor('203.0.113.7', { 'X-Forwarded-For': other, 'X-Real-IP': other, 'True-Client-IP': other, Forwarded: `for=${other}` })
     await made(who, names(8))
     const { top } = (await who.open(FEATURED)).left[0][0]
     expect((await who.pick(FEATURED, 'left', 0, 0, top)).status).toBe(200)
     expect((await new Visitor('2001:db8::7').create(names(8), { turnstileToken: 'wrong' })).status).toBe(403)
     const question = { secret: SECRET, response: HUMAN, remoteip: '203.0.113.7' }
     expect(site.asked).toEqual([question, question, { secret: SECRET, response: 'wrong', remoteip: '2001:db8::7' }])
+  })
+
+  it.each(['error', 'unreachable'] as const)('nothing is saved while the human check gives no answer (%s)', async state => {
+    const who = new Visitor()
+    const brackets = saved('brackets')
+    const { top } = (await who.open(FEATURED)).left[0][0]
+    site.humanCheck(state)
+    expect((await who.create(names(8))).status).toBeGreaterThanOrEqual(400)
+    expect((await who.pick(FEATURED, 'left', 0, 0, top)).status).toBeGreaterThanOrEqual(400)
+    expect(site.checks()).toBe(2)
+    expect(who.cookies.size).toBe(0)
+    expect([saved('brackets'), saved('votes')]).toEqual([brackets, 0])
+    // Once it answers again, the same visitor can go on.
+    site.humanCheck('works')
+    expect((await who.pick(FEATURED, 'left', 0, 0, top)).status).toBe(200)
+    await made(who, names(8))
   })
 
   it('a failed human check creates nothing and saves no pick', async () => {
