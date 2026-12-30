@@ -99,6 +99,10 @@ describe('what the privacy page says is what the code does', () => {
     expect(privacy).toContain('It sets no cookies')
     expect(privacy).not.toMatch(/no analytics/i)
   })
+  it('a bracket is removed on request, within the days given', () => {
+    const { CONTACT_EMAIL, REPLY_DAYS } = JSON.parse(read('legal/values.json')) as Record<string, string>
+    expect(privacy).toContain(`Email ${CONTACT_EMAIL} with the link to the bracket. We’ll remove it and answer within ${REPLY_DAYS} days.`)
+  })
   it('the internet address stays in memory until the server restarts', () => {
     expect(read('src/lib/ratelimit.ts')).toContain('const counts = new Map<string, Entry>()')
     expect(privacy).toContain('until the server restarts')
