@@ -9,7 +9,7 @@
  *   D=$(mktemp -d); git show origin/main:scripts/self-merge.mjs > "$D/self-merge.mjs"; node "$D/self-merge.mjs" <pr-number>; rm -rf "$D"
  *
  * gh CLI handles auth — no token env var needed.
- * Optional env: GITHUB_REPOSITORY (defaults to FlorenceBixby/rankworld)
+ * Optional env: GITHUB_REPOSITORY (defaults to burkeruder/rankworld)
  */
 
 import { execSync } from 'child_process'
@@ -17,7 +17,7 @@ import { writeFileSync, unlinkSync, realpathSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-const REPO        = process.env.GITHUB_REPOSITORY ?? 'FlorenceBixby/rankworld'
+const REPO        = process.env.GITHUB_REPOSITORY ?? 'burkeruder/rankworld'
 const [OWNER, REPO_NAME] = REPO.split('/')
 
 // ── result lines (exported so the loop can verify what success looks like) ────
