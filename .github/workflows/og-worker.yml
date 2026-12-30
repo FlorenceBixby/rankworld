@@ -1,0 +1,82 @@
+name: Share picture Worker
+
+# Deploys the Worker that draws each bracket's share picture (workers/og). Kept apart from ci.yml so
+# a problem here can never hold up or roll back a site release.
+on:
+  pull_request:
+    paths: ['workers/og/**', 'src/lib/ogcard.ts', 'src/lib/types.ts', 'public/og.png', '.github/workflows/og-worker.yml']
+  push:
+    branches: [main]
+    paths: ['workers/og/**', 'src/lib/ogcard.ts', 'src/lib/types.ts', 'public/og.png', '.github/workflows/og-worker.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: og-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Share picture Worker builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            workers/og/package-lock.json
+      - run: npm ci
+      - run: npm ci --ignore-scripts --prefix workers/og
+      - run: npm run assets --prefix workers/og
+      - run: npx tsc --noEmit -p workers/og
+      - run: npx vitest run src/__tests__/ogcard.test.ts src/__tests__/og-worker.test.ts
+      - run: npx vitest run --config workers/og/vitest.config.mjs
+      - name: Bundle without deploying
+        run: npx wrangler deploy --dry-run --config workers/og/wrangler.toml --outdir "$RUNNER_TEMP/og-bundle"
+
+  deploy:
+    name: Deploy share picture Worker
+    runs-on: ubuntu-latest
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            workers/og/package-lock.json
+      - run: npm ci
+      - run: npm ci --ignore-scripts --prefix workers/og
+      - run: npm run assets --prefix workers/og
+      - name: Deploy
+        run: npx wrangler deploy --config workers/og/wrangler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: A featured bracket has its own picture
+        # The plain picture means the Worker answers but can't draw; a 404 means the route isn't there.
+        run: |
+          curl -sf --max-time 15 -o plain.png https://rankworld.net/og.png
+          for i in $(seq 1 7); do
+            PROBLEM=""
+            curl -sf --max-time 15 -o own.png "https://rankworld.net/og/UwbyO9ZqOH/00000000000000.png?try=$i" || PROBLEM="request failed (curl error $?)"
+            [ "$(head -c 4 own.png 2>/dev/null | tail -c 3)" = "PNG" ] || PROBLEM="${PROBLEM:-not a PNG}"
+            if [ -z "$PROBLEM" ] && cmp -s own.png plain.png; then PROBLEM="it is the plain picture"; fi
+            if [ -z "$PROBLEM" ]; then echo "OK: the bracket has its own picture"; exit 0; fi
+            echo "Attempt $i: $PROBLEM"
+            if [ "$i" -lt 7 ]; then sleep 10; fi
+          done
+          echo "ERROR: $PROBLEM"
+          exit 1

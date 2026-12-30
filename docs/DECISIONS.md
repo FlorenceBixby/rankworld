@@ -123,3 +123,21 @@ Burke approved: "yes to all the D&D and Rankworld decisions". For Rankworld that
   merges were then from the day before. It now sets the clock itself, in winter and summer time. The guard's rules are unchanged.
 
 Both files are on the guard's never list, so Burke's approval is what allows the merge, by hand. Rollback: revert the PR.
+
+---
+
+## 2026-12-30 — A share picture for each public bracket, from its own Worker
+
+Burke wants "a unique share image per bracket" before he posts about the site. `workers/og` draws it at
+`/og/<share token>/<version>.png` (1200x630: name, title, category, size, four entries). Deployed by `og-worker.yml`, not `ci.yml`.
+
+- **Why a Worker:** pictures made ahead of time would cover the featured brackets only, and every bracket people make is the point
+  of sharing. It uses nothing from the site's framework, so it stays when that changes.
+- **Who gets one:** public brackets, the ones Browse and the sitemap list. Everything else, and every failure, gets the plain `/og.png`.
+- **Version:** a fingerprint of what the picture shows, so a new picture has a new address. Picks don't change it.
+- **Drawing:** HarfBuzz turns text into outlines and resvg draws them. No visitor's text is in the SVG. Fonts cover Latin, Greek, Cyrillic,
+  Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean and emoji (one colour). A title in another script gets the plain picture.
+- **Limits:** one database read per request, one drawing per bracket and version in each Cloudflare location, 60 drawings a minute per instance, 300 KB.
+- **CPU:** about 30 to 60 ms a picture and 130 ms at worst, on a Mac. The Workers Free plan allows 10 ms, so this needs the Paid plan.
+- **Order:** the Worker first. Only when a picture opens on rankworld.net does the change to `/b/` pages follow, in its own pull request.
+- **Rollback:** revert the page change first, then the Worker (`wrangler rollback`, or delete it and its route). Without the Worker those addresses are 404s.

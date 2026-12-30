@@ -1,0 +1,26 @@
+{
+  "name": "rankworld-og",
+  "private": true,
+  "type": "module",
+  "description": "Draws the share picture of a bracket. Kept apart from the site's own packages, so the site's build never needs them.",
+  "scripts": {
+    "assets": "node build-fonts.mjs"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
+    "bidi-js": "1.1.0",
+    "harfbuzzjs": "0.3.6"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "6.0.2",
+    "@fontsource/noto-emoji": "6.0.0",
+    "@fontsource/noto-sans-arabic": "6.0.1",
+    "@fontsource/noto-sans-devanagari": "6.0.1",
+    "@fontsource/noto-sans-hebrew": "6.0.2",
+    "@fontsource/noto-sans-jp": "6.0.1",
+    "@fontsource/noto-sans-kr": "6.0.1",
+    "@fontsource/noto-sans-sc": "6.0.1",
+    "@fontsource/noto-sans-thai": "6.0.1",
+    "wawoff2": "2.0.1"
+  }
+}
