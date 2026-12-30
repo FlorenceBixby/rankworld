@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
-import { endSave, fetchLatest, holdWhileSaving, keepRead, keepSaved, latestOf, noAnswer, oneAtATime, readAfterBurst, startRead, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { endSave, fetchLatest, holdWhileSaving, keepRead, keepSaved, latestOf, noAnswer, oneAtATime, readAfterBurst, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import type { BracketData } from '@/lib/types'
 
 const fresh = createBracket('Letters', 'Other', 8, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
@@ -53,12 +53,12 @@ function page(arrived: BracketData, s: ReturnType<typeof site>) {
   ]
   p.leave = () => stops.forEach(stop => stop())
   p.readOnReturn = () => {
-    const shownNow = latestOf(arrived), number = startRead(arrived)
-    void fetchLatest('/x', shownNow, data => keepRead(arrived, shownNow, data, number), s.fetch)
+    const shownNow = latestOf(arrived)
+    void fetchLatest('/x', shownNow, data => keepRead(arrived, shownNow, data), s.fetch)
   }
   p.pick = pick => holdWhileSaving(gate, { start: () => {}, busy: () => { p.busy++ }, done: () => {} }, async () => {
-    const number = startSave(arrived)
     try {
+      const number = startSave(arrived)
       const out = await sendPick({ url: '/x', pick, verified: true, takeToken: async () => null, freshToken: async () => null, fetchFn: withTimeLimit(s.fetch) })
       if (out.kind === 'saved' && out.bracket) keepSaved(arrived, out.bracket, number)
       else if (out.kind === 'failed' && out.unanswered) noAnswer(arrived)
@@ -231,35 +231,107 @@ describe('a pick that got no answer', () => {
   })
 })
 
-describe('the read on return and the read after a burst, together', () => {
-  /** Both picks are refused, so nothing is kept; the bracket changes on the site in between. */
-  async function twoReads(changes: boolean) {
-    const s = site(fresh), bring: (() => void)[] = []
-    s.read = () => { const { data } = s; return new Promise(done => bring.push(() => done(Response.json({ bracket: { data } })))) }
+describe('the read on return and the read after a burst, when no pick got its answer', () => {
+  const one = make(fresh, first(0)), all = make(one, first(1))
+  type Read = { bring: () => Promise<void>; fail: () => Promise<void> }
+  /** The site has one pick when the page comes back, and has `then` by the time the burst is over. */
+  async function twoReads(then: BracketData) {
+    const s = site(fresh), reads: Read[] = []
+    s.read = () => {
+      const { data } = s
+      return new Promise((done, lost) => reads.push({
+        bring: async () => { done(Response.json({ bracket: { data } })); await settle() },
+        fail: async () => { lost(new TypeError('off')); await settle() },
+      }))
+    }
     const before = page(arrived, s)
     void before.pick(first(0))
     before.leave()
+    await settle()
     const now = page(arrived, s)
-    s.data = make(fresh, first(1))
+    s.data = one
     now.readOnReturn()
-    void now.pick(first(0, 'bottom'))
+    void now.pick(first(1))
     await settle()
-    s.data = changes ? make(s.data, first(0)) : arrived
-    s.picks[0].answer(); s.picks[1].answer()
+    s.data = then
+    s.picks[0].lose(); s.picks[1].lose()
     await settle()
-    expect(bring).toHaveLength(2)
-    return { s, now, bring }
+    expect(reads).toHaveLength(2)
+    return { now, onReturn: reads[0], afterBurst: reads[1] }
   }
-  it.each([['older first', [0, 1]], ['newer first', [1, 0]]])('shows what the newer one brought: %s', async (_name, order) => {
-    const { s, now, bring } = await twoReads(true)
-    for (const i of order) { bring[i](); await settle() }
-    expect(now.shown).toEqual(s.data)
+  it('both work, the read on return comes first: shows everything', async () => {
+    const { now, onReturn, afterBurst } = await twoReads(all)
+    await onReturn.bring()
+    expect(now.shown).toEqual(one)
+    await afterBurst.bring()
+    expect(now.shown).toEqual(all)
+    expect(now.news.mock.calls).toEqual([[one, all]])
+  })
+  it('both work, the read on return comes last: shows everything', async () => {
+    const { now, onReturn, afterBurst } = await twoReads(all)
+    await afterBurst.bring()
+    await onReturn.bring()
+    expect(now.shown).toEqual(all)
     expect(now.changes).toBe(1)
   })
-  it.each([['older first', [0, 1]], ['newer first', [1, 0]]])('ignores the older one when the newer one brings no change: %s', async (_name, order) => {
-    const { now, bring } = await twoReads(false)
-    for (const i of order) { bring[i](); await settle() }
-    expect([now.shown, now.changes]).toEqual([arrived, 0])
+  it.each([['first', true], ['last', false]])('only the read on return works, and comes %s: shows what it brought', async (_name, early) => {
+    const { now, onReturn, afterBurst } = await twoReads(all)
+    if (early) { await onReturn.bring(); await afterBurst.fail() }
+    else { await afterBurst.fail(); await onReturn.bring() }
+    expect(now.shown).toEqual(one)
+  })
+  it.each([['first', true], ['last', false]])('only the read after the burst works, the other fails %s: shows everything', async (_name, early) => {
+    const { now, onReturn, afterBurst } = await twoReads(all)
+    if (early) { await onReturn.fail(); await afterBurst.bring() }
+    else { await afterBurst.bring(); await onReturn.fail() }
+    expect(now.shown).toEqual(all)
+  })
+  it('both bring the same: changes the page once', async () => {
+    const { now, onReturn, afterBurst } = await twoReads(one)
+    await onReturn.bring()
+    await afterBurst.bring()
+    expect(now.shown).toEqual(one)
+    expect([now.changes, now.news.mock.calls.length]).toEqual([1, 0])
+  })
+  it('the site is back to what the page first showed: so is the page', async () => {
+    const { now, onReturn, afterBurst } = await twoReads(fresh)
+    await onReturn.bring()
+    await afterBurst.bring()
+    expect(now.shown).toEqual(fresh)
+  })
+  it.each([['in order', [1, 2]], ['the other way round', [2, 1]]])('two reads after bursts, %s: shows what the newer one brought', async (_name, order) => {
+    const s = site(fresh), bring: (() => void)[] = [], now = page(arrived, s)
+    s.read = () => { const { data } = s; return new Promise(done => bring.push(() => done(Response.json({ bracket: { data } })))) }
+    for (const [i, state] of [fresh, one, all].entries()) {
+      void now.pick(first(i % 2))
+      await settle()
+      s.data = state
+      s.picks[i].lose()
+      await settle()
+    }
+    expect(bring).toHaveLength(2)
+    for (const i of order) { bring[i - 1](); await settle() }
+    expect(now.shown).toEqual(all)
+  })
+})
+
+describe('ending a save', () => {
+  it('without having started one does nothing, and doesn’t upset the count', async () => {
+    const s = site(fresh)
+    page(arrived, s)
+    endSave(arrived)
+    startSave(arrived)
+    endSave(arrived)
+    endSave(arrived) // one too many
+    startSave(arrived)
+    startSave(arrived)
+    endSave(arrived)
+    await settle()
+    expect(s.reads).toBe(0)
+    endSave(arrived)
+    endSave(arrived)
+    await settle()
+    expect(s.reads).toBe(1)
   })
 })
 
@@ -333,7 +405,7 @@ describe('the page', () => {
     const save = client.slice(client.indexOf('const number = startSave('), client.indexOf('const retryPick'))
     expect(client.match(/startSave\(initialBracket\)/g)).toHaveLength(1)
     expect(client.match(/endSave\(initialBracket\)/g)).toHaveLength(1)
-    expect(save).toMatch(/^const number = startSave\(initialBracket\)\n\s*try \{\n/)
+    expect(client).toMatch(/try \{\n\s*const number = startSave\(initialBracket\)\n/)
     expect(save).toMatch(/setCanRetry\(out\.retryable\)\n\s*\}\n\s*\} finally \{\n\s*endSave\(initialBracket\)\n\s*\}\n\s*\}\)/)
     expect(save).not.toContain('catch')
   })

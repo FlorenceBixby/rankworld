@@ -113,21 +113,14 @@ export function noAnswer(arrived: BracketData): void {
 /** Ends a save, kept or not. The last of several that were on their way together has the open page read the bracket. */
 export function endSave(arrived: BracketData): void {
   const saves = unanswered.get(arrived)
-  if (saves && --saves.count === 0 && saves.together) readers.get(arrived)?.()
-}
-const lastRead = new WeakMap<BracketData, number>()
-/** Numbers a read as it is asked for, so that only the last one asked for counts. */
-export function startRead(arrived: BracketData): number {
-  const number = (lastRead.get(arrived) ?? 0) + 1
-  lastRead.set(arrived, number)
-  return number
+  if (saves?.count && --saves.count === 0 && saves.together) readers.get(arrived)?.()
 }
 /**
- * Keeps what a read brought, unless a later read was asked for or something was kept while it was on its
- * way. A read is not a save: it takes no save number, so a slower save still counts when it answers.
+ * Keeps what a read brought, unless something was kept while it was on its way. A read is not a
+ * save: it takes no number, so a slower save still counts when it answers.
  */
-export function keepRead(arrived: BracketData, shownWhenAsked: BracketData, read: BracketData, number: number): boolean {
-  if (number !== lastRead.get(arrived) || latestOf(arrived) !== shownWhenAsked) return false
+export function keepRead(arrived: BracketData, shownWhenAsked: BracketData, read: BracketData): boolean {
+  if (latestOf(arrived) !== shownWhenAsked) return false
   keep(arrived, read, savedSince.get(arrived)?.number ?? 0)
   return true
 }
@@ -148,8 +141,8 @@ export function mayBeStale(arrived: BracketData, navigation: string | undefined)
   return again || navigation === 'back_forward'
 }
 
-/** Asks the site for the bracket as it is now. Says nothing unless it differs from what is shown. */
-export async function fetchLatest(url: string, shownNow: BracketData, on: (data: BracketData) => void, fetchFn: typeof fetch) {
+/** Asks the site for the bracket as it is now. Says nothing unless it differs from what is shown (null: always says). */
+export async function fetchLatest(url: string, shownNow: BracketData | null, on: (data: BracketData) => void, fetchFn: typeof fetch) {
   try {
     const res = await fetchFn(url, { cache: 'no-store' })
     if (!res.ok) return
@@ -162,14 +155,21 @@ export async function fetchLatest(url: string, shownNow: BracketData, on: (data:
 
 /**
  * Reads the bracket once after each burst of saves, for as long as the page is open. Tells the page what
- * was shown and what is now, if that changed. A read that comes back after the page was left is not used:
- * the page makes its own when it is brought back.
+ * was shown and what is now, if that changed. It was asked after every save had ended, so it also replaces
+ * what the read on return brought. Not used: a read that comes back after the page was left, after a newer
+ * one of these, or after another save was kept.
  */
 export function readAfterBurst(arrived: BracketData, url: string, on: (was: BracketData, is: BracketData) => void, fetchFn: typeof fetch): () => void {
-  let left = false
+  let left = false, asked = 0, brought = 0
+  const lastSave = () => savedSince.get(arrived)?.number ?? 0
   const read = () => {
-    const was = latestOf(arrived), number = startRead(arrived)
-    void fetchLatest(url, was, is => { if (!left && keepRead(arrived, was, is, number)) on(was, is) }, fetchFn)
+    const number = ++asked, save = lastSave()
+    void fetchLatest(url, null, is => {
+      if (left || number < brought || lastSave() !== save) return
+      brought = number
+      const was = latestOf(arrived)
+      if (JSON.stringify(is) !== JSON.stringify(was) && keepRead(arrived, was, is)) on(was, is)
+    }, fetchFn)
   }
   readers.set(arrived, read)
   return () => {

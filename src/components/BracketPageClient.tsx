@@ -8,7 +8,7 @@ import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
   endSave, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale,
-  noAnswer, oneAtATime, readAfterBurst, sendReport, showAfter, startRead, startSave, watchSaved, withTimeLimit,
+  noAnswer, oneAtATime, readAfterBurst, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -54,8 +54,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   useEffect(() => {
     const arrival = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
     if (!mayBeStale(initialBracket, arrival?.type)) return
-    const shownNow = latestOf(initialBracket), number = startRead(initialBracket)
-    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => keepRead(initialBracket, shownNow, data, number), fetch)
+    const shownNow = latestOf(initialBracket)
+    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => keepRead(initialBracket, shownNow, data), fetch)
   }, [initialBracket, bracketId])
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
@@ -113,8 +113,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       setNewChampion(null)
       setCanRetry(false)
       lastPick.current = pick
-      const number = startSave(initialBracket)
       try {
+        const number = startSave(initialBracket)
         const out = await sendPick({
           url: `/api/brackets/${bracketId}`,
           pick,
