@@ -17,6 +17,30 @@ const PAGES = {
 
 const escape = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 
+const plain = v => typeof v === 'string' && v.trim() === v && /\p{L}{2}/u.test(v) && !/[[\]{}<>?]/.test(v) && !/^(tbd|tba|todo|none|name|unknown|n\/a|xxx*)$/i.test(v)
+const number = v => typeof v === 'string' && /^[1-9]\d{0,2}$/.test(v)
+const CHECKS = {
+  LAST_UPDATED: v => {
+    const [, month, day, year] = /^([A-Z][a-z]+) (\d{1,2}), (20\d\d)$/.exec(v ?? '') ?? []
+    const date = new Date(`${month} ${day}, ${year} 12:00 UTC`)
+    return !Number.isNaN(+date) && date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) === v
+  },
+  CONTACT_EMAIL: v => typeof v === 'string' && /^[\w.+-]+@([a-z\d-]+\.)+[a-z]{2,}$/i.test(v),
+  OPERATOR_NAME: plain,
+  MINIMUM_AGE: number,
+  REPLY_DAYS: number,
+  GOVERNING_LAW: plain,
+}
+
+/**
+ * Names of the values in legal/values.json that are missing, made up or not what they should be.
+ * @param {Record<string, unknown>} values
+ * @returns {string[]}
+ */
+export function wrongValues(values) {
+  return [...new Set([...Object.keys(CHECKS), ...Object.keys(values)])].filter(name => !CHECKS[name]?.(values[name]))
+}
+
 /** @returns {{ privacy: string, terms: string }} */
 export function buildLegalPages() {
   const values = Object.fromEntries(Object.entries(JSON.parse(read('values.json'))).map(([k, v]) => [k, escape(v)]))
@@ -39,6 +63,11 @@ export function buildLegalPages() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const wrong = wrongValues(JSON.parse(read('values.json')))
+  if (wrong.length) {
+    console.error(`legal/values.json: put a real value in ${wrong.join(', ')}`)
+    process.exit(1)
+  }
   for (const [path, html] of Object.entries(buildLegalPages())) writeFileSync(join(root, 'public', `${path}.html`), html)
   console.log('Wrote public/privacy.html and public/terms.html')
 }

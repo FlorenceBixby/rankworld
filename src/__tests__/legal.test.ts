@@ -5,7 +5,7 @@ import { VERIFIED_TTL_SECONDS } from '@/lib/verify'
 import { sessionCookie } from '@/lib/session'
 import { MIN_SAMPLE } from '@/lib/crowd'
 import nextConfig from '../../next.config'
-import { buildLegalPages } from '../../scripts/build-legal.mjs'
+import { buildLegalPages, wrongValues } from '../../scripts/build-legal.mjs'
 
 const root = path.join(__dirname, '../..')
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8')
@@ -13,11 +13,25 @@ const PAGES = ['privacy', 'terms'] as const
 const words = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 
 describe('privacy and terms pages', () => {
-  // This one is meant to fail until the real values are in legal/values.json: the pages must not go
-  // live half filled. Fill them in, run `node scripts/build-legal.mjs`, and it passes.
-  it('have no placeholder left', () => {
-    const left = PAGES.flatMap(p => read(`public/${p}.html`).match(/\[[A-Z_]+\]/g) ?? [])
-    expect([...new Set(left)]).toEqual([])
+  it('have no value missing or made up in legal/values.json, and nothing left to fill in', () => {
+    expect(wrongValues(JSON.parse(read('legal/values.json')))).toEqual([])
+    for (const p of PAGES) expect(words(read(`public/${p}.html`))).not.toMatch(/[[\]{}]|\bTBD\b|\bundefined\b/i)
+  })
+
+  const good = { LAST_UPDATED: 'December 31, 2026', CONTACT_EMAIL: 'privacy@example.com', OPERATOR_NAME: 'Ann Lee', MINIMUM_AGE: '13', REPLY_DAYS: '30', GOVERNING_LAW: 'Texas' }
+  it('take real values', () => { expect(wrongValues(good)).toEqual([]) })
+  it.each(Object.keys(good).flatMap(name => ['', '  ', 'TBD', 'tbd', '[NAME]', '[last updated]', '{{X}}', '<b>', 'todo', '?', undefined, 13].map(bad => [name, bad] as const)))(
+    'refuse %s: %j', (name, bad) => { expect(wrongValues({ ...good, [name]: bad })).toEqual([name]) })
+  it.each([
+    ['CONTACT_EMAIL', 'privacy'], ['CONTACT_EMAIL', 'privacy@rankworld'], ['CONTACT_EMAIL', 'a b@example.com'], ['CONTACT_EMAIL', 'a@b.com, c@d.com'],
+    ['LAST_UPDATED', 'soon'], ['LAST_UPDATED', 'December 2026'], ['LAST_UPDATED', 'February 30, 2026'], ['LAST_UPDATED', '12/31/2026'], ['LAST_UPDATED', '2026'],
+    ['MINIMUM_AGE', 'thirteen'], ['MINIMUM_AGE', '0'], ['MINIMUM_AGE', '13+'], ['REPLY_DAYS', 'a few'], ['REPLY_DAYS', '-1'], ['REPLY_DAYS', '3.5'],
+    ['OPERATOR_NAME', '123'], ['GOVERNING_LAW', '...'],
+  ])('refuse %s: %s', (name, bad) => { expect(wrongValues({ ...good, [name]: bad })).toEqual([name]) })
+  it('refuse a value that is missing or that no page knows', () => {
+    const { GOVERNING_LAW: _, ...rest } = good
+    expect(wrongValues(rest)).toEqual(['GOVERNING_LAW'])
+    expect(wrongValues({ ...good, EXTRA: 'x' })).toEqual(['EXTRA'])
   })
 
   it('are what legal/ makes, so nobody edits only the result', () => {
@@ -38,8 +52,9 @@ describe('privacy and terms pages', () => {
     expect(html.match(/<h1/g)).toHaveLength(1)
     expect(html).not.toMatch(/<script|<iframe|<img|\son\w+=|javascript:/i)
     expect(html).toContain('touch-action: manipulation')
-    // In the page itself: today's build leaves the site's policy off files it reaches by a rewrite.
-    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self';`)
+    // Cloudflare adds its visit counter to these pages too, so that one script may run, as on the rest of the site.
+    // In the page itself: today’s build leaves the site's policy off files it reaches by a rewrite.
+    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src static.cloudflareinsights.com/beacon.min.js/; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">`)
   })
 
   it('open without .html, on today’s build', async () => {
@@ -66,18 +81,28 @@ describe('what the privacy page says is what the code does', () => {
     expect(VERIFIED_TTL_SECONDS).toBe(24 * 3600)
     expect(privacy).toMatch(/rw_verified .* It lasts 24 hours/)
   })
-  it('the smallest group behind a crowd total', () => {
-    expect(privacy).toContain(`at least ${MIN_SAMPLE} people`)
+  it('the smallest group behind what people chose', () => {
+    expect(privacy).toContain(`Who people chose shows only once at least ${MIN_SAMPLE} people are in the total.`)
   })
   it('how long backups are kept', () => {
     expect(read('workers/backup/index.ts')).toContain('RETENTION_DAYS = 30')
     expect(privacy).toContain('Backups are normally kept for 30 days')
   })
-  it('no analytics or advertising in the site', () => {
+  it('visits are counted by Cloudflare only, and nothing else is let in', async () => {
     for (const f of ['app/layout.tsx', 'app/page.tsx', 'app/b/[token]/page.tsx', 'app/browse/page.tsx', 'app/create/page.tsx']) {
       expect(read(f)).not.toMatch(/analytics|gtag|cloudflareinsights|plausible|posthog/i)
     }
-    expect(privacy).toContain('no analytics')
+    const [{ headers }] = await nextConfig.headers!()
+    const policy = headers.find(h => h.key === 'Content-Security-Policy')!.value
+    expect(policy.match(/script-src ([^;]+)/)![1].split(' ').filter(x => !x.startsWith("'"))).toEqual(['challenges.cloudflare.com', 'static.cloudflareinsights.com/beacon.min.js/'])
+    expect(privacy).toContain('We count visits with Cloudflare Web Analytics.')
+    expect(privacy).toContain('It sets no cookies')
+    expect(privacy).not.toMatch(/no analytics/i)
+  })
+  it('the internet address stays in memory until the server restarts', () => {
+    expect(read('src/lib/ratelimit.ts')).toContain('const counts = new Map<string, Entry>()')
+    expect(privacy).toContain('until the server restarts')
+    expect(privacy).not.toContain('short time')
   })
   it('how many reports hide a bracket is not promised, only that enough do', () => {
     expect(read('app/api/brackets/[id]/report/route.ts')).toContain('SET is_public = 0')
