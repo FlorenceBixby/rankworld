@@ -89,13 +89,14 @@ for (const motion of ['reduce', 'no-preference'] as const) {
     for (const [width, height] of WIDTHS) for (const size of motion === 'reduce' ? [8, 16, 32] : [16]) {
       if (isMobile !== width < 1000) continue
       await page.setViewportSize({ width, height })
+      await page.context().clearCookies() // a new visitor each time: one may make 120 picks a minute
       await open(page, await made(request, size))
       for (let n = 1; n < size; n++) {
         const seen = await onScreen(page)
         expect(seen.length, `${size} entries, ${width} px, before pick ${n}`).toBeGreaterThan(0)
         const answer = saved(page)
         await press(page, ...await centre(page, seen[0]), isMobile)
-        await answer
+        expect((await answer).status(), `pick ${n}`).toBe(200)
         await expect(slots(page).filter({ hasText: new RegExp(`^${seen[0]}( Saving…)?$`) }).and(page.locator('[aria-busy]'))).toHaveCount(0)
         await still(page)
       }

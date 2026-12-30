@@ -21,6 +21,9 @@ const serve = [
   `npx wrangler pages dev --ip 127.0.0.1 --port ${new URL(url).port} --persist-to ${state} --binding TURNSTILE_SECRET_KEY= --show-interactive-dev-session=false`,
 ].join(' && ')
 
+const phone = { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } }
+const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }
+
 export default defineConfig({
   testMatch: '*.e2e.ts',
   outputDir: '../.playwright-tmp',
@@ -30,9 +33,12 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   reporter: 'list',
   use: { baseURL: url, trace: 'retain-on-failure' },
+  // steady makes many brackets, which push the older ones off Browse, so it runs after the rest.
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } } },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'phone', testIgnore: 'steady.e2e.ts', use: phone },
+    { name: 'desktop', testIgnore: 'steady.e2e.ts', use: desktop },
+    { name: 'phone, steady', testMatch: 'steady.e2e.ts', use: phone },
+    { name: 'desktop, steady', testMatch: 'steady.e2e.ts', use: desktop },
   ],
   webServer: given ? undefined : {
     command: serve,
