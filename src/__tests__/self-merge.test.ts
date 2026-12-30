@@ -7,8 +7,8 @@ function passing_pr(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     state: 'open',
     draft: false,
-    base: { ref: 'main', repo: { full_name: 'FlorenceBixby/rankworld' } },
-    head: { ref: 'loop/2026-12-16-fix', sha: 'abc123', repo: { full_name: 'FlorenceBixby/rankworld' } },
+    base: { ref: 'main', repo: { full_name: 'burkeruder/rankworld' } },
+    head: { ref: 'loop/2026-12-16-fix', sha: 'abc123', repo: { full_name: 'burkeruder/rankworld' } },
     mergeable: true,
     mergeable_state: 'clean',
     changed_files: 1,
@@ -70,7 +70,7 @@ function call_decide(overrides: {
     overrides.main_run !== undefined ? overrides.main_run : passing_main_run(),
     overrides.merges ?? no_recent_merges(),
     overrides.diff ?? clean_diff(),
-    'FlorenceBixby/rankworld',
+    'burkeruder/rankworld',
     overrides.behind_by ?? 0,
     overrides.main_run_rolled_back ?? false,
   )

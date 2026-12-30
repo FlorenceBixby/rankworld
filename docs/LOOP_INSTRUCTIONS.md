@@ -83,7 +83,7 @@ rollback occurs:
 On the first run each Monday, check whether a newer `next` 15.x patch or a
 newer `wrangler` 4.x fixes any of the 20 Dependabot alerts dismissed on
 2026-12-17
-(`gh api 'repos/FlorenceBixby/rankworld/dependabot/alerts?state=dismissed&per_page=100' --jq '.[]|[.number,.security_advisory.ghsa_id,.dependency.package.name]|@tsv'`):
+(`gh api 'repos/burkeruder/rankworld/dependabot/alerts?state=dismissed&per_page=100' --jq '.[]|[.number,.security_advisory.ghsa_id,.dependency.package.name]|@tsv'`):
 
 1. Run `npm audit --json` on the current lockfile. Collect the GHSA IDs from
    the `via[].url` fields.
