@@ -9,7 +9,7 @@
  *   D=$(mktemp -d); git show origin/main:scripts/self-merge.mjs > "$D/self-merge.mjs"; node "$D/self-merge.mjs" <pr-number>; rm -rf "$D"
  *
  * gh CLI handles auth — no token env var needed.
- * Optional env: GITHUB_REPOSITORY (defaults to FlorenceBixby/rankworld)
+ * Optional env: GITHUB_REPOSITORY (defaults to burkeruder/rankworld)
  */
 
 import { execSync } from 'child_process'
@@ -17,7 +17,7 @@ import { writeFileSync, unlinkSync, realpathSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-const REPO        = process.env.GITHUB_REPOSITORY ?? 'FlorenceBixby/rankworld'
+const REPO        = process.env.GITHUB_REPOSITORY ?? 'burkeruder/rankworld'
 const [OWNER, REPO_NAME] = REPO.split('/')
 
 // ── result lines (exported so the loop can verify what success looks like) ────
@@ -303,8 +303,13 @@ export function decide(pr, check_run_items, status_items, open_issues, latest_ma
 
 // gh CLI handles auth — no token env var needed.
 
+// Node stops a command whose answer is over 1 MB unless told otherwise, and a page of 100 pull
+// requests with their descriptions is larger. GitHub's own limits keep a page far below 256 MB.
+// Anything over it still throws, which means refuse.
+const GH_OPTIONS = { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 28 }
+
 function gh_get(endpoint) {
-  const out = execSync(`gh api '${endpoint}'`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
+  const out = execSync(`gh api '${endpoint}'`, GH_OPTIONS)
   return JSON.parse(out)
 }
 
@@ -312,7 +317,7 @@ function gh_post(endpoint, body_obj) {
   const tmp = join(tmpdir(), `gh-body-${Date.now()}.json`)
   try {
     writeFileSync(tmp, JSON.stringify(body_obj))
-    const out = execSync(`gh api -X POST '${endpoint}' --input '${tmp}'`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
+    const out = execSync(`gh api -X POST '${endpoint}' --input '${tmp}'`, GH_OPTIONS)
     return JSON.parse(out)
   } finally {
     try { unlinkSync(tmp) } catch {}
@@ -323,7 +328,7 @@ function gh_put(endpoint, body_obj) {
   const tmp = join(tmpdir(), `gh-body-${Date.now()}.json`)
   try {
     writeFileSync(tmp, JSON.stringify(body_obj))
-    const out = execSync(`gh api -X PUT '${endpoint}' --input '${tmp}'`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
+    const out = execSync(`gh api -X PUT '${endpoint}' --input '${tmp}'`, GH_OPTIONS)
     return JSON.parse(out)
   } finally {
     try { unlinkSync(tmp) } catch {}
@@ -386,7 +391,12 @@ async function main() {
         if (new Date(p.updated_at) < lookback) { done = true; break }
         if (p.head.ref.startsWith('loop/')) loop_merges.push(p)
       }
-      if (prs.length < 100) break
+      // Only an empty page ends the list: a short one can have more after it. This repo has closed
+      // pull requests, so an empty first page is a wrong answer, not "no recent merges".
+      if (prs.length === 0) {
+        if (page === 1) throw new Error('the list of closed PRs came back empty')
+        break
+      }
       page++
     }
     recent_loop_merges = loop_merges

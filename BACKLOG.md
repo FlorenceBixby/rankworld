@@ -52,7 +52,7 @@ Impact: H=high M=medium L=low | Effort: H=hard M=medium L=light | Status: 🔴 b
 | 25 | CSP header | M | M | Security | ✅ | live |
 | 26 | Security headers pass | M | L | Security | — | |
 | 27 | axe scan in CI | M | L | QA | — | |
-| 28 | Flow tests (Playwright or curl) | M | M | QA | — | |
+| 28 | Flow tests (Playwright or curl) | M | M | QA | 🟡 | 2026-12-29: API flows run in `npm test` (src/__tests__/flows.test.ts); browser flows by hand (`npx playwright test -c e2e`), not in CI yet |
 | 29 | BUGS.md | L | L | QA | — | Tracking file |
 | 30 | AGENT_RULES.md: add destructive-change guard | M | L | SRE | — | Referenced but not fully defined |
 

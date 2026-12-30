@@ -107,10 +107,16 @@ export function advanceTeam(
   const next = structuredClone(bracket)
 
   if (side === 'finals') {
+    // Both finalists must have won their side.
+    const won = (rounds: Match[][], finalist: Team | null) => rounds[rounds.length - 1][0].winner?.id === finalist?.id
+    if (!won(bracket.left, match.top) || !won(bracket.right, match.bottom)) return bracket
     next.finals.winner = winner
     next.champion = winner
     return next
   }
+
+  // Already picked: later picks stand, so two people making the same pick don't undo each other.
+  if (match.winner?.id === winner.id) return next
 
   const rounds = side === 'left' ? next.left : next.right
   if (!rounds[round]?.[matchIdx]) return bracket
@@ -137,6 +143,8 @@ export function advanceTeam(
   rounds[nextRound][nextMatchIdx][slot] = winner
   // Clear downstream picks when re-picking
   clearDownstream(rounds, nextRound, nextMatchIdx)
+  // This side's last round is open again, so its place in the final is too.
+  next.finals[side === 'left' ? 'top' : 'bottom'] = null
   next.finals.winner = null
   next.champion = null
   return next

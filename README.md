@@ -27,6 +27,22 @@ The app will run at `http://localhost:3000`. Local D1 is served via Wrangler's m
 npx wrangler d1 execute rankworld --local --file=migrations/0001_init.sql
 ```
 
+## Flow tests
+
+Two sets of tests play the site from start to finish, the way a visitor does:
+
+- `src/__tests__/flows.test.ts` plays the API against a real local database. It runs with `npm test`.
+- `e2e/` plays a bracket in a real browser, phone and desktop size, against a local copy of the site:
+
+```bash
+npm run pages:build:preview
+npx playwright install chromium   # once
+npx playwright test -c e2e
+```
+
+Neither depends on how the site is built. For another build of it, change `routes` in `src/__tests__/flows/site.ts`,
+and set `FLOW_URL` to its local address for the browser. Both stay on this computer.
+
 ## Deploy to Cloudflare Pages
 
 You need a Cloudflare API token with Workers:Edit scope.
