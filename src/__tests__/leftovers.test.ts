@@ -5,7 +5,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
 import { settlePending } from '@/lib/focus'
-import { announce, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale, oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { announce, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale, oneAtATime, sendReport, showAfter, startRead, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import { sendPick } from '@/lib/pickflow'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -248,7 +248,7 @@ describe('answers that arrive out of order', () => {
     expect(latestOf(arrived)).toBe(one)
   })
   it('is what the page uses: a save is numbered before it is sent', () => {
-    expect(client).toMatch(/const number = startSave\(initialBracket\)\n\s*const out = await sendPick/)
+    expect(client).toMatch(/const number = startSave\(initialBracket\)\n\s*try \{\n\s*const out = await sendPick/)
     expect(client).toMatch(/if \(out\.bracket && keepSaved\(initialBracket, out\.bracket, number\)\)/)
   })
 })
@@ -257,20 +257,20 @@ describe('the read on return from history', () => {
   const one = advanceTeam(fresh, 'left', 0, 0, fresh.left[0][0].top!)
   const two = advanceTeam(one, 'left', 0, 1, one.left[0][1].top!)
   it('does not replace a pick saved while it was on its way', () => {
-    const arrived = structuredClone(fresh), shown = latestOf(arrived)
+    const arrived = structuredClone(fresh), shown = latestOf(arrived), number = startRead(arrived)
     keepSaved(arrived, two, startSave(arrived))
-    keepRead(arrived, shown, one)
+    keepRead(arrived, shown, one, number)
     expect(latestOf(arrived)).toBe(two)
   })
   it('does not turn away a slower save that was still on its way', () => {
     const arrived = structuredClone(fresh)
     const slow = startSave(arrived)
-    keepRead(arrived, latestOf(arrived), one)
+    keepRead(arrived, latestOf(arrived), one, startRead(arrived))
     expect(latestOf(arrived)).toBe(one)
     expect(keepSaved(arrived, two, slow)).toBe(true)
   })
   it('is what the page does with what it reads', () => {
-    expect(client).toContain('data => keepRead(initialBracket, shownNow, data), fetch)')
+    expect(client).toContain('data => keepRead(initialBracket, shownNow, data, number), fetch)')
   })
 })
 

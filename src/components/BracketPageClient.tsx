@@ -8,7 +8,7 @@ import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
   endSave, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale,
-  oneAtATime, readAfterBurst, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
+  noAnswer, oneAtATime, readAfterBurst, sendReport, showAfter, startRead, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -54,8 +54,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   useEffect(() => {
     const arrival = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
     if (!mayBeStale(initialBracket, arrival?.type)) return
-    const shownNow = latestOf(initialBracket)
-    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => keepRead(initialBracket, shownNow, data), fetch)
+    const shownNow = latestOf(initialBracket), number = startRead(initialBracket)
+    void fetchLatest(`/api/brackets/${bracketId}`, shownNow, data => keepRead(initialBracket, shownNow, data, number), fetch)
   }, [initialBracket, bracketId])
   const [voteMsg, setVoteMsg] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
@@ -114,30 +114,34 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       setCanRetry(false)
       lastPick.current = pick
       const number = startSave(initialBracket)
-      const out = await sendPick({
-        url: `/api/brackets/${bracketId}`,
-        pick,
-        verified: verifiedRef.current,
-        takeToken: waitForToken,
-        freshToken: async () => { tsToken.current = null; setVerified(false); setTsKey(k => k + 1); return waitForToken() },
-        fetchFn: withTimeLimit(fetch),
-      })
-      if (out.kind === 'saved') {
-        verifiedRef.current = true
-        setVerified(true)
-        if (out.bracket && keepSaved(initialBracket, out.bracket, number)) {
-          justDecided.current = !!out.bracket.champion
-          setBracket(out.bracket)
+      try {
+        const out = await sendPick({
+          url: `/api/brackets/${bracketId}`,
+          pick,
+          verified: verifiedRef.current,
+          takeToken: waitForToken,
+          freshToken: async () => { tsToken.current = null; setVerified(false); setTsKey(k => k + 1); return waitForToken() },
+          fetchFn: withTimeLimit(fetch),
+        })
+        if (out.kind === 'saved') {
+          verifiedRef.current = true
+          setVerified(true)
+          if (out.bracket && keepSaved(initialBracket, out.bracket, number)) {
+            justDecided.current = !!out.bracket.champion
+            setBracket(out.bracket)
+          }
+          setVoteMsg(null)
+        } else {
+          if (out.unanswered) noAnswer(initialBracket)
+          // A spent (or never-delivered) widget token cannot be reused: treat the visitor as not yet
+          // verified and remount the widget so Try again has a fresh token waiting.
+          if (out.widget || out.tokenSpent) { verifiedRef.current = false; setVerified(false); tsToken.current = null; setTsKey(k => k + 1) }
+          setVoteMsg(out.message)
+          setCanRetry(out.retryable)
         }
-        setVoteMsg(null)
-      } else {
-        // A spent (or never-delivered) widget token cannot be reused: treat the visitor as not yet
-        // verified and remount the widget so Try again has a fresh token waiting.
-        if (out.widget || out.tokenSpent) { verifiedRef.current = false; setVerified(false); tsToken.current = null; setTsKey(k => k + 1) }
-        setVoteMsg(out.message)
-        setCanRetry(out.retryable)
+      } finally {
+        endSave(initialBracket)
       }
-      endSave(initialBracket)
     })
   }, [bracketId, waitForToken, initialBracket])
 

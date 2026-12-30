@@ -88,13 +88,13 @@ function keep(arrived: BracketData, data: BracketData, number: number): void {
 
 // Saves without an answer yet, and whether any were on their way together. Those can reach the site in
 // another order than they were made, and then no answer is sure to hold all of them.
-const unanswered = new WeakMap<BracketData, { count: number; together: boolean }>()
+const unanswered = new WeakMap<BracketData, { count: number; together: boolean; late?: boolean }>()
 const readers = new WeakMap<BracketData, () => void>()
 
 /** Numbers a save as it starts, so that answers arriving out of order can be told apart. */
 export function startSave(arrived: BracketData): number {
-  const count = unanswered.get(arrived)?.count ?? 0
-  unanswered.set(arrived, { count: count + 1, together: count > 0 })
+  const { count, late } = unanswered.get(arrived) ?? { count: 0 }
+  unanswered.set(arrived, { count: count + 1, together: count > 0 || !!late })
   const number = (started.get(arrived) ?? 0) + 1
   started.set(arrived, number)
   return number
@@ -105,17 +105,29 @@ export function keepSaved(arrived: BracketData, saved: BracketData, number: numb
   keep(arrived, saved, number)
   return true
 }
+/** Notes that a save got no answer. It may still reach the site, so the next save counts as on its way together with it. */
+export function noAnswer(arrived: BracketData): void {
+  const saves = unanswered.get(arrived)
+  if (saves) saves.late = true
+}
 /** Ends a save, kept or not. The last of several that were on their way together has the open page read the bracket. */
 export function endSave(arrived: BracketData): void {
   const saves = unanswered.get(arrived)
   if (saves && --saves.count === 0 && saves.together) readers.get(arrived)?.()
 }
+const lastRead = new WeakMap<BracketData, number>()
+/** Numbers a read as it is asked for, so that only the last one asked for counts. */
+export function startRead(arrived: BracketData): number {
+  const number = (lastRead.get(arrived) ?? 0) + 1
+  lastRead.set(arrived, number)
+  return number
+}
 /**
- * Keeps what a read brought, unless something was kept while it was on its way. A read is not a
- * save: it takes no number, so a slower save still counts when it answers.
+ * Keeps what a read brought, unless a later read was asked for or something was kept while it was on its
+ * way. A read is not a save: it takes no save number, so a slower save still counts when it answers.
  */
-export function keepRead(arrived: BracketData, shownWhenAsked: BracketData, read: BracketData): boolean {
-  if (latestOf(arrived) !== shownWhenAsked) return false
+export function keepRead(arrived: BracketData, shownWhenAsked: BracketData, read: BracketData, number: number): boolean {
+  if (number !== lastRead.get(arrived) || latestOf(arrived) !== shownWhenAsked) return false
   keep(arrived, read, savedSince.get(arrived)?.number ?? 0)
   return true
 }
@@ -156,8 +168,8 @@ export async function fetchLatest(url: string, shownNow: BracketData, on: (data:
 export function readAfterBurst(arrived: BracketData, url: string, on: (was: BracketData, is: BracketData) => void, fetchFn: typeof fetch): () => void {
   let left = false
   const read = () => {
-    const was = latestOf(arrived)
-    void fetchLatest(url, was, is => { if (!left && keepRead(arrived, was, is)) on(was, is) }, fetchFn)
+    const was = latestOf(arrived), number = startRead(arrived)
+    void fetchLatest(url, was, is => { if (!left && keepRead(arrived, was, is, number)) on(was, is) }, fetchFn)
   }
   readers.set(arrived, read)
   return () => {

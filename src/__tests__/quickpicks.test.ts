@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
-import { endSave, holdWhileSaving, keepSaved, latestOf, oneAtATime, readAfterBurst, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { endSave, fetchLatest, holdWhileSaving, keepRead, keepSaved, latestOf, noAnswer, oneAtATime, readAfterBurst, startRead, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import type { BracketData } from '@/lib/types'
 
 const fresh = createBracket('Letters', 'Other', 8, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
@@ -18,7 +18,7 @@ const final = (which: 'top' | 'bottom'): PickInput => ({ side: 'finals', round: 
 
 /** A site where the test says when each pick gets there and when its answer gets back. */
 function site(start: BracketData) {
-  const picks: { land: () => void; answer: () => void }[] = []
+  const picks: { land: () => void; answer: () => void; lose: () => void }[] = []
   const s = {
     data: start,
     picks,
@@ -29,11 +29,13 @@ function site(start: BracketData) {
         s.reads++
         return Promise.race([s.read(), new Promise<Response>((_, fail) => init?.signal?.addEventListener('abort', () => fail(new Error('gave up'))))])
       }
-      return new Promise<Response>(done => {
+      return new Promise<Response>((done, fail) => {
+        init.signal?.addEventListener('abort', () => fail(new Error('gave up')))
         let answer = Response.json({}, { status: 500 })
         picks.push({
           land: () => { s.data = make(s.data, JSON.parse(String(init.body))); answer = Response.json({ ok: true, bracket: s.data }) },
           answer: () => done(answer),
+          lose: () => fail(new TypeError('off')),
         })
       })
     }) as typeof fetch,
@@ -43,18 +45,26 @@ function site(start: BracketData) {
 
 /** The bracket page without React: the same calls in the same order (the last test holds the page to them). */
 function page(arrived: BracketData, s: ReturnType<typeof site>) {
-  const p = { shown: latestOf(arrived), changes: 0, news: vi.fn(), busy: 0, leave: () => {}, pick: (_: PickInput) => Promise.resolve() }
+  const p = { shown: latestOf(arrived), changes: 0, news: vi.fn(), busy: 0, leave: () => {}, readOnReturn: () => {}, pick: (_: PickInput) => Promise.resolve() }
   const gate = oneAtATime()
   const stops = [
     watchSaved(arrived, data => { p.shown = data; p.changes++ }),
     readAfterBurst(arrived, '/x', p.news, withTimeLimit(s.fetch)),
   ]
   p.leave = () => stops.forEach(stop => stop())
+  p.readOnReturn = () => {
+    const shownNow = latestOf(arrived), number = startRead(arrived)
+    void fetchLatest('/x', shownNow, data => keepRead(arrived, shownNow, data, number), s.fetch)
+  }
   p.pick = pick => holdWhileSaving(gate, { start: () => {}, busy: () => { p.busy++ }, done: () => {} }, async () => {
     const number = startSave(arrived)
-    const out = await sendPick({ url: '/x', pick, verified: true, takeToken: async () => null, freshToken: async () => null, fetchFn: withTimeLimit(s.fetch) })
-    if (out.kind === 'saved' && out.bracket) keepSaved(arrived, out.bracket, number)
-    endSave(arrived)
+    try {
+      const out = await sendPick({ url: '/x', pick, verified: true, takeToken: async () => null, freshToken: async () => null, fetchFn: withTimeLimit(s.fetch) })
+      if (out.kind === 'saved' && out.bracket) keepSaved(arrived, out.bracket, number)
+      else if (out.kind === 'failed' && out.unanswered) noAnswer(arrived)
+    } finally {
+      endSave(arrived)
+    }
   })
   return p
 }
@@ -170,6 +180,89 @@ describe('a read that brings nothing', () => {
   })
 })
 
+describe('a pick that got no answer', () => {
+  const E: PickInput = { side: 'right', round: 0, matchIdx: 0, winner: fresh.right[0][0].top! }
+  it.each([['the connection failed', false], ['20 seconds passed', true]])('counts as on its way with the next one: %s', async (_name, slow) => {
+    const s = site(fresh), now = page(arrived, s)
+    void now.pick(first(0))
+    await settle()
+    if (slow) await vi.advanceTimersByTimeAsync(20_000)
+    else s.picks[0].lose()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(s.reads).toBe(0) // no later pick, no read
+    void now.pick(first(1))
+    await settle()
+    s.picks[1].land()
+    s.picks[0].land() // it gets there after all
+    expect(s.reads).toBe(0)
+    s.picks[1].answer()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(s.reads).toBe(1)
+    expect(now.shown).toEqual(s.data)
+    expect(now.shown.left[0][0].winner?.name).toBe('A')
+    // Only the next one: after that a pick is on its own again.
+    void now.pick(E)
+    await settle()
+    s.picks[2].land(); s.picks[2].answer()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(s.reads).toBe(1)
+  })
+  it('still counts when the page was left and brought back in between', async () => {
+    const s = site(fresh), before = page(arrived, s)
+    void before.pick(first(0))
+    await settle()
+    before.leave()
+    s.picks[0].lose()
+    await settle()
+    const now = page(arrived, s)
+    void now.pick(first(1))
+    await settle()
+    s.picks[1].land(); s.picks[0].land(); s.picks[1].answer()
+    await settle()
+    expect(s.reads).toBe(1)
+    expect(now.shown).toEqual(s.data)
+  })
+  it('is told apart from one the site refused, and says the same as before', async () => {
+    const send = (fetchFn: typeof fetch) => sendPick({ url: '/x', pick: first(0), verified: true, takeToken: async () => null, freshToken: async () => null, fetchFn })
+    expect(await send((async () => { throw new TypeError('off') }) as typeof fetch)).toEqual({
+      kind: 'failed', message: 'That pick didn’t save. Check your connection and try again.', retryable: true, tokenSpent: false, unanswered: true,
+    })
+    for (const status of [400, 429, 500]) expect(await send((async () => Response.json({}, { status })) as typeof fetch), String(status)).not.toHaveProperty('unanswered')
+  })
+})
+
+describe('the read on return and the read after a burst, together', () => {
+  /** Both picks are refused, so nothing is kept; the bracket changes on the site in between. */
+  async function twoReads(changes: boolean) {
+    const s = site(fresh), bring: (() => void)[] = []
+    s.read = () => { const { data } = s; return new Promise(done => bring.push(() => done(Response.json({ bracket: { data } })))) }
+    const before = page(arrived, s)
+    void before.pick(first(0))
+    before.leave()
+    const now = page(arrived, s)
+    s.data = make(fresh, first(1))
+    now.readOnReturn()
+    void now.pick(first(0, 'bottom'))
+    await settle()
+    s.data = changes ? make(s.data, first(0)) : arrived
+    s.picks[0].answer(); s.picks[1].answer()
+    await settle()
+    expect(bring).toHaveLength(2)
+    return { s, now, bring }
+  }
+  it.each([['older first', [0, 1]], ['newer first', [1, 0]]])('shows what the newer one brought: %s', async (_name, order) => {
+    const { s, now, bring } = await twoReads(true)
+    for (const i of order) { bring[i](); await settle() }
+    expect(now.shown).toEqual(s.data)
+    expect(now.changes).toBe(1)
+  })
+  it.each([['older first', [0, 1]], ['newer first', [1, 0]]])('ignores the older one when the newer one brings no change: %s', async (_name, order) => {
+    const { now, bring } = await twoReads(false)
+    for (const i of order) { bring[i](); await settle() }
+    expect([now.shown, now.changes]).toEqual([arrived, 0])
+  })
+})
+
 describe('leaving the page and coming back', () => {
   it('does not ask when the last answer comes while the page is away', async () => {
     const s = site(fresh), now = await twoPicks(s, first(0), first(1))
@@ -236,11 +329,16 @@ describe('an ordinary pick', () => {
 
 describe('the page', () => {
   const client = readFileSync(path.join(__dirname, '../components/BracketPageClient.tsx'), 'utf8')
-  it('ends every save, saved or not, after its answer was kept', () => {
+  it('ends every save, whatever happens to it, after its answer was kept', () => {
     const save = client.slice(client.indexOf('const number = startSave('), client.indexOf('const retryPick'))
-    expect(save.match(/endSave\(initialBracket\)/g)).toHaveLength(1)
-    expect(save).toMatch(/setCanRetry\(out\.retryable\)\n\s*\}\n\s*endSave\(initialBracket\)\n\s*\}\)/)
-    expect(save).not.toMatch(/\breturn\b(?! waitForToken)/)
+    expect(client.match(/startSave\(initialBracket\)/g)).toHaveLength(1)
+    expect(client.match(/endSave\(initialBracket\)/g)).toHaveLength(1)
+    expect(save).toMatch(/^const number = startSave\(initialBracket\)\n\s*try \{\n/)
+    expect(save).toMatch(/setCanRetry\(out\.retryable\)\n\s*\}\n\s*\} finally \{\n\s*endSave\(initialBracket\)\n\s*\}\n\s*\}\)/)
+    expect(save).not.toContain('catch')
+  })
+  it('notes a save that got no answer', () => {
+    expect(client.match(/if \(out\.unanswered\) noAnswer\(initialBracket\)/g)).toHaveLength(1)
   })
   it('stops listening when it is left, and gives up on a slow read', () => {
     expect(client).toMatch(/useEffect\(\(\) => readAfterBurst\(initialBracket, `\/api\/brackets\/\$\{bracketId\}`, [\s\S]{0,600}?, withTimeLimit\(fetch\)\), \[initialBracket, bracketId\]\)/)
