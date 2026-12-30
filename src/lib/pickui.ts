@@ -1,5 +1,6 @@
 // Small rules for the bracket page, kept apart from React so they can be tested.
 import type { BracketData } from '@/lib/types'
+import type { PickInput } from '@/lib/pickflow'
 
 /** A button that went away and came back takes focus again only if nothing else has it. */
 export function focusWasLost(active: unknown, body: unknown): boolean {
@@ -23,15 +24,47 @@ export function oneAtATime() {
   }
 }
 
-/** One save from tap to answer. A tap made meanwhile is only reported, and the sign always clears. */
-export async function holdWhileSaving(
-  gate: ReturnType<typeof oneAtATime>,
-  on: { start: () => void; busy: () => void; done: () => void },
-  save: () => Promise<void>,
+/**
+ * Saves picks one at a time, in the order they were tapped. `taps` holds the one being saved and those
+ * waiting, and is always emptied. In a match that is still waiting the last tap counts; one on the other
+ * entry of the match being saved is refused, because that pick is on its way. After a pick that failed
+ * the waiting ones are dropped, so Try again and its message stay about that pick.
+ */
+export async function saveInTurn(
+  taps: PickInput[],
+  pick: PickInput,
+  on: { changed: (taps: PickInput[]) => void; refused: () => void; dropped: () => void },
+  save: (pick: PickInput) => Promise<boolean>,
 ) {
-  if (!gate.enter()) return on.busy()
-  on.start()
-  try { await save() } finally { gate.leave(); on.done() }
+  const at = taps.findIndex(t => t.side === pick.side && t.round === pick.round && t.matchIdx === pick.matchIdx)
+  if (at === 0) return taps[0].winner.id === pick.winner.id ? undefined : on.refused()
+  if (at > 0) taps[at] = pick
+  else taps.push(pick)
+  on.changed([...taps])
+  if (taps.length > 1) return
+  while (taps.length) {
+    let saved = false
+    try {
+      saved = await save(taps[0])
+    } finally {
+      const waiting = taps.length - 1
+      taps.splice(0, saved ? 1 : taps.length)
+      if (!saved && waiting) on.dropped()
+      on.changed([...taps])
+    }
+  }
+}
+
+/** Whether to bring the next match on screen after a pick. A visitor who is moving the page is left alone. */
+export function mayTakeAlong({ openOnScreen, fingers, movedSince }: { openOnScreen: boolean; fingers: number; movedSince: boolean }): boolean {
+  return !openOnScreen && fingers === 0 && !movedSince
+}
+
+/** Clears a passing message after a while. Returns a cancel. */
+export function goesAway(shown: unknown, clear: () => void, ms = 6000): () => void {
+  if (!shown) return () => {}
+  const timer = setTimeout(clear, ms)
+  return () => clearTimeout(timer)
 }
 
 /** Shows a value only once it has lasted, so a quick save doesn't flicker; clearing is at once. */

@@ -119,7 +119,7 @@ describe('Report', () => {
 
 describe('on a phone', () => {
   it('a double tap never zooms', () => {
-    const rule = read('app/globals.css').match(/([^{}]+)\{ touch-action: manipulation; \}/)?.[1] ?? ''
+    const rule = read('app/globals.css').replace(/\/\*[\s\S]*?\*\//g, '').match(/([^{}]+)\{ touch-action: manipulation; \}/)?.[1] ?? ''
     for (const s of ['a', 'button', 'input', 'summary', 'label', '.match-slot', '[role="button"]']) expect(rule.split(',').map(x => x.trim())).toContain(s)
   })
   it('nothing hides the scrolling that the layout no longer needs', () => {

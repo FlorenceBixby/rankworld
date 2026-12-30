@@ -1,30 +1,58 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { nextFocusTarget, settlePending } from '@/lib/focus'
-import { announce } from '@/lib/pickui'
+import { announce, mayTakeAlong } from '@/lib/pickui'
 import type { PickInput } from '@/lib/pickflow'
+import { MATCH_H, SLOT_GAP, SLOT_H, finalCentre, matchTop } from '@/lib/bracketlayout'
 import { finalistMatch, matchupLabel, nextMatchup, roundLabel } from '@/lib/bracket'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
-const SLOT_H = 44
-const SLOT_GAP = 4
-const MATCH_H = SLOT_H * 2 + SLOT_GAP
 const CHAMP_COL_W = 160
 const COL_GAP = 24
 
+/** Whether a visitor can see and press this slot: its middle is on screen and nothing covers it. */
+function onScreen(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect()
+  return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+}
+/** Scrolls as little as needed up and down, and the match to the middle across. `.match` keeps clear of the bars. */
+function bringOnScreen(el: HTMLElement): void {
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.closest('.match')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'instant' : 'smooth' })
+}
+
 type PickFn = (side: 'left' | 'right' | 'finals', round: number, matchIdx: number, winner: Team) => void
 
-export default function BracketView({ bracket, onPick, saving }: { bracket: BracketData; onPick: PickFn; saving?: PickInput | null }) {
-  // The team being saved in one match, if that is where the pick on its way was made.
+export default function BracketView({ bracket, onPick, saving }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null }) {
+  // The team being saved in one match, if a pick made there is on its way or waiting its turn.
   const savingIn = (side: PickInput['side'], round: number, matchIdx: number) =>
-    saving?.side === side && saving.round === round && saving.matchIdx === matchIdx ? saving.winner.id : undefined
+    saving?.find(p => p.side === side && p.round === round && p.matchIdx === matchIdx)?.winner.id
   const leftRounds = bracket.left
   const rightRounds = [...bracket.right].reverse()
   const rootRef = useRef<HTMLDivElement>(null)
-  // Set on a keyboard pick: the slot pressed, the slots after its match, and
-  // all slots before the pick (to spot ones the pick unlocked).
-  const pendingFocus = useRef<{ el: HTMLElement; following: HTMLElement[]; before: HTMLElement[]; at: number } | null>(null)
+  // Set on a pick: the slot pressed, the slots after its match, all slots before the pick (to spot
+  // ones the pick unlocked), and whether it moves focus along (a key or a screen reader) or only the view.
+  const pending = useRef<{ el: HTMLElement; following: HTMLElement[]; before: HTMLElement[]; at: number; focus: boolean } | null>(null)
+
+  // What the visitor does with the page between a pick and its answer: then the page is not moved.
+  const fingers = useRef(0)
+  const movedSince = useRef(false)
+  useEffect(() => {
+    const touch = (e: TouchEvent) => { fingers.current = e.touches.length }
+    const moved = (e: Event) => {
+      if (!(e instanceof KeyboardEvent) || /^(Arrow|Page|Home|End)/.test(e.key)) movedSince.current = true
+    }
+    const heard = { passive: true, capture: true }
+    const touches = ['touchstart', 'touchend', 'touchcancel'] as const
+    const moves = ['pointerdown', 'wheel', 'keydown'] as const
+    for (const t of touches) window.addEventListener(t, touch, heard)
+    for (const t of moves) window.addEventListener(t, moved, heard)
+    return () => {
+      for (const t of touches) window.removeEventListener(t, touch, heard)
+      for (const t of moves) window.removeEventListener(t, moved, heard)
+    }
+  }, [])
 
   // A keyboard pick moves focus to the next matchup, which reads it out. Any other pick leaves
   // focus alone, so the next matchup is said here instead.
@@ -32,43 +60,45 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
   const shown = useRef(bracket)
   useEffect(() => {
     if (shown.current === bracket) return
-    const text = pendingFocus.current ? '' : nextMatchup(shown.current, bracket)
+    const text = pending.current?.focus ? '' : nextMatchup(shown.current, bracket)
     shown.current = bracket
     return announce(setNext, text)
   }, [bracket])
 
-  // Picking removes the match's slots from the tab order, which would drop
-  // focus to the page. Once the new bracket renders, move it to the next slot.
+  // Picking takes the match's slots out of the tab order, which would drop focus to the page, and the
+  // next match is often off screen. Once the new bracket renders, go to the next slot: with focus after
+  // a key, with the view alone after a tap.
   useEffect(() => {
-    const pending = pendingFocus.current
+    const pick = pending.current
     const root = rootRef.current
-    if (!pending || !root) return
-    const slotsNow = () => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
-    const all = slotsNow()
-    const step = settlePending(pending, all, Date.now())
+    if (!pick || !root) return
+    const all = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]'))
+    const step = settlePending(pick, all, Date.now())
     if (step === 'wait') return
-    pendingFocus.current = null
+    pending.current = null
     if (step === 'drop') return
-    // Only rescue focus that was lost; never take it from something else.
-    const active = document.activeElement
-    if (active && active !== document.body && active !== pending.el) return
-    const fresh = all.filter((el) => !pending.before.includes(el))
-    const target = nextFocusTarget(pending.following, fresh.length ? fresh : all, (el) => all.includes(el))
-    if (target) target.focus()
-    else root.focus()
+    const fresh = all.filter((el) => !pick.before.includes(el))
+    const target = nextFocusTarget(pick.following, fresh.length ? fresh : all, (el) => all.includes(el))
+    if (pick.focus) {
+      // Only rescue focus that was lost; never take it from something else.
+      const active = document.activeElement
+      if (active && active !== document.body && active !== pick.el) return
+      if (!target) return root.focus()
+      target.focus({ preventScroll: true })
+    }
+    const openOnScreen = pick.focus ? !!target && onScreen(target) : all.some(onScreen)
+    if (target && mayTakeAlong({ openOnScreen, fingers: fingers.current, movedSince: movedSince.current })) bringOnScreen(target)
   }, [bracket])
 
-  const rememberKeyboardPick = (e: React.KeyboardEvent) => {
-    if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) rememberPick(e.target as HTMLElement)
-  }
-
-  const rememberPick = (el: HTMLElement) => {
-    if (el.getAttribute('data-testid') !== 'vote-slot') return
+  const rememberPick = (el: HTMLElement | null, focus: boolean) => {
+    if (el?.getAttribute('data-testid') !== 'vote-slot') return
     // A new press always replaces an older one: if the earlier pick failed, nothing clears it.
     const match = el.parentElement
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
-    pendingFocus.current = {
+    movedSince.current = false
+    pending.current = {
       el,
+      focus,
       before: all,
       following: all.filter((o) => match && !match.contains(o) && (el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
       at: Date.now(),
@@ -78,8 +108,16 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
   return (
     <>
     <div role="status" className="sr-only" data-testid="next-matchup">{next}</div>
-    {/* A click with no pointer behind it (detail 0) comes from a screen reader, so focus moves on as for a key. */}
-    <div ref={rootRef} onKeyDownCapture={rememberKeyboardPick} onPointerDownCapture={() => { pendingFocus.current = null }} onClickCapture={(e) => { if (e.detail === 0) rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot') ?? rootRef.current!) }} role="region" aria-label="Bracket" tabIndex={0} style={{ overflowX: 'auto', padding: '28px 32px 48px' }}>
+    <div
+      ref={rootRef}
+      role="region"
+      aria-label="Bracket"
+      tabIndex={0}
+      onKeyDownCapture={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) rememberPick(e.target as HTMLElement, true) }}
+      // A click with no pointer behind it (detail 0) comes from a screen reader, so focus moves on as for a key.
+      onClickCapture={(e) => rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot'), e.detail === 0)}
+      style={{ overflowX: 'auto', padding: '28px 32px 48px' }}
+    >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
         {/* LEFT SIDE */}
@@ -88,7 +126,6 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
             key={`left-${r}`}
             round={r}
             matches={matches}
-            roundCount={leftRounds.length}
             label={roundLabel(bracket.size, r)}
             onPick={(matchIdx, winner) => onPick('left', r, matchIdx, winner)}
             savingIn={(matchIdx) => savingIn('left', r, matchIdx)}
@@ -106,11 +143,9 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
               key={`right-${r}`}
               round={r}
               matches={matches}
-              roundCount={bracket.right.length}
               label={roundLabel(bracket.size, r)}
               onPick={(matchIdx, winner) => onPick('right', r, matchIdx, winner)}
               savingIn={(matchIdx) => savingIn('right', r, matchIdx)}
-              mirror
             />
           )
         })}
@@ -122,19 +157,13 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
 
 // ── Bracket column ────────────────────────────────────────────────────────────
 
-function BracketColumn({ round, matches, roundCount, label, onPick, savingIn, mirror = false }: {
+function BracketColumn({ round, matches, label, onPick, savingIn }: {
   round: number
   matches: Match[]
-  roundCount: number
   label: string
   onPick: (matchIdx: number, winner: Team) => void
   savingIn: (matchIdx: number) => string | undefined
-  mirror?: boolean
 }) {
-  // Spacing between matches increases each round
-  const matchSpacing = MATCH_H * Math.pow(2, round) + SLOT_GAP * (Math.pow(2, round) - 1)
-  const topOffset = (matchSpacing - MATCH_H) / 2
-
   return (
     <div role="group" aria-label={label} style={{ display: 'flex', flexDirection: 'column', width: COL_WIDTH, flexShrink: 0 }}>
       <div className="mono" style={{
@@ -143,15 +172,12 @@ function BracketColumn({ round, matches, roundCount, label, onPick, savingIn, mi
       }}>
         {label}
       </div>
-      <div style={{ position: 'relative' }}>
-        {matches.map((match, i) => {
-          const marginTop = i === 0 ? topOffset : matchSpacing - MATCH_H
-          return (
-            <div key={match.id} style={{ marginTop: i === 0 ? topOffset : matchSpacing - MATCH_H }}>
-              <MatchSlot match={match} onPick={(w) => onPick(i, w)} saving={savingIn(i)} />
-            </div>
-          )
-        })}
+      <div style={{ position: 'relative', height: matchTop(round, matches.length - 1) + MATCH_H }}>
+        {matches.map((match, i) => (
+          <div key={match.id} style={{ position: 'absolute', top: matchTop(round, i) }}>
+            <MatchSlot match={match} onPick={(w) => onPick(i, w)} saving={savingIn(i)} />
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -159,13 +185,13 @@ function BracketColumn({ round, matches, roundCount, label, onPick, savingIn, mi
 
 // ── Match slot ────────────────────────────────────────────────────────────────
 
-function MatchSlot({ match, onPick, saving, ready = !!(match.top && match.bottom) }: { match: Match; onPick: (w: Team) => void; saving?: string; ready?: boolean }) {
-  const { top, bottom, winner } = match
+function MatchSlot({ match, onPick, saving, ready = !!(match.top && match.bottom), entries = [match.top, match.bottom] }: { match: Match; onPick: (w: Team) => void; saving?: string; ready?: boolean; entries?: (Team | null)[] }) {
+  const { winner } = match
   const label = matchupLabel(match)
 
   return (
-    <div role={label ? 'group' : undefined} aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: SLOT_GAP }}>
-      {[top, bottom].map((team, i) => {
+    <div role={label ? 'group' : undefined} aria-label={label} className="match" style={{ display: 'flex', flexDirection: 'column', gap: SLOT_GAP }}>
+      {entries.map((team, i) => {
         const isWinner = team && winner?.id === team.id
         const isElim = team && winner && winner.id !== team.id
         const pickable = !!team && !winner && ready
@@ -227,7 +253,7 @@ function ChampCol({ bracket, onPick, totalRounds, saving }: {
 }) {
   const { finals, champion } = bracket
   const label = matchupLabel(finals)
-  const champY = (MATCH_H * Math.pow(2, totalRounds) + SLOT_GAP * (Math.pow(2, totalRounds) - 1)) / 2 - MATCH_H / 2 + 28
+  const champY = finalCentre(totalRounds)
 
   return (
     <div role="group" aria-label="Championship" style={{ display: 'flex', flexDirection: 'column', width: CHAMP_COL_W + COL_WIDTH, flexShrink: 0 }}>
@@ -243,6 +269,7 @@ function ChampCol({ bracket, onPick, totalRounds, saving }: {
           <MatchSlot
             ready={!!(finals.top && finals.bottom)}
             match={finalistMatch(finals, 'top')}
+            entries={[finals.top]}
             saving={saving}
             onPick={() => finals.top && onPick('finals', 0, 0, finals.top)}
           />
@@ -274,6 +301,7 @@ function ChampCol({ bracket, onPick, totalRounds, saving }: {
           <MatchSlot
             ready={!!(finals.top && finals.bottom)}
             match={finalistMatch(finals, 'bottom')}
+            entries={[finals.bottom]}
             saving={saving}
             onPick={() => finals.bottom && onPick('finals', 0, 0, finals.bottom)}
           />

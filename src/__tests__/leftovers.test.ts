@@ -5,7 +5,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
 import { settlePending } from '@/lib/focus'
-import { announce, fetchLatest, focusPanel, focusWasLost, holdWhileSaving, keepRead, keepSaved, latestOf, mayBeStale, oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { announce, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale, oneAtATime, sendReport, showAfter, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import { sendPick } from '@/lib/pickflow'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
@@ -67,20 +67,28 @@ describe('the champion', () => {
 })
 
 describe('a tap while a pick is saving', () => {
-  it('is turned away until the save is over', () => {
-    const gate = oneAtATime()
-    expect(gate.enter()).toBe(true)
-    expect(gate.enter()).toBe(false)
-    gate.leave()
-    expect(gate.enter()).toBe(true)
+  it('is said when it isn’t counted, politely', () => {
+    expect(client).toMatch(/refused: \(\) => setBusyMsg\(/)
+    expect(client).toMatch(/dropped: \(\) => setBusyMsg\(/)
+    expect(client).toMatch(/<div role="status" data-testid="busy-msg" className="note">\{busyMsg\}<\/div>/)
   })
-  it('is said at once, politely', () => {
-    expect(client).toMatch(/busy: \(\) => setBusyMsg\(/)
-    expect(client).toMatch(/<div role="status" className="sr-only" data-testid="busy-msg">\{busyMsg\}<\/div>/)
+  it('is not shown for ever as not counted', () => {
+    vi.useFakeTimers()
+    const clear = vi.fn()
+    goesAway('', clear)
+    goesAway('gone before', clear)()
+    vi.runAllTimers()
+    expect(clear).not.toHaveBeenCalled()
+    goesAway('Not counted', clear)
+    vi.advanceTimersByTime(5999)
+    expect(clear).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(clear).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
   it('shows the slot being saved as busy, and no other', () => {
     const saving = { side: 'left' as const, round: 0, matchIdx: 0, winner: fresh.left[0][0].top! }
-    const html = render(h(BracketView, { bracket: fresh, onPick: () => {}, saving }))
+    const html = render(h(BracketView, { bracket: fresh, onPick: () => {}, saving: [saving] }))
     expect([...html.matchAll(/aria-busy="true"/g)]).toHaveLength(1)
     expect(html).toMatch(/aria-label="Pick A, saving" aria-busy="true"/)
     // The visible words, run together as they stand, are part of the label.
@@ -120,26 +128,9 @@ describe('the champion, without group labels', () => {
 })
 
 describe('one save, from the tap to the answer', () => {
-  const steps = () => {
-    const log: string[] = []
-    return { log, on: { start: () => log.push('saving'), busy: () => log.push('busy'), done: () => log.push('clear') } }
-  }
-  it('clears the saving sign and lets the next tap in', async () => {
-    const gate = oneAtATime(), { log, on } = steps()
-    await holdWhileSaving(gate, on, async () => { await holdWhileSaving(gate, on, async () => { log.push('ran twice') }) })
-    await holdWhileSaving(gate, on, async () => { log.push('next ran') })
-    expect(log).toEqual(['saving', 'busy', 'clear', 'saving', 'next ran', 'clear'])
-  })
-  it('does the same when the save throws', async () => {
-    const gate = oneAtATime(), { log, on } = steps()
-    await expect(holdWhileSaving(gate, on, async () => { throw new Error('no') })).rejects.toThrow('no')
-    expect(log).toEqual(['saving', 'clear'])
-    expect(gate.enter()).toBe(true)
-  })
-  it('is what the page uses, and the sign reaches the bracket', () => {
-    expect(client).toMatch(/holdWhileSaving\(gate\.current, \{/)
-    expect(client).toContain('start: () => setSaving(pick),')
-    expect(client).toContain("done: () => { setSaving(null); setBusyMsg('') },")
+  it('the page saves picks in turn, and the sign reaches the bracket', () => {
+    expect(client).toMatch(/saveInTurn\(taps\.current, pick, \{/)
+    expect(client).toContain('changed: waiting => setSaving(waiting.length ? waiting : null),')
     expect(client).toContain('useEffect(() => showAfter(setShownSaving, saving), [saving])')
     expect(client).toContain('<BracketView bracket={bracket} onPick={handlePick} saving={shownSaving} />')
   })
@@ -282,6 +273,6 @@ describe('a keyboard pick while the bracket changes under it', () => {
   it('moves on once it cannot, and gives up after 30 seconds', () => {
     expect(settlePending({ el: pressed, at: 0 }, [other], 100)).toBe('move')
     expect(settlePending({ el: pressed, at: 0 }, [pressed], 30_001)).toBe('drop')
-    expect(view).toContain('settlePending(pending, all, Date.now())')
+    expect(view).toContain('settlePending(pick, all, Date.now())')
   })
 })

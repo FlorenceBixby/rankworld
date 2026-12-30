@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
-import { endSave, fetchLatest, holdWhileSaving, keepRead, keepSaved, latestOf, noAnswer, oneAtATime, readAfterBurst, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { endSave, fetchLatest, keepRead, keepSaved, latestOf, noAnswer, readAfterBurst, saveInTurn, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import type { BracketData } from '@/lib/types'
 
 const fresh = createBracket('Letters', 'Other', 8, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
@@ -45,8 +45,8 @@ function site(start: BracketData) {
 
 /** The bracket page without React: the same calls in the same order (the last test holds the page to them). */
 function page(arrived: BracketData, s: ReturnType<typeof site>) {
-  const p = { shown: latestOf(arrived), changes: 0, news: vi.fn(), busy: 0, leave: () => {}, readOnReturn: () => {}, pick: (_: PickInput) => Promise.resolve() }
-  const gate = oneAtATime()
+  const p = { shown: latestOf(arrived), changes: 0, news: vi.fn(), refused: 0, dropped: 0, leave: () => {}, readOnReturn: () => {}, pick: async (_: PickInput): Promise<void> => {} }
+  const taps: PickInput[] = []
   const stops = [
     watchSaved(arrived, data => { p.shown = data; p.changes++ }),
     readAfterBurst(arrived, '/x', p.news, withTimeLimit(s.fetch)),
@@ -56,12 +56,13 @@ function page(arrived: BracketData, s: ReturnType<typeof site>) {
     const shownNow = latestOf(arrived)
     void fetchLatest('/x', shownNow, data => keepRead(arrived, shownNow, data), s.fetch)
   }
-  p.pick = pick => holdWhileSaving(gate, { start: () => {}, busy: () => { p.busy++ }, done: () => {} }, async () => {
+  p.pick = pick => saveInTurn(taps, pick, { changed: () => {}, refused: () => { p.refused++ }, dropped: () => { p.dropped++ } }, async pick => {
     try {
       const number = startSave(arrived)
       const out = await sendPick({ url: '/x', pick, verified: true, takeToken: async () => null, freshToken: async () => null, fetchFn: withTimeLimit(s.fetch) })
       if (out.kind === 'saved' && out.bracket) keepSaved(arrived, out.bracket, number)
       else if (out.kind === 'failed' && out.unanswered) noAnswer(arrived)
+      return out.kind === 'saved'
     } finally {
       endSave(arrived)
     }
@@ -389,13 +390,24 @@ describe('an ordinary pick', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect([s.reads, now.changes]).toEqual([0, 0])
   })
-  it('is still the only one sent when three slots are tapped quickly', async () => {
+  it('is sent alone when more are tapped quickly; they follow in turn, and nothing more is asked', async () => {
     const s = site(fresh), now = page(arrived, s)
-    for (const pick of [first(0), first(1), first(1, 'bottom')]) void now.pick(pick)
+    for (const pick of [first(0), first(1), first(1, 'bottom'), first(0, 'bottom')]) void now.pick(pick)
     await settle()
-    s.picks[0].land(); s.picks[0].answer()
+    expect([s.picks.length, now.refused]).toEqual([1, 1])
+    for (const i of [0, 1]) { s.picks[i].land(); s.picks[i].answer(); await settle() }
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect([s.picks.length, s.reads, now.dropped]).toEqual([2, 0, 0])
+    expect(now.shown).toEqual(s.data)
+    expect(now.shown.left[0].map(m => m.winner?.name)).toEqual(['A', 'D'])
+  })
+  it('that fails holds back those tapped after it', async () => {
+    const s = site(fresh), now = page(arrived, s)
+    for (const pick of [first(0), first(1)]) void now.pick(pick)
     await settle()
-    expect([s.picks.length, now.busy, s.reads]).toEqual([1, 2, 0])
+    s.picks[0].lose()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect([s.picks.length, now.dropped, now.changes]).toEqual([1, 1, 0])
   })
 })
 
@@ -406,7 +418,7 @@ describe('the page', () => {
     expect(client.match(/startSave\(initialBracket\)/g)).toHaveLength(1)
     expect(client.match(/endSave\(initialBracket\)/g)).toHaveLength(1)
     expect(client).toMatch(/try \{\n\s*const number = startSave\(initialBracket\)\n/)
-    expect(save).toMatch(/setCanRetry\(out\.retryable\)\n\s*\}\n\s*\} finally \{\n\s*endSave\(initialBracket\)\n\s*\}\n\s*\}\)/)
+    expect(save).toMatch(/setCanRetry\(out\.retryable\)\n\s*return false\n\s*\} finally \{\n\s*endSave\(initialBracket\)\n\s*\}\n\s*\}, \[/)
     expect(save).not.toContain('catch')
   })
   it('notes a save that got no answer', () => {

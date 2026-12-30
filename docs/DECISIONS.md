@@ -151,3 +151,17 @@ Both files are on the guard's never list, so Burke's approval is what allows the
 
 `overrides` in `package.json` makes every package use the same `postcss` 8.5.x and `ws` 8.23.x, inside the major versions already in use. The built
 CSS is byte for byte the same. The overrides can go when Next.js and next-on-pages do. Rollback: revert the PR.
+
+---
+
+## 2026-12-30 — The bracket page stays still, and goes along with the visitor
+
+- **Messages and the human check** lie over the bottom of the screen instead of above the bracket, where each one that came or went moved
+  every entry. Keeping room free above it would leave a hole for the many visitors who never see a check, and scroll out of sight in a big bracket.
+- **Next match:** after a saved pick, if no open entry is on screen, the next one is scrolled to. Not while a finger is down, nor when the visitor
+  has moved the page since the pick. One mechanism with the keyboard's: a key also moves focus.
+- **Taps while a pick is saving** are saved in turn. This replaces "still not queued" above. Only a tap on the other entry of the match being
+  saved isn't counted, and taps waiting behind a pick that failed; both are said on screen.
+- **Layout:** `src/lib/bracketlayout.ts` places every match, 16 px between matches and 4 inside, so nothing scrolls up and down inside the bracket.
+- **Report** asks once before it sends.
+- **Rollback:** revert the PR.
