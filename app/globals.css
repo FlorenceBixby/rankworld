@@ -151,17 +151,16 @@ input::placeholder { color: var(--text3); }
 /* A double tap never zooms the page instead of picking */
 a, button, input, summary, label, [tabindex], .match-slot, [role="button"] { touch-action: manipulation; }
 
-/* Bracket page. Messages and the human check lie over the bottom of the screen; below the bracket there is
-   room for them, so its last entries can always be scrolled clear. */
+/* Bracket page. Messages and the human check lie over the bottom of the screen, in a box that keeps its size,
+   so nothing moves when one comes or goes. */
 .bracket-page { display: flex; flex-direction: column; }
 .bracket-page > * { width: 100%; }
-.bracket-page::after { content: ''; order: 1; height: 112px; }
-.notes { order: 2; position: sticky; bottom: 0; z-index: 30; height: 0; pointer-events: none; }
-.notes > div { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 16px; }
+.notes { order: 1; position: sticky; bottom: 0; z-index: 30; height: 0; pointer-events: none; }
+.notes > div { position: absolute; left: 0; right: 0; bottom: 12px; height: 220px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 16px; }
 .notes > div > * { pointer-events: auto; }
 .note:not(:empty) { padding: 8px 14px; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 6px; box-shadow: 0 2px 12px rgb(0 0 0 / 0.12); }
 /* Brought on screen clear of the bars above and the messages below */
-.match { scroll-margin: 128px 0 120px; }
+.match { scroll-margin: 128px 0 144px; }
 .first-hint { position: absolute; top: 6px; left: 32px; font-size: 13px; line-height: 18px; color: var(--text2); }
 
 .ask { margin: auto; padding: 20px; min-width: 260px; color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; }

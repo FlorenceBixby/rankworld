@@ -116,7 +116,8 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
       onKeyDownCapture={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) rememberPick(e.target as HTMLElement, true) }}
       // A click with no pointer behind it (detail 0) comes from a screen reader, so focus moves on as for a key.
       onClickCapture={(e) => rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot'), e.detail === 0)}
-      style={{ overflowX: 'auto', padding: '28px 32px 48px' }}
+      // The room below is for the messages, so they never cover the last entries. It is part of the bracket, so it swipes along.
+      style={{ overflowX: 'auto', padding: '28px 32px 144px' }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: COL_GAP, minWidth: 'max-content' }}>
 
