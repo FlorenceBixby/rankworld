@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>Privacy — Rankworld</title>
+<meta name="description" content="What Rankworld stores when you make a bracket or pick a winner, which cookies it uses, and how to ask us to remove something.">
+<link rel="canonical" href="https://rankworld.net/privacy">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta property="og:title" content="Privacy — Rankworld">
+<meta property="og:description" content="What Rankworld stores when you make a bracket or pick a winner, which cookies it uses, and how to ask us to remove something.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rankworld.net/privacy">
+<meta property="og:site_name" content="Rankworld">
+<meta property="og:image" content="https://rankworld.net/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rankworld: rank anything, settle everything">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+/* The site's own colours and type (app/globals.css), and a dark version. */
+:root { --bg: #fafafa; --bar: rgba(250, 250, 250, 0.85); --border: #e4e4e7; --text: #09090b; --text2: #52525b; --text3: #6b6b73; --accent: #2563eb; --link: #2563eb; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #09090b; --bar: rgba(9, 9, 11, 0.85); --border: #27272a; --text: #fafafa; --text2: #b4b4bd; --text3: #a1a1aa; --link: #7da6ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+a { color: var(--link); touch-action: manipulation; }
+a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+nav { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 20px; background: var(--bar); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+nav a, footer a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.logo { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
+.logo span { color: var(--link); }
+.links { display: flex; align-items: center; gap: 16px; }
+.browse { font: 12px monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); }
+nav .create { min-height: 34px; padding: 0 14px; white-space: nowrap; background: var(--accent); color: #fff; border-radius: 4px; font-size: 12px; font-weight: 700; }
+main { max-width: 680px; margin: 0 auto; padding: 40px 20px 64px; overflow-wrap: anywhere; }
+h1 { margin: 0 0 4px; font-size: 28px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.2; }
+.date { margin: 0 0 28px; font-size: 13px; color: var(--text3); }
+h2 { margin: 36px 0 8px; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
+p, ul { margin: 0 0 14px; color: var(--text2); }
+ul { padding-left: 20px; }
+li { margin-bottom: 8px; }
+strong { color: var(--text); }
+code { font: 0.9em 'SF Mono', 'JetBrains Mono', monospace; color: var(--text); }
+footer { border-top: 1px solid var(--border); }
+footer div { max-width: 680px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 24px; }
+footer a { font-size: 13px; color: var(--text2); }
+footer [aria-current] { color: var(--text); font-weight: 700; }
+@media (max-width: 359px) { nav { padding: 0 12px; } .links { gap: 8px; } nav .create { padding: 0 10px; } }
+@media (min-width: 769px) { nav { padding: 0 32px; } main { padding-top: 56px; } h1 { font-size: 34px; } }
+</style>
+</head>
+<body>
+<nav aria-label="Main navigation">
+<a class="logo" href="/" aria-label="Rankworld, home">RANK<span>WORLD</span></a>
+<div class="links"><a class="browse" href="/browse">Browse</a><a class="create" href="/create">Create bracket</a></div>
+</nav>
+<main>
+<h1>Privacy</h1>
+<p class="date">Last updated: [LAST_UPDATED]</p>
+<p>Rankworld lets you make brackets and pick winners. There are no accounts, and we don’t ask for your name, email or phone number.</p>
+
+<h2>What we store</h2>
+<ul>
+  <li><strong>Brackets you make:</strong> the title, category, items and when you made it. Every bracket is public. It can appear on Browse and in search engines, so don’t put private information in one.</li>
+  <li><strong>Your picks:</strong> which bracket, which matchup, who you picked and when.</li>
+  <li><strong>Reports:</strong> if you report a bracket, which one, the reason and when. With it we keep a scrambled code made from your internet address, so one network counts once per bracket. We don’t store the address itself.</li>
+  <li><strong>A random visitor id</strong> that ties your brackets, picks and reports to the same browser. It doesn’t tell us who you are.</li>
+</ul>
+
+<h2>Who sees your picks</h2>
+<p>On a featured bracket, only you see your own picks. They are counted in the totals everyone sees, such as how many people chose each champion. A total shows only when at least 10 people are in it. On any other bracket there is one shared copy, so a pick you make is there for everyone who opens it, without anything about who made it.</p>
+
+<h2>Cookies</h2>
+<ul>
+  <li><code>rw_session</code> holds the random visitor id. It lasts 90 days.</li>
+  <li><code>rw_verified</code> remembers that you passed the “are you human” check. It lasts 24 hours.</li>
+</ul>
+<p>We set <code>rw_session</code> when you first make a bracket, pick or report, and <code>rw_verified</code> when a pick passes the check. Looking around sets neither. We use no advertising or tracking cookies, and no analytics. If you clear your cookies, we can’t connect you to your earlier picks.</p>
+
+<h2>Your internet address (IP)</h2>
+<p>We hold it for a short time in memory to limit how fast requests can come in, and send it to Cloudflare for the human check. We don’t save it in our database.</p>
+
+<h2>Who else is involved</h2>
+<p>Cloudflare hosts the site, the database and the backups, and runs the human check (Turnstile). It handles your IP address and basic browser details to do that, and your browser may tell it when a page fails to load. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
+<p>We don’t sell your information, and we show no ads.</p>
+
+<h2>How long we keep things</h2>
+<p>Brackets, picks, reports and visitor ids stay until we delete them. Backups are normally kept for 30 days, so something we delete can remain in a backup for about that long.</p>
+
+<h2>Asking us to remove something</h2>
+<p>Email <!--email_off--><a href="mailto:[CONTACT_EMAIL]">[CONTACT_EMAIL]</a><!--/email_off--> with the link to the bracket. We’ll answer within [REPLY_DAYS] days. Because there are no accounts, we may not be able to tell which picks are yours.</p>
+
+<h2>Children</h2>
+<p>Rankworld isn’t meant for children under [MINIMUM_AGE]. If you think a child has posted personal information, email us and we’ll remove it.</p>
+
+<h2>Changes</h2>
+<p>If this page changes, we’ll update the date at the top.</p>
+</main>
+<footer><div><a href="/privacy" aria-current="page">Privacy</a><a href="/terms">Terms</a></div></footer>
+</body>
+</html>

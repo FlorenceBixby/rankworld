@@ -123,3 +123,14 @@ Burke approved: "yes to all the D&D and Rankworld decisions". For Rankworld that
   merges were then from the day before. It now sets the clock itself, in winter and summer time. The guard's rules are unchanged.
 
 Both files are on the guard's never list, so Burke's approval is what allows the merge, by hand. Rollback: revert the PR.
+
+---
+
+## 2026-12-30 — Privacy and terms are plain HTML files
+
+- **What:** `/privacy` and `/terms` are files in `public/` without any script, so they move to the next framework as they are. They are made by
+  `node scripts/build-legal.mjs` from `legal/`. A rewrite in `next.config.ts` opens them without `.html`; it goes when the site leaves Next.js.
+- **Values:** the contact address, name, minimum age, reply time, law and date are in one file, `legal/values.json`. A test fails while any of
+  them is still a `[PLACEHOLDER]`, on purpose: the pages can't be released half filled.
+- **Promises:** other tests tie what the page says (cookies, backups, smallest total) to the code. Change one and the other has to follow.
+- **Rollback:** revert the PR.

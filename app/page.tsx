@@ -117,8 +117,13 @@ function BrowseSection() {
 function Footer() {
   return (
     <footer style={{ borderTop: '1px solid var(--border)', padding: '24px 32px' }}>
-      <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 24 }}>
         <Logo />
+        {/* Plain links: these two are files in public/, not pages of the app. */}
+        <div style={{ display: 'flex', gap: 24 }}>
+          <a href="/privacy" className="footer-link">Privacy</a>
+          <a href="/terms" className="footer-link">Terms</a>
+        </div>
         <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.08em' }}>
           rankworld.net
         </span>
