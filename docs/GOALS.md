@@ -99,7 +99,7 @@ Each run is one full loop:
 - Prod URL: `https://rankworld.net` (**live** — soft launch for friends; public launch waits for crowd stats, share cards, and slugs)
 - Preview URL: `https://preview.rankworld.pages.dev` (noindex, test Turnstile key)
 - Domain: `rankworld.net` custom domain on CF Pages production (active); `www.rankworld.net` provisioning (301 → apex via `_redirects`); `rankworld.pages.dev` → 301 → apex
-- GitHub repo: `FlorenceBixby/rankworld`
+- GitHub repo: `burkeruder/rankworld`
 - Cloudflare account: `39c192c934290776b0b406805133fa4b`
 - Publishing: CI only, from main, with its own Cloudflare token. No hand deploys.
 
