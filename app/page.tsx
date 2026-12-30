@@ -9,6 +9,7 @@ import { bracketPath } from '@/lib/slug'
 export const metadata: Metadata = {
   title: 'Rankworld — Rank anything. Settle everything.',
   description: 'Create bracket tournaments for anything. Share them with friends. See what wins.',
+  alternates: { canonical: '/' },
   openGraph: {
     title: 'Rankworld — Rank anything. Settle everything.',
     description: 'Create bracket tournaments for anything. Share them with friends. See what wins.',

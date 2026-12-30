@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Turnstile from '@/components/Turnstile'
+import PageHead from '@/components/PageHead'
 import { CATEGORIES } from '@/lib/categories'
 import { bracketPath } from '@/lib/slug'
 
@@ -85,6 +86,11 @@ export default function CreatePage() {
 
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+      <PageHead
+        title="Create your bracket — Rankworld"
+        description="Create a bracket tournament for any list. Share it with anyone. Watch the debate play out round by round."
+        path="/create"
+      />
       {/* Nav */}
       <nav aria-label="Main navigation" style={{ padding: '0 32px', minHeight: 56, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)' }}>
         <Link href="/" className="tap" style={{ textDecoration: 'none' }}>
