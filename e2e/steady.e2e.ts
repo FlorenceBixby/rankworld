@@ -69,6 +69,23 @@ test('the first entry never moves: human check, picks, a failed pick, and a seco
   }
 })
 
+test('when the human check goes away after the first pick, a quick second tap picks what was under the finger', async ({ page, request, isMobile }) => {
+  await open(page, await made(request, 16))
+  // The built test copy shows no check, so a box of the real one's size stands where it would be, for as long as the page keeps it.
+  await page.addStyleTag({ content: 'div:has(> [data-testid="turnstile-bypass"])::after { content: ""; display: block; width: 300px; height: 65px; background: #ccc }' })
+  const check = page.locator('div:has(> [data-testid="turnstile-bypass"])')
+  expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(65)
+  // Where the finger is going before the first pick; it lands there as soon as the check is gone.
+  const aimed = await centre(page, 'Item 5')
+  let answer = saved(page)
+  await press(page, ...await centre(page, 'Item 1'), isMobile)
+  expect((await answer).status()).toBe(200)
+  await expect(check).toHaveCount(0)
+  answer = saved(page)
+  await press(page, ...aimed, isMobile)
+  expect((await answer).request().postDataJSON().winner.name).toBe('Item 5')
+})
+
 test('nothing scrolls up and down inside a bracket, at any size', async ({ page, request, isMobile }) => {
   for (const size of [8, 16, 32, 64]) {
     const path = await made(request, size)
