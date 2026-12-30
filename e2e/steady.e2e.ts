@@ -21,6 +21,8 @@ async function open(page: Page, path: string) {
 /** Where the first entry is on the page. */
 const firstAt = (page: Page) => page.locator('.match-slot').first().evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x + scrollX), Math.round(r.y + scrollY)] })
 const saved = (page: Page) => page.waitForResponse(r => r.request().method() === 'PUT')
+/** Waits until the page shows that this many picks are saved. An answer can take a while to arrive whole after it starts. */
+const counted = (page: Page, picks: number, size: number) => expect(page.getByText(`${Math.round(picks / (size - 1) * 100)}%`, { exact: true })).toBeVisible()
 async function press(page: Page, x: number, y: number, touch: boolean) { await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)) }
 const centre = async (page: Page, name: string) => {
   const b = (await page.getByRole('button', { name: `Pick ${name}`, exact: true }).boundingBox())!
@@ -114,7 +116,7 @@ for (const motion of ['reduce', 'no-preference'] as const) {
         const answer = saved(page)
         await press(page, ...await centre(page, seen[0]), isMobile)
         expect((await answer).status(), `pick ${n}`).toBe(200)
-        await expect(slots(page).filter({ hasText: new RegExp(`^${seen[0]}( Saving…)?$`) }).and(page.locator('[aria-busy]'))).toHaveCount(0)
+        await counted(page, n, size)
         await still(page)
       }
       await expect(page.getByTestId('champion-panel')).toBeInViewport()
@@ -152,6 +154,7 @@ test('a keyboard pick still moves focus to the next match, and it is on screen',
     const answer = saved(page)
     await page.keyboard.press('Enter')
     await answer
+    await counted(page, n, 8)
     await expect(page.locator('[data-testid="vote-slot"]:focus')).toHaveCount(1)
     await still(page)
     const focused = await page.evaluate(() => document.activeElement!.getAttribute('aria-label')!.replace('Pick ', ''))
