@@ -27,6 +27,16 @@ async function repeat(page: Page, times: number, gap: number, act: () => Promise
 const twice = (page: Page, gap: number, act: () => Promise<unknown>) => repeat(page, 2, gap, act)
 /** How often and how fast: a double, triple and fivefold press. The unit tests go up to 450 ms; here the computer may be a little late. */
 const REPEATS = [[3, 120], [5, 200], [2, 300], [2, 430], [5, 430]] as const
+/**
+ * The presses just made, and whether they were as quick as meant. If this computer held one up until it was no longer a repeat, the page
+ * is right to count it, so that round shows nothing about double taps. It is said in the output, and more than two of them fail the flow.
+ */
+async function quick(page: Page, slow: string[], where: string) {
+  const gaps = (await presses(page)).map(p => Math.round(p.gap)).slice(1), ok = gaps.every(g => g < 475)
+  if (!ok) { slow.push(`${where}: ${gaps}`); console.log(`This computer was late, not judged: ${slow.at(-1)}`) }
+  expect(slow.length, `too slow to tell: ${slow.join('; ')}`).toBeLessThanOrEqual(2)
+  return { ok, gaps }
+}
 /** In the middle, or near the left edge: that is where the next match often stops under the finger. */
 async function spotOn(page: Page, entry: string, edge: boolean) {
   const b = (await page.getByRole('button', { name: `Pick ${entry}`, exact: true }).boundingBox())!
@@ -40,25 +50,29 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     test.setTimeout(500_000)
     await page.emulateMedia({ reducedMotion: motion })
     if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
-    const ms = { answer: 0 }, sent = await slowly(page, ms)
+    const ms = { answer: 0 }, sent = await slowly(page, ms), slow: string[] = []
     for (const answer of [60, 400]) for (const [times, gap] of REPEATS) {
       ms.answer = answer
       sent.length = 0
-      const meant: string[] = []
+      let meant: string[] = [], last = { ok: true, gaps: [] as number[] }
       await page.context().clearCookies()
       await open(page, await made(request, 8))
-      for (let n = 1; n < 8; n++) {
-        const [entry] = await onScreen(page), where = `answer ${answer} ms, ${times} taps ${gap} ms apart, pick ${n}`
+      while (meant.length < 7) {
+        const [entry] = await onScreen(page), where = `answer ${answer} ms, ${times} taps ${gap} ms apart, pick ${meant.length + 1}`
         expect(entry, where).toBeTruthy()
         const at = await spotOn(page, entry, answer === 60)
         meant.push(entry)
+        await presses(page)
         await repeat(page, times, gap, () => press(page, ...at, isMobile))
-        await counted(page, n, 8)
         await look(page)
-        expect(sent, where).toEqual(meant)
+        last = await quick(page, slow, where)
+        if (last.ok) expect(sent, `${where}, really ${last.gaps}`).toEqual(meant)
+        else meant = [...sent]
+        await counted(page, meant.length, 8)
+        await look(page)
       }
       // The last tap is repeated too, and takes focus from nothing.
-      await expect(page.getByRole('button', { name: 'Share result' })).toBeFocused()
+      if (last.ok) await expect(page.getByRole('button', { name: 'Share result' }), `answer ${answer} ms, taps ${last.gaps} ms apart`).toBeFocused()
     }
   })
 }
@@ -171,24 +185,29 @@ test('after the page has moved: another spot counts as soon as it stops, the sam
 
 test('Enter pressed two, three or five times, or held down, picks once', async ({ page, request, browserName }) => {
   test.setTimeout(300_000)
-  const ms = { answer: 0 }, sent = await slowly(page, ms)
+  const ms = { answer: 0 }, sent = await slowly(page, ms), slow: string[] = []
   for (const answer of [60, 400]) for (const [times, gap] of [...REPEATS, [1, 0]]) {
     ms.answer = answer
     sent.length = 0
-    const meant: string[] = []
+    let meant: string[] = []
     await page.context().clearCookies()
     await open(page, await made(request, 8))
     await slots(page).first().focus()
-    for (let n = 1; n < 8; n++) {
+    while (meant.length < 7) {
+      const where = `${browserName}, answer ${answer} ms, ${gap ? `${times} times, ${gap} ms apart` : 'held'}, pick ${meant.length + 1}`
       meant.push(await focused(page))
+      await presses(page)
       if (gap) await repeat(page, times, gap, () => page.keyboard.press('Enter'))
       else { // held: the browser repeats the key
         for (let i = 0; i < 20; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40) }
         await page.keyboard.up('Enter')
       }
-      await counted(page, n, 8)
       await look(page)
-      expect(sent, `${browserName}, answer ${answer} ms, ${gap ? `${times} times, ${gap} ms apart` : 'held'}, pick ${n}`).toEqual(meant)
+      const { ok, gaps } = await quick(page, slow, where)
+      if (ok) expect(sent, `${where}, really ${gaps}`).toEqual(meant)
+      else meant = [...sent]
+      await counted(page, meant.length, 8)
+      await look(page)
     }
   }
 })
