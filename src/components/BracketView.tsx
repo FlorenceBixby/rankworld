@@ -17,11 +17,15 @@ function onScreen(el: HTMLElement): boolean {
   const r = el.getBoundingClientRect()
   return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
 }
+/** Where a slot is on screen now. */
+function placeOf(el: HTMLElement): string {
+  const { x, y } = el.getBoundingClientRect()
+  return `${Math.round(x)} ${Math.round(y)}`
+}
 /** Scrolls as little as needed up and down, and the match to the middle across. `.match` keeps clear of the bars. */
 function bringOnScreen(el: HTMLElement, guard?: TapGuard, ended?: () => void, atOnce = false): void {
   const calm = atOnce || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const where = () => { const { x, y } = el.getBoundingClientRect(); return `${Math.round(x)} ${Math.round(y)}` }
-  guard?.follow(where, () => performance.now(), requestAnimationFrame, ended)
+  guard?.follow(() => placeOf(el), () => performance.now(), requestAnimationFrame, ended)
   el.closest('.match')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'instant' : 'smooth' })
 }
 
@@ -44,6 +48,8 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
   // What the visitor does with the page between a pick and its answer: then the page is not moved.
   const fingers = useRef(0)
   const movedSince = useRef(false)
+  // Where each entry was when it was last pressed.
+  const pressedAt = useRef(new Map<string, string>())
   // A second tap on the entry just picked is no such thing. If it is down when the answer comes, the page
   // goes on to this entry once the finger is up.
   const pickSpot = useRef<{ x: number; y: number }>(undefined)
@@ -128,6 +134,7 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
     movedSince.current = tappedAgain.current = false
     goOn.current = null
+    if (el.dataset.team) pressedAt.current.set(el.dataset.team, placeOf(el))
     pickSpot.current = spot
     pending.current = {
       el,
@@ -145,10 +152,12 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
     sent(teamId, byKey, spot) {
       const el = rootRef.current?.querySelector<HTMLElement>(`[data-team="${CSS.escape(teamId)}"]`)
       if (!el) return
+      // Still where it was pressed, even half off screen: the visitor hasn't gone anywhere.
+      const unmoved = pressedAt.current.get(teamId) === placeOf(el)
       rememberPick(el, byKey, spot)
       const r = el.getBoundingClientRect()
       const front = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      movedSince.current = !byKey && !(el.contains(front) || front?.closest('.notes'))
+      movedSince.current = !byKey && !unmoved && !(el.contains(front) || front?.closest('.notes'))
     },
   }))
 

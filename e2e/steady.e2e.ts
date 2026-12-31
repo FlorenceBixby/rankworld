@@ -186,13 +186,22 @@ test('after Try again the page goes on to the next match as after any pick, but 
   await page.setViewportSize({ width: 375, height: 667 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const left = () => page.getByRole('region', { name: 'Bracket' }).evaluate(e => Math.round(e.scrollLeft))
-  for (const away of [false, true]) {
+  for (const [away, halfOff] of [[false, false], [true, false], [false, true]]) {
     await page.context().clearCookies()
     await open(page, await made(request, 8))
     for (const n of [1, 3]) { await press(page, ...await centre(page, `Item ${n}`), true); await counted(page, (n + 1) / 2, 8); await look(page) }
     await page.route('**/api/brackets/*', r => r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.fallback())
     // Nothing else is open on this side, so this pick has somewhere to go.
-    await press(page, ...await centre(page, 'Item 1'), true)
+    if (!halfOff) await press(page, ...await centre(page, 'Item 1'), true)
+    else {
+      // Tapped on what shows of it, with more than half past the left edge.
+      const entry = page.getByRole('button', { name: 'Pick Item 1', exact: true })
+      await page.getByRole('region', { name: 'Bracket' }).evaluate((e, x) => { e.scrollLeft += x }, await entry.evaluate(e => { const r = e.getBoundingClientRect(); return r.x + r.width * 0.7 }))
+      await look(page)
+      const box = (await entry.boundingBox())!
+      expect(box.x + box.width / 2).toBeLessThan(0)
+      await press(page, box.x + box.width - 10, box.y + box.height / 2, true)
+    }
     await expect(page.getByTestId('vote-retry')).toBeVisible()
     await page.unroute('**/api/brackets/*')
     if (away) await page.getByRole('region', { name: 'Bracket' }).evaluate(e => { e.scrollLeft = 500 })
