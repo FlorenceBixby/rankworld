@@ -241,9 +241,9 @@ test('a report that failed can be sent again at once, tapped as fast as you like
   for (const n of [1, 2]) {
     await press(page, ...await middle('report-btn'), isMobile)
     await press(page, ...await middle('report-send'), isMobile)
-    await expect.poll(() => reports).toBe(n)
+    await expect(page.getByTestId('report-msg')).toHaveText(n === 1 ? /didn’t send/ : 'Reported') // until then the first is still on its way
+    expect(reports).toBe(n)
   }
-  await expect(page.getByTestId('report-msg')).toHaveText('Reported')
   // By key, a repeat that is held back says so.
   await open(page, await made(request, 8))
   await page.getByTestId('report-btn').focus()
