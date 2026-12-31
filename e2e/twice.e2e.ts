@@ -1,6 +1,6 @@
 // Whatever is tapped or pressed twice counts once: the second one never lands on what the page moved there.
 import { expect, test, type Page } from '@playwright/test'
-import { centre, counted, made, onScreen, open, press, slots, still } from './bracket'
+import { centre, counted, look, made, onScreen, open, press, presses, slots } from './bracket'
 
 test.beforeEach(async ({ context, baseURL }) => {
   await context.route(url => url.origin !== baseURL && url.protocol.startsWith('http'), route => route.abort())
@@ -16,59 +16,131 @@ async function slowly(page: Page, ms: { answer: number }) {
   })
   return sent
 }
-/** Does something twice, the second time `gap` ms after the first began. */
-async function twice(page: Page, gap: number, act: () => Promise<unknown>) {
+/** Does something several times, each `gap` ms after the one before began. */
+async function repeat(page: Page, times: number, gap: number, act: () => Promise<unknown>) {
   const start = Date.now()
-  await act()
-  await page.waitForTimeout(Math.max(0, gap - (Date.now() - start)))
-  await act()
+  for (let n = 0; n < times; n++) {
+    await page.waitForTimeout(Math.max(0, start + n * gap - Date.now()))
+    await act()
+  }
 }
-/** Longer than any tap is held back. */
-const rested = async (page: Page) => { await still(page); await page.waitForTimeout(900) }
+const twice = (page: Page, gap: number, act: () => Promise<unknown>) => repeat(page, 2, gap, act)
+/** How often and how fast: a double, triple and fivefold press. The unit tests go up to 450 ms; here the computer may be a little late. */
+const REPEATS = [[3, 120], [5, 200], [2, 300], [2, 430], [5, 430]] as const
+/** In the middle, or near the left edge: that is where the next match often stops under the finger. */
+async function spotOn(page: Page, entry: string, edge: boolean) {
+  const b = (await page.getByRole('button', { name: `Pick ${entry}`, exact: true }).boundingBox())!
+  return [edge ? Math.max(b.x, 0) + 14 : b.x + b.width / 2, b.y + b.height / 2] as const
+}
+const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.replace('Pick ', '') ?? '')
 
 for (const motion of ['no-preference', 'reduce'] as const) {
   test(`every tap of a bracket repeated on the same spot: no pick but the visitor’s (motion: ${motion})`, async ({ page, request, isMobile }) => {
     test.skip(!isMobile && motion === 'reduce', 'the phones cover it')
-    test.setTimeout(400_000)
+    test.setTimeout(500_000)
     await page.emulateMedia({ reducedMotion: motion })
     if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
     const ms = { answer: 0 }, sent = await slowly(page, ms)
-    for (const answer of [100, 400]) for (const gap of [300, 500, 700]) {
+    for (const answer of [60, 400]) for (const [times, gap] of REPEATS) {
       ms.answer = answer
       sent.length = 0
       const meant: string[] = []
       await page.context().clearCookies()
       await open(page, await made(request, 8))
       for (let n = 1; n < 8; n++) {
-        const [entry] = await onScreen(page), where = `answer ${answer} ms, taps ${gap} ms apart, pick ${n}`
+        const [entry] = await onScreen(page), where = `answer ${answer} ms, ${times} taps ${gap} ms apart, pick ${n}`
         expect(entry, where).toBeTruthy()
-        const b = (await page.getByRole('button', { name: `Pick ${entry}`, exact: true }).boundingBox())!
-        // In the middle, and near the left edge: that is where the next match often stops under the finger.
-        const at = [answer === 100 ? Math.max(b.x, 0) + 14 : b.x + b.width / 2, b.y + b.height / 2] as const
+        const at = await spotOn(page, entry, answer === 60)
         meant.push(entry)
-        await twice(page, gap, () => press(page, ...at, isMobile))
+        await repeat(page, times, gap, () => press(page, ...at, isMobile))
         await counted(page, n, 8)
-        await rested(page)
+        await look(page)
         expect(sent, where).toEqual(meant)
       }
+      // The last tap is repeated too, and takes focus from nothing.
+      await expect(page.getByRole('button', { name: 'Share result' })).toBeFocused()
     }
   })
 }
 
-test('after the page has moved: another spot counts as soon as it stops, the same spot says it didn’t and counts a moment later', async ({ page, request, isMobile }) => {
+// Half a second or more after the first, a second press may be meant: it counts if there was time to see the new match.
+for (const by of ['tap', 'key'] as const) {
+  test(`a second ${by} 0.5 or 0.7 s after the first counts only if the new match could be seen`, async ({ page, request, isMobile }) => {
+    test.setTimeout(200_000)
+    await page.emulateMedia({ reducedMotion: by === 'key' ? 'reduce' : 'no-preference' })
+    if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+    const ms = { answer: 0 }, sent = await slowly(page, ms)
+    for (const answer of [100, 400]) for (const gap of [500, 700]) {
+      ms.answer = answer
+      sent.length = 0
+      const meant: string[] = []
+      await page.context().clearCookies()
+      await open(page, await made(request, 8))
+      if (by === 'key') await slots(page).first().focus()
+      while (meant.length < 7) {
+        const entry = by === 'key' ? await focused(page) : (await onScreen(page))[0]
+        expect(entry).toBeTruthy()
+        const at = await spotOn(page, entry, true)
+        meant.push(entry)
+        await presses(page)
+        await twice(page, gap, () => by === 'key' ? page.keyboard.press('Enter') : press(page, ...at, isMobile))
+        await look(page)
+        const second = (await presses(page))[1], where = `answer ${answer} ms, ${gap} ms apart, pick ${meant.length}: ${JSON.stringify(second)}`
+        const seen = second.gap >= 500 && second.since >= 300, unseen = second.gap < 500 || second.since < 230
+        // Between the two it may do either.
+        if (second.on && second.on !== entry && (seen || (!unseen && sent.length > meant.length))) meant.push(second.on)
+        expect(sent, where).toEqual(meant)
+        await counted(page, meant.length, 8)
+        await look(page)
+      }
+    }
+  })
+
+  test(`someone who looks for 0.3 s and then picks loses nothing, by ${by}`, async ({ page, request, isMobile }) => {
+    test.setTimeout(200_000)
+    if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+    const ms = { answer: 0 }, sent = await slowly(page, ms)
+    for (const motion of ['no-preference', 'reduce'] as const) for (const answer of [200, 400]) {
+      ms.answer = answer
+      sent.length = 0
+      const meant: string[] = []
+      await page.emulateMedia({ reducedMotion: motion })
+      await page.context().clearCookies()
+      await open(page, await made(request, 16))
+      if (by === 'key') await slots(page).first().focus()
+      await presses(page)
+      for (let n = 1; n < 16; n++) {
+        await look(page)
+        const entry = by === 'key' ? await focused(page) : (await onScreen(page))[0]
+        meant.push(entry)
+        if (by === 'key') await page.keyboard.press('Enter')
+        else await press(page, ...await spotOn(page, entry, true), isMobile)
+        const where = `motion ${motion}, answer ${answer} ms, pick ${n}`
+        await expect.poll(() => sent, where).toEqual(meant)
+        await counted(page, n, 16)
+      }
+      // They were quick ones: most came within half a second of the page coming to rest.
+      const since = (await presses(page)).map(p => p.since).sort((a, b) => a - b)
+      expect(since[0]).toBeGreaterThanOrEqual(300)
+      expect(since[7]).toBeLessThan(500)
+    }
+  })
+}
+
+test('after the page has moved: another spot counts as soon as it stops, the same spot, tapped on and on, says it didn’t and counts a moment later', async ({ page, request, isMobile }) => {
   test.skip(!isMobile, 'fingers')
   await page.setViewportSize({ width: 375, height: 667 })
   const sent = await slowly(page, { answer: 100 })
-  /** Plays until the page has just brought the next match over, right under the finger. */
-  const underTheFinger = async () => {
+  /** Plays until the page has just brought the next match over, right under the finger, which taps on `times` times. */
+  const underTheFinger = async (times = 1) => {
     sent.length = 0
     await open(page, await made(request, 8))
     for (const [n, name] of ['Item 1', 'Item 3', 'Item 1'].entries()) {
-      if (n) await rested(page)
+      if (n) await look(page)
       const b = (await page.getByRole('button', { name: `Pick ${name}`, exact: true }).boundingBox())!
       // Near its left edge, the next match stops right under the finger.
       const at = [b.x + 14, b.y + b.height / 2] as const
-      await press(page, ...at, true)
+      await repeat(page, n === 2 ? times : 1, 250, () => press(page, ...at, true))
       await counted(page, n + 1, 8)
       if (n < 2) continue
       // Until it has stood still for a while: a scroll can pause on its way.
@@ -82,11 +154,10 @@ test('after the page has moved: another spot counts as soon as it stops, the sam
     }
     throw new Error('not reached')
   }
-  const at = await underTheFinger()
-  await press(page, ...at, true)
+  const at = await underTheFinger(8)
   await expect(page.getByTestId('busy-msg')).toContainText('wasn’t counted')
   expect(sent).toHaveLength(3)
-  await page.waitForTimeout(1000)
+  await look(page)
   await press(page, ...at, true)
   await expect.poll(() => sent).toHaveLength(4)
 
@@ -98,11 +169,10 @@ test('after the page has moved: another spot counts as soon as it stops, the sam
   await expect(page.getByTestId('busy-msg')).toHaveText('')
 })
 
-test('Enter pressed twice, or held down, picks once', async ({ page, request, browserName }) => {
-  test.setTimeout(200_000)
+test('Enter pressed two, three or five times, or held down, picks once', async ({ page, request, browserName }) => {
+  test.setTimeout(300_000)
   const ms = { answer: 0 }, sent = await slowly(page, ms)
-  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.replace('Pick ', '') ?? '')
-  for (const answer of [100, 400]) for (const gap of [300, 500, 700, 0]) {
+  for (const answer of [60, 400]) for (const [times, gap] of [...REPEATS, [1, 0]]) {
     ms.answer = answer
     sent.length = 0
     const meant: string[] = []
@@ -110,15 +180,15 @@ test('Enter pressed twice, or held down, picks once', async ({ page, request, br
     await open(page, await made(request, 8))
     await slots(page).first().focus()
     for (let n = 1; n < 8; n++) {
-      meant.push(await focused())
-      if (gap) await twice(page, gap, () => page.keyboard.press('Enter'))
+      meant.push(await focused(page))
+      if (gap) await repeat(page, times, gap, () => page.keyboard.press('Enter'))
       else { // held: the browser repeats the key
         for (let i = 0; i < 20; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40) }
         await page.keyboard.up('Enter')
       }
       await counted(page, n, 8)
-      await rested(page)
-      expect(sent, `${browserName}, answer ${answer} ms, ${gap ? `${gap} ms apart` : 'held'}, pick ${n}`).toEqual(meant)
+      await look(page)
+      expect(sent, `${browserName}, answer ${answer} ms, ${gap ? `${times} times, ${gap} ms apart` : 'held'}, pick ${n}`).toEqual(meant)
     }
   }
 })
@@ -161,6 +231,95 @@ test('Report, Cancel and Try again tapped twice pick nothing behind them, by key
   await counted(page, 1, 32)
   await page.waitForTimeout(500)
   expect(sent).toEqual(['Item 1'])
+})
+
+test('a report that failed can be sent again at once, tapped as fast as you like', async ({ page, request, isMobile }) => {
+  let reports = 0
+  await page.route('**/report', r => r.fulfill({ status: reports++ ? 200 : 500, body: '{}' }))
+  await open(page, await made(request, 8))
+  const middle = async (id: string) => { const b = (await page.getByTestId(id).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
+  for (const n of [1, 2]) {
+    await press(page, ...await middle('report-btn'), isMobile)
+    await press(page, ...await middle('report-send'), isMobile)
+    await expect.poll(() => reports).toBe(n)
+  }
+  await expect(page.getByTestId('report-msg')).toHaveText('Reported')
+  // By key, a repeat that is held back says so.
+  await open(page, await made(request, 8))
+  await page.getByTestId('report-btn').focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Shift+Tab')
+  await twice(page, 150, () => page.keyboard.press('Enter'))
+  await expect(page.getByTestId('busy-msg')).toContainText('wasn’t counted')
+  expect(reports).toBe(3)
+})
+
+test('a tap in the instant between a pick being saved and the page showing it sends nothing', async ({ page, request }) => {
+  const sent = await slowly(page, { answer: 0 })
+  // Taps both entries of the match over and over from when the answer is read, before the page can draw again.
+  await page.addInitScript(() => {
+    const read = Response.prototype.json
+    Response.prototype.json = async function () {
+      const data = await read.call(this) as { ok?: boolean }
+      const match = [...document.querySelectorAll('.match-slot')].slice(0, 2)
+      const tap = (left: number) => {
+        for (const e of match) e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+        if (left) queueMicrotask(() => tap(left - 1))
+      }
+      if (data.ok) tap(60)
+      return data
+    }
+  })
+  await open(page, await made(request, 8))
+  await page.getByRole('button', { name: 'Pick Item 1', exact: true }).click()
+  await counted(page, 1, 8)
+  await page.waitForTimeout(500)
+  expect(sent).toEqual(['Item 1'])
+  await expect(page.getByText('14%', { exact: true })).toBeVisible()
+})
+
+test('a second tap that is down when the answer comes: the page goes on once the finger is up, and picks nothing', async ({ page, request, isMobile, browserName }) => {
+  test.skip(!isMobile || browserName !== 'chromium', 'only here can a finger stay down')
+  await page.setViewportSize({ width: 667, height: 375 })
+  for (const motion of ['reduce', 'no-preference'] as const) {
+    await page.emulateMedia({ reducedMotion: motion })
+    const sent = await slowly(page, { answer: 300 }), cdp = await page.context().newCDPSession(page)
+    await open(page, await made(request, 16))
+    for (let n = 1; n < 16; n++) {
+      const [entry] = await onScreen(page), where = `motion ${motion}, pick ${n}`
+      expect(entry, where).toBeTruthy()
+      const [x, y] = await spotOn(page, entry, true)
+      await press(page, x, y, true)
+      await page.waitForTimeout(150)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await counted(page, n, 16)
+      await page.waitForTimeout(100)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await look(page)
+      expect(sent, where).toHaveLength(n)
+    }
+    await page.unroute('**/api/brackets/*')
+  }
+})
+
+test('the next match comes on screen even if the browser drops the scroll to it, as WebKit does now and then', async ({ page, request, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 667, height: 375 })
+  await page.addInitScript(() => {
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (how) { if ((how as ScrollIntoViewOptions).behavior !== 'smooth') scroll.call(this, how) }
+  })
+  for (const by of ['tap', 'key']) {
+    await open(page, await made(request, 16))
+    if (by === 'key') await slots(page).first().focus()
+    for (let n = 1; n < 16; n++) {
+      const [entry] = await onScreen(page)
+      if (by === 'key') await page.keyboard.press('Enter')
+      else await press(page, ...await spotOn(page, entry, false), isMobile)
+      await counted(page, n, 16)
+      if (n < 15) await expect.poll(() => onScreen(page), `by ${by}, after pick ${n}`).not.toHaveLength(0)
+      await look(page)
+    }
+  }
 })
 
 test('the Report question is a small box in the middle', async ({ page, request }) => {

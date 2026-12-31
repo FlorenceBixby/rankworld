@@ -1,6 +1,6 @@
 // The bracket stays where it is while things come and go around it, and the visitor is taken to the next match.
 import { expect, test } from '@playwright/test'
-import { centre, counted, firstAt, made, onScreen, open, press, saved, slots, still } from './bracket'
+import { centre, counted, firstAt, look, made, onScreen, open, press, saved, slots, still } from './bracket'
 
 const WIDTHS: [number, number][] = [[375, 812], [390, 664], [768, 1024], [1280, 800]]
 
@@ -81,7 +81,7 @@ for (const motion of ['reduce', 'no-preference'] as const) {
         await press(page, ...await centre(page, seen[0]), isMobile)
         expect((await answer).status(), `pick ${n}`).toBe(200)
         await counted(page, n, size)
-        await still(page)
+        await look(page)
       }
       await expect(page.getByTestId('champion-panel')).toBeInViewport()
     }
@@ -120,7 +120,7 @@ test('a keyboard pick still moves focus to the next match, and it is on screen',
     await answer
     await counted(page, n, 8)
     await expect(page.locator('[data-testid="vote-slot"]:focus')).toHaveCount(1)
-    await still(page)
+    await look(page)
     const focused = await page.evaluate(() => document.activeElement!.getAttribute('aria-label')!.replace('Pick ', ''))
     expect(await onScreen(page), `after pick ${n}`).toContain(focused)
   }

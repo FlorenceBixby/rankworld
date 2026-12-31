@@ -1,5 +1,5 @@
 // Small rules for the bracket page, kept apart from React so they can be tested.
-import type { BracketData } from '@/lib/types'
+import type { BracketData, Team } from '@/lib/types'
 import type { PickInput } from '@/lib/pickflow'
 
 /** A button that went away and came back takes focus again only if nothing else has it. */
@@ -53,6 +53,11 @@ export async function saveInTurn(
       on.changed([...taps])
     }
   }
+}
+
+/** Who has been picked in this match, if anyone. */
+export function pickedIn(bracket: BracketData, { side, round, matchIdx }: Omit<PickInput, 'winner'>): Team | null {
+  return (side === 'finals' ? bracket.finals : bracket[side][round]?.[matchIdx])?.winner ?? null
 }
 
 /** Whether to bring the next match on screen after a pick. A visitor who is moving the page is left alone. */

@@ -16,6 +16,7 @@ export async function made(request: APIRequestContext, size: number) {
 export async function open(page: Page, path: string) {
   await page.goto(path)
   await page.waitForLoadState('networkidle')
+  await watchPace(page)
 }
 /** Where the first entry is on the page. */
 export const firstAt = (page: Page) => page.locator('.match-slot').first().evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x + scrollX), Math.round(r.y + scrollY)] })
@@ -38,3 +39,43 @@ export const still = (page: Page) => page.evaluate(async () => {
   const at = () => [scrollY, document.querySelector('[role="region"]')!.scrollLeft].join()
   for (let last = '', same = 0; same < 6;) { await new Promise(r => setTimeout(r, 50)); same = at() === last ? same + 1 : 0; last = at() }
 })
+
+type Pace = { settled: number; pressed: number; presses: { since: number; gap: number; on: string | null }[] }
+type WithPace = Window & { pace?: Pace }
+/** Notes in the page when it last changed or moved, and for each press how long that was after it and after the press before. */
+const watchPace = (page: Page) => page.evaluate(() => {
+  const w = window as WithPace
+  if (w.pace) return
+  const pace: Pace = w.pace = { settled: performance.now(), pressed: -Infinity, presses: [] }
+  const name = (e?: Element | null) => e?.closest('[data-testid="vote-slot"]')?.getAttribute('aria-label')?.replace('Pick ', '') ?? null
+  const pressed = (e: Event, on: string | null) => {
+    pace.presses.push({ since: e.timeStamp - pace.settled, gap: e.timeStamp - pace.pressed, on })
+    pace.pressed = e.timeStamp
+  }
+  addEventListener('pointerdown', e => pressed(e, name(document.elementFromPoint(e.clientX, e.clientY))), true)
+  addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pressed(e, name(document.activeElement)) }, true)
+  let last = ''
+  const frame = () => {
+    const entries = [...document.querySelectorAll('[data-testid="vote-slot"]')].map(name)
+    const is = [Math.round(scrollY), Math.round(document.querySelector('[role="region"]')?.scrollLeft ?? 0), name(document.activeElement), ...entries].join()
+    if (is !== last) { last = is; pace.settled = performance.now() }
+    requestAnimationFrame(frame)
+  }
+  frame()
+})
+/** Every press since the last time this was asked. */
+export async function presses(page: Page) {
+  await watchPace(page)
+  return page.evaluate(() => (window as WithPace).pace!.presses.splice(0))
+}
+/**
+ * Waits as a quick person does before the next press: 300 ms after the page has come to rest, to see what is there now.
+ * Nobody makes two picks within half a second either: the page takes that for a double tap (REPEAT_MS in src/lib/tapguard.ts).
+ */
+export async function look(page: Page) {
+  await watchPace(page)
+  await page.evaluate(async () => {
+    const pace = (window as WithPace).pace!
+    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 500)) await new Promise(r => setTimeout(r, 5))
+  })
+}

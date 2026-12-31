@@ -1,50 +1,56 @@
-// Keeps a repeated tap from landing on what the page itself has just moved under the finger: the next match it
-// scrolled to, or an entry behind a question that closed. Kept apart from React, with the times passed in, for tests.
+// Keeps a repeated tap or key from landing on what the page itself has just moved there: the next match it scrolled
+// to, or an entry behind a question that closed. Kept apart from React, with the times passed in, for tests.
 
-/** A tap on the same spot counts again this long after the page stopped. Second taps come up to 0.7 s after the first. */
-export const HOLD_MS = 700
+/** A press on the same spot this soon after the one before is a repeat of it, once the page has moved. */
+export const REPEAT_MS = 500
+/** Nobody has read a new match sooner than this after the page stopped. */
+export const LOOK_MS = 250
 /** The page counts as moving until it has stood still this long. */
 export const STILL_MS = 120
 /** Two taps this close together are on the same spot: about the height of an entry. */
 export const SPOT_PX = 48
-/** A held-back tap holds back the next one for at least this long, so tapping on and on never gets through. */
-export const AGAIN_MS = 400
-/** No scroll is followed longer than this. */
-const FOLLOW_MS = 2000
-
-type Spot = { x: number; y: number }
+/** A scroll is followed until nothing has moved for the first of these, and never longer than the second. */
+const REST_MS = 700, FOLLOW_MS = 2000
+/** A scroll has ended once nothing has moved for this long. */
+const ENDED_MS = 200
 
 export function tapGuard() {
-  let still = -Infinity, until = -Infinity
-  let last: Spot | null = null, spot: Spot | null = null
+  /** When the page was last seen moving. */
+  let still = -Infinity
+  // The last tap and the last key, counted or not: pressing on and on stays one long repeat.
+  let tap = { x: Infinity, y: Infinity, at: -Infinity, held: false }
+  let key = { at: -Infinity, held: false }
   let focus: unknown = null
   let look = (_now: number) => {}
-  let soon = { spot: false, moving: false }
+  let soon = { near: false, spot: false, moving: false }
 
-  const stopped = (now: number) => { still = now; until = Math.max(until, now + HOLD_MS) }
-  const heldBack = (at: number) => { until = Math.max(until, at + AGAIN_MS) }
+  /** Whether a press where the one before was comes too soon. Without a move in between, quick ones are fine. */
+  const tooSoon = (before: { at: number; held: boolean }, at: number) =>
+    (still >= before.at || before.held) && (at - before.at < REPEAT_MS || at < still + LOOK_MS)
 
   return {
     /** The page has just moved itself. `focused` is what it gave focus to, if it did. */
     moved(now: number, focused: unknown = null) {
-      spot = last
       focus = focused
-      until = -Infinity
-      stopped(now)
+      still = now
     },
-    /** Follows a scroll by where something is, as not every browser says when one has ended. */
-    follow(where: () => string, clock: () => number, frame: (next: () => void) => unknown) {
+    /** Follows a scroll by where something is, as not every browser says when one has ended, and then calls `ended`. */
+    follow(where: () => string, clock: () => number, frame: (next: () => void) => unknown, ended?: () => void) {
       const start = clock()
+      let tell = ended
       let was = where()
       const mine = look = now => {
         const is = where()
-        if (is !== was) { was = is; stopped(now) }
+        if (is !== was) { was = is; still = now }
       }
       const step = () => {
         if (look !== mine) return
         const now = clock()
         look(now)
-        if (now < until && now < start + FOLLOW_MS) frame(step)
+        const rest = now - Math.max(still, start)
+        if (tell && rest >= ENDED_MS) { tell(); tell = undefined }
+        if (look !== mine) return // it scrolled on
+        if (rest < REST_MS && now < start + FOLLOW_MS) frame(step)
         else look = () => {}
       }
       frame(step)
@@ -52,18 +58,18 @@ export function tapGuard() {
     /** A finger or mouse goes down. `at` is when it did, `now` when the page hears of it. */
     press(x: number, y: number, at: number, now: number) {
       look(now)
-      const near = !!spot && Math.hypot(x - spot.x, y - spot.y) <= SPOT_PX
-      soon = { spot: near && at < until, moving: at < still + STILL_MS }
-      if (soon.spot) heldBack(at)
-      else last = { x, y }
+      const near = Math.hypot(x - tap.x, y - tap.y) <= SPOT_PX
+      soon = { near, spot: near && tooSoon(tap, at), moving: at < still + STILL_MS }
+      tap = { x, y, at, held: soon.spot }
     },
-    /** Whether the tap that went down last came too soon. While the page moves, no entry can be aimed at. */
-    stopsTap: (onEntry: boolean) => soon.spot || (soon.moving && onEntry),
-    /** Whether a key came too soon for what the page has just given focus to. Tab or an arrow away and it counts at once. */
-    stopsKey(on: unknown, at: number) {
-      if (!focus || on !== focus || at >= until) return false
-      heldBack(at)
-      return true
+    /** Whether the tap that went down last doesn't count: too soon, or the page moved under it before it was let go. While the page moves, no entry can be aimed at. */
+    stopsTap: (onEntry: boolean) => soon.spot || (soon.moving && onEntry) || (still >= tap.at && (soon.near || onEntry)),
+    /** Whether a key came too soon for what the page has just given focus to. After Tab or an arrow away it counts at once. `held`: the key is held down. */
+    stopsKey(on: unknown, at: number, held = false) {
+      // A key after a tap repeats nothing.
+      const stop = !!focus && on === focus && (held || (key.at > tap.at && tooSoon(key, at)))
+      key = { at, held: stop }
+      return stop
     },
   }
 }

@@ -1,11 +1,11 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { nextFocusTarget, settlePending } from '@/lib/focus'
 import { announce, mayTakeAlong } from '@/lib/pickui'
 import type { PickInput } from '@/lib/pickflow'
 import { MATCH_H, SLOT_GAP, SLOT_H, finalCentre, matchTop } from '@/lib/bracketlayout'
 import { finalistMatch, matchupLabel, nextMatchup, roundLabel } from '@/lib/bracket'
-import type { TapGuard } from '@/lib/tapguard'
+import { SPOT_PX, type TapGuard } from '@/lib/tapguard'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -18,10 +18,10 @@ function onScreen(el: HTMLElement): boolean {
   return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
 }
 /** Scrolls as little as needed up and down, and the match to the middle across. `.match` keeps clear of the bars. */
-function bringOnScreen(el: HTMLElement, guard?: TapGuard): void {
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const where = () => { const { x, y } = el.getBoundingClientRect(); return `${x} ${y}` }
-  guard?.follow(where, () => performance.now(), requestAnimationFrame)
+function bringOnScreen(el: HTMLElement, guard?: TapGuard, ended?: () => void, atOnce = false): void {
+  const calm = atOnce || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const where = () => { const { x, y } = el.getBoundingClientRect(); return `${Math.round(x)} ${Math.round(y)}` }
+  guard?.follow(where, () => performance.now(), requestAnimationFrame, ended)
   el.closest('.match')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'instant' : 'smooth' })
 }
 
@@ -41,21 +41,42 @@ export default function BracketView({ bracket, onPick, saving, guard }: { bracke
   // What the visitor does with the page between a pick and its answer: then the page is not moved.
   const fingers = useRef(0)
   const movedSince = useRef(false)
+  // A second tap on the entry just picked is no such thing. If it is down when the answer comes, the page
+  // goes on to this entry once the finger is up.
+  const pickSpot = useRef<{ x: number; y: number }>(undefined)
+  const tappedAgain = useRef(false)
+  const goOn = useRef<HTMLElement | null>(null)
+  // WebKit sometimes drops one of two smooth scrolls, the page's or the bracket's: then the rest is done at once.
+  const goTo = useCallback((target: HTMLElement) => bringOnScreen(target, guard, () => {
+    if (pending.current || movedSince.current || !target.isConnected || onScreen(target)) return
+    if (fingers.current) goOn.current = target
+    else bringOnScreen(target, guard, undefined, true)
+  }), [guard])
   useEffect(() => {
-    const touch = (e: TouchEvent) => { fingers.current = e.touches.length }
+    const touch = (e: TouchEvent) => {
+      fingers.current = e.touches.length
+      const target = goOn.current
+      if (fingers.current || !target) return
+      goOn.current = null
+      if (movedSince.current || !target.isConnected) return
+      guard?.moved(performance.now())
+      goTo(target)
+    }
     const moved = (e: Event) => {
-      if (!(e instanceof KeyboardEvent) || /^(Arrow|Page|Home|End)/.test(e.key)) movedSince.current = true
+      const spot = pickSpot.current
+      if (e.type === 'pointerdown' && spot && Math.hypot((e as PointerEvent).clientX - spot.x, (e as PointerEvent).clientY - spot.y) <= SPOT_PX) tappedAgain.current = true
+      else if (!(e instanceof KeyboardEvent) || /^(Arrow|Page|Home|End)/.test(e.key)) movedSince.current = true
     }
     const heard = { passive: true, capture: true }
     const touches = ['touchstart', 'touchend', 'touchcancel'] as const
-    const moves = ['pointerdown', 'wheel', 'keydown'] as const
+    const moves = ['pointerdown', 'pointercancel', 'wheel', 'keydown'] as const // a finger that scrolls cancels its pointer
     for (const t of touches) window.addEventListener(t, touch, heard)
     for (const t of moves) window.addEventListener(t, moved, heard)
     return () => {
       for (const t of touches) window.removeEventListener(t, touch, heard)
       for (const t of moves) window.removeEventListener(t, moved, heard)
     }
-  }, [])
+  }, [guard, goTo])
 
   // A keyboard pick moves focus to the next matchup, which reads it out. Any other pick leaves
   // focus alone, so the next matchup is said here instead.
@@ -93,16 +114,18 @@ export default function BracketView({ bracket, onPick, saving, guard }: { bracke
     const openOnScreen = pick.focus ? !!target && onScreen(target) : all.some(onScreen)
     if (target && mayTakeAlong({ openOnScreen, fingers: fingers.current, movedSince: movedSince.current })) {
       if (!pick.focus) guard?.moved(performance.now())
-      bringOnScreen(target, guard)
-    }
-  }, [bracket, guard])
+      goTo(target)
+    } else if (target && !openOnScreen && tappedAgain.current) goOn.current = target
+  }, [bracket, guard, goTo])
 
-  const rememberPick = (el: HTMLElement | null, focus: boolean) => {
+  const rememberPick = (el: HTMLElement | null, focus: boolean, spot?: { x: number; y: number }) => {
     if (el?.getAttribute('data-testid') !== 'vote-slot') return
     // A new press always replaces an older one: if the earlier pick failed, nothing clears it.
     const match = el.parentElement
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
-    movedSince.current = false
+    movedSince.current = tappedAgain.current = false
+    goOn.current = null
+    pickSpot.current = spot
     pending.current = {
       el,
       focus,
@@ -122,7 +145,7 @@ export default function BracketView({ bracket, onPick, saving, guard }: { bracke
       tabIndex={0}
       onKeyDownCapture={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) rememberPick(e.target as HTMLElement, true) }}
       // A click with no pointer behind it (detail 0) comes from a screen reader, so focus moves on as for a key.
-      onClickCapture={(e) => rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot'), e.detail === 0)}
+      onClickCapture={(e) => rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot'), e.detail === 0, e.detail ? { x: e.clientX, y: e.clientY } : undefined)}
       // The room below is for the messages, so they never cover the last entries. It is part of the bracket, so it swipes along.
       style={{ overflowX: 'auto', padding: '28px 32px 144px' }}
     >

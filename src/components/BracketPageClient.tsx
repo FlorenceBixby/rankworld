@@ -8,7 +8,7 @@ import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
   endSave, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
-  noAnswer, oneAtATime, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
+  noAnswer, oneAtATime, pickedIn, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import { tapGuard } from '@/lib/tapguard'
 import ChampionPanel from '@/components/ChampionPanel'
@@ -50,7 +50,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   const holdBack = (e: React.SyntheticEvent, say = true) => {
     e.preventDefault()
     e.stopPropagation()
-    if (say && (e.target as HTMLElement).closest('[data-testid="vote-slot"]')) setBusyMsg('That came too quickly and wasn’t counted.')
+    const on = say && (e.target as HTMLElement).closest('[data-testid="vote-slot"], button, a')
+    if (on) setBusyMsg(on.matches('button, a') ? 'The second press came too quickly and wasn’t counted.' : 'That came too quickly and wasn’t counted.')
   }
   // The sign waits a moment, so a quick save doesn't flicker.
   const [shownSaving, setShownSaving] = useState<PickInput[] | null>(null)
@@ -155,6 +156,14 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     }, savePick)
   }, [savePick])
 
+  // For a moment after a pick is saved the page still shows its match as open. A second tap then must not
+  // send the pick again, nor change it to the other entry.
+  const tapPick = useCallback((side: PickInput['side'], round: number, matchIdx: number, winner: Team) => {
+    const done = pickedIn(latestOf(initialBracket), { side, round, matchIdx })
+    if (!done) void handlePick(side, round, matchIdx, winner)
+    else if (done.id !== winner.id) setBusyMsg('That match was just saved. That tap wasn’t counted.')
+  }, [handlePick, initialBracket])
+
   const retryPick = useCallback(() => {
     const p = lastPick.current
     if (!p) { retriedByKey.current = false; setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
@@ -240,7 +249,9 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     <div
       className="bracket-page"
       onPointerDownCapture={e => guard.current.press(e.clientX, e.clientY, heard(e), performance.now())}
-      onKeyDownCapture={e => { if ((e.key === 'Enter' || e.key === ' ') && guard.current.stopsKey(document.activeElement, heard(e))) holdBack(e, !e.repeat) }}
+      onKeyDownCapture={e => { if ((e.key === 'Enter' || e.key === ' ') && guard.current.stopsKey(document.activeElement, heard(e), e.repeat)) holdBack(e, !e.repeat) }}
+      // A repeated tap doesn't take focus either, from what the page has just given it to.
+      onMouseDownCapture={e => { if (guard.current.stopsTap(false)) e.preventDefault() }}
       onClickCapture={e => {
         const entry = (e.target as HTMLElement).closest('[data-testid="vote-slot"]')
         // A click with no pointer behind it (detail 0) comes from a key or a screen reader.
@@ -352,7 +363,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       {/* Bracket */}
       <div style={{ position: 'relative' }}>
         {pct === 0 && <p className="first-hint">Tap the one you like better.</p>}
-        <BracketView bracket={bracket} onPick={handlePick} saving={shownSaving} guard={guard.current} />
+        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} />
       </div>
     </div>
   )

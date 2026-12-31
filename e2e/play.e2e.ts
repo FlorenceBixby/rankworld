@@ -2,6 +2,7 @@
 // or framework doesn't break these flows but a change in what the site does will.
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Route } from '@playwright/test'
 import type { BracketData, Team } from '../src/lib/types'
+import { look } from './bracket'
 import { ANSWER, createForm } from './create-form'
 
 const ITEMS = ['Pretzels', 'Popcorn', 'Nachos', 'Olives', 'Peanuts', 'Crackers', 'Hummus', 'Grapes']
@@ -53,6 +54,7 @@ async function open(page: Page, path?: string) {
 
 /** Picks one item over another and waits for the answer: the loser is out and `open` items can still be picked. */
 async function pick(page: Page, item: string, over: string, open: number) {
+  await look(page)
   await slot(page, item).click()
   await expect(slot(page, over)).toHaveCount(0)
   await expect(slots(page)).toHaveCount(open)
