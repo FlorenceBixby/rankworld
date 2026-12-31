@@ -228,3 +228,16 @@ test('on a touch screen, Create bracket on privacy and terms is big enough to ta
     expect(box.height, path).toBeGreaterThanOrEqual(44)
   }
 })
+
+test('look() waits for a change the page has made since its last frame', async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, 'the bracket has to be wider than the screen')
+  await open(page, await made(request, 8))
+  await page.waitForTimeout(600)
+  // Frames far apart, as on a busy computer.
+  await page.evaluate(() => { window.requestAnimationFrame = f => window.setTimeout(() => f(performance.now()), 150) })
+  await page.waitForTimeout(100)
+  const began = Date.now()
+  await page.getByRole('region', { name: 'Bracket' }).evaluate(e => { e.scrollLeft = 100 })
+  await look(page)
+  expect(Date.now() - began).toBeGreaterThanOrEqual(300)
+})

@@ -77,6 +77,8 @@ export async function look(page: Page) {
   await watchPace(page)
   await page.evaluate(async () => {
     const pace = (window as WithPace).pace!
-    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 480)) await new Promise(r => setTimeout(r, 5))
+    // The page is noted once a frame, so a frame has to pass first: a change since the last one isn't in `settled` yet.
+    do await new Promise(r => requestAnimationFrame(() => setTimeout(r, 5)))
+    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 480))
   })
 }
