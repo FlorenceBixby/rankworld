@@ -185,6 +185,8 @@ describe('share picture Worker', () => {
 
   it('takes only /og/* from the site, and shows nothing of its own elsewhere', () => {
     const config = readFileSync(path.join(root, 'workers/og/wrangler.toml'), 'utf8')
+    // No log of each request: it would hold the visitor's address.
+    expect(config).toMatch(/\[observability\.logs\]\nenabled = true\ninvocation_logs = false\n/)
     expect(config.match(/pattern = .*/g)).toEqual(['pattern = "rankworld.net/og/*"'])
     expect(config).toContain('workers_dev = false')
     expect(config).toContain('run_worker_first = true')
