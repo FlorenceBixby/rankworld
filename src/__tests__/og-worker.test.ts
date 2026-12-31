@@ -231,6 +231,10 @@ describe('share picture Worker', () => {
     expect(config).toContain('run_worker_first = true')
   })
 
+  it('has a release queue for each branch', () => {
+    expect(readFileSync(path.join(root, '.github/workflows/og-worker.yml'), 'utf8')).toContain('  group: og-worker-${{ github.ref }}\n')
+  })
+
   it('runs with the date from which one request may wait for another one’s work', () => {
     const date = /compatibility_date = "(.+)"/.exec(readFileSync(path.join(root, 'workers/og/wrangler.toml'), 'utf8'))![1]
     expect(date >= '2024-10-14').toBe(true)

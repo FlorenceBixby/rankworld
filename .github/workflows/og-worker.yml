@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: og-worker
+  group: og-worker-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
