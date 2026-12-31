@@ -163,7 +163,7 @@ a, button, input, summary, label, [tabindex], .match-slot, [role="button"] { tou
 .match { scroll-margin: 128px 0 144px; }
 .first-hint { position: absolute; top: 6px; left: 32px; font-size: 13px; line-height: 18px; color: var(--text2); }
 
-.ask { margin: auto; padding: 20px; min-width: 260px; color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; }
+.ask { margin: auto; padding: 20px; width: min(340px, calc(100% - 32px)); color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; }
 .ask::backdrop { background: rgb(0 0 0 / 0.4); }
 .ask p { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
 .ask > div { display: flex; justify-content: flex-end; gap: 8px; }

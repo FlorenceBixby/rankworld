@@ -162,3 +162,11 @@ test('Report, Cancel and Try again tapped twice pick nothing behind them, by key
   await page.waitForTimeout(500)
   expect(sent).toEqual(['Item 1'])
 })
+
+test('the Report question is a small box in the middle', async ({ page, request }) => {
+  await open(page, await made(request, 8))
+  await page.getByTestId('report-btn').click()
+  const box = (await page.getByRole('dialog', { name: 'Report this bracket?' }).boundingBox())!, width = page.viewportSize()!.width
+  expect(box.width).toBeLessThanOrEqual(Math.min(360, width - 32))
+  expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(10)
+})
