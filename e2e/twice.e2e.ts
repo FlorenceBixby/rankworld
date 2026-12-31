@@ -99,10 +99,11 @@ for (const by of ['tap', 'key'] as const) {
         await presses(page)
         await twice(page, gap, () => by === 'key' ? page.keyboard.press('Enter') : press(page, ...at, isMobile))
         await look(page)
-        const second = (await presses(page))[1], where = `answer ${answer} ms, ${gap} ms apart, pick ${meant.length}: ${JSON.stringify(second)}`
+        const [first, second] = await presses(page), where = `answer ${answer} ms, ${gap} ms apart, pick ${meant.length}: ${JSON.stringify(second)}`
         const seen = second.gap >= 475 && second.since >= 300, unseen = second.gap < 475 || second.since < 230
         // Between the two it may do either.
-        if (second.on && second.on !== entry && (seen || (!unseen && sent.length > meant.length))) meant.push(second.on)
+        // Another entry, or the same one in its next match.
+        if (second.on && (second.on !== entry || second.match !== first.match) && (seen || (!unseen && sent.length > meant.length))) meant.push(second.on)
         expect(sent, where).toEqual(meant)
         await counted(page, meant.length, 8)
         await look(page)
