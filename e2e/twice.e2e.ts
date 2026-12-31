@@ -275,7 +275,7 @@ test('a report that failed can be sent again at once, tapped as fast as you like
   await open(page, await made(request, 8))
   await page.getByTestId('report-btn').focus()
   await page.keyboard.press('Enter')
-  await page.keyboard.press('Shift+Tab')
+  await page.getByTestId('report-send').focus() // in Safari's engine Tab passes buttons by
   await twice(page, 150, () => page.keyboard.press('Enter'))
   await expect(page.getByTestId('busy-msg')).toContainText('wasn’t counted')
   expect(reports).toBe(3)
