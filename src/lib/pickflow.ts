@@ -4,7 +4,7 @@ export interface PickInput { side: 'left' | 'right' | 'finals'; round: number; m
 
 export type PickOutcome =
   | { kind: 'saved'; bracket: BracketData | undefined; verified: true }
-  | { kind: 'failed'; message: string; retryable: true; widget?: boolean; tokenSpent: boolean }
+  | { kind: 'failed'; message: string; retryable: true; widget?: boolean; tokenSpent: boolean; unanswered?: true }
 
 const NOT_SAVED = 'That pick didn’t save. Try again.'
 const WIDGET_MSG = 'Verification didn’t load. Try again.'
@@ -41,7 +41,7 @@ export async function sendPick(opts: {
         body: JSON.stringify(token ? { ...pick, turnstileToken: token } : pick),
       })
     } catch {
-      return { kind: 'failed', message: 'That pick didn’t save. Check your connection and try again.', retryable: true, tokenSpent: spent() }
+      return { kind: 'failed', message: 'That pick didn’t save. Check your connection and try again.', retryable: true, tokenSpent: spent(), unanswered: true }
     }
     if (res.ok) {
       const data = await res.json().catch(() => ({})) as { bracket?: BracketData }

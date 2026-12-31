@@ -73,9 +73,9 @@ function HowItWorks() {
 
   return (
     <section style={{ maxWidth: 1100, margin: '0 auto', padding: '60px 32px 80px' }}>
-      <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 40 }}>
+      <h2 className="mono" style={{ fontSize: 10, fontWeight: 400, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 40 }}>
         How it works
-      </div>
+      </h2>
       <div className="how-grid">
         {steps.map((s) => (
           <div
@@ -83,7 +83,7 @@ function HowItWorks() {
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: 32 }}
           >
             <div className="mono" style={{ fontSize: 11, color: 'var(--accent)', letterSpacing: '0.1em', marginBottom: 16 }}>{s.num}</div>
-            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 10 }}>{s.title}</div>
+            <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 10 }}>{s.title}</h3>
             <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.65, margin: 0 }}>{s.desc}</p>
           </div>
         ))}
@@ -99,7 +99,7 @@ function BrowseSection() {
     <section style={{ borderTop: '1px solid var(--border)', background: 'var(--surface)', padding: '48px 32px' }}>
       <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-          <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>See what others are ranking</div>
+          <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>See what others are ranking</h2>
           <p style={{ fontSize: 14, color: 'var(--text2)', margin: 0 }}>Movies, music, sports, food — browse public brackets from the community.</p>
         </div>
         <Link href="/browse"

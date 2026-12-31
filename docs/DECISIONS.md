@@ -163,4 +163,32 @@ CSS is byte for byte the same. The overrides can go when Next.js and next-on-pag
 - **Visit counting:** Cloudflare adds its script to these pages as to every other, so their own policy lets in that one script. What the page says
   about it comes from Cloudflare's documentation ("RUM beacon for Web Analytics" and "Dimensions", read 2026-12-30).
 - **Promises:** other tests tie what the page says (cookies, backups, smallest total) to the code. Change one and the other has to follow.
+
+## 2026-12-30 — The bracket page stays still, and goes along with the visitor
+
+- **Messages and the human check** lie over the bottom of the screen instead of above the bracket, where each one that came or went moved
+  every entry. Keeping room free above it would leave a hole for the many visitors who never see a check, and scroll out of sight in a big bracket.
+- **Next match:** after a saved pick, if no open entry is on screen, the next one is scrolled to. Not while a finger is down, nor when the visitor
+  has moved the page since the pick. One mechanism with the keyboard's: a key also moves focus.
+- **Taps while a pick is saving** are saved in turn. This replaces "still not queued" above. Only a tap on the other entry of the match being
+  saved isn't counted, and taps waiting behind a pick that failed; both are said on screen.
+- **Layout:** `src/lib/bracketlayout.ts` places every match, 16 px between matches and 4 inside, so nothing scrolls up and down inside the bracket.
+- **Report** asks once before it sends.
+- **Rollback:** revert the PR.
+
+## 2026-12-30 — A repeated tap never lands on what the page has just moved
+
+- **What:** once the page has moved itself (the next match scrolled in, the Report question or Try again gone), a tap within 48 px of the
+  tap before isn't counted until 0.475 s after that tap, nor until 0.25 s after the page stopped. While the page moves no entry can be tapped. A tap
+  somewhere else counts as soon as it stands still. A tap on an entry or button that isn't counted is said on screen.
+- **Keys:** the same for Enter and Space on what the page has just given focus to; after Tab, an arrow or a tap they count at once.
+  A key pressed in the instant that nothing has focus, between a pick being shown as saved and focus moving on, is heard too, as part of the repeat.
+- **Why these numbers:** accidental double taps come up to 0.45 s apart, so a little more than that. Nobody has read a new match
+  sooner than 0.25 s after it stopped. A first version waited 0.7 s after the page had stopped, which dropped picks of people who are just quick. Now a pick 0.3 s after the
+  page stopped counts, unless it is also within 0.475 s of the pick before: then it can't be told from a double tap, and a dropped pick is better
+  than a wrong one. That only happens when the answer takes under about 0.18 s and there is no smooth scroll.
+- **A match just saved** is closed to taps at once, not only when the page has drawn it: a tap on its other entry in that instant changed the pick.
+- **A second tap that is down when the answer comes** no longer keeps the page from going on to the next match; it goes once the finger is up.
+- **A scroll that a browser drops halfway,** as WebKit does now and then, is finished at once when 0.2 s have passed and the match isn't on screen.
+- **How:** `src/lib/tapguard.ts` follows where things are, because not every browser says when scrolling has ended.
 - **Rollback:** revert the PR.

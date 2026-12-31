@@ -36,7 +36,7 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       <Nav />
-      <div style={{ maxWidth: 900, margin: '0 auto', padding: '48px 32px' }}>
+      <main style={{ maxWidth: 900, margin: '0 auto', padding: '48px 32px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
           <h1 style={{ fontSize: 28, fontWeight: 900, letterSpacing: '-0.5px' }}>Browse brackets</h1>
           <span className="mono" style={{ fontSize: 11, color: 'var(--text3)', letterSpacing: '0.08em' }}>
@@ -54,7 +54,7 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
         ) : (
           <BrowseGrid brackets={brackets} />
         )}
-      </div>
+      </main>
     </div>
   )
 }
