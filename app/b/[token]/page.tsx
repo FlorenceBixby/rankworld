@@ -103,6 +103,7 @@ export default async function BracketPage({ params }: Props) {
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <Nav />
+      <main>
       {/* Visible to crawlers — server-rendered bracket header */}
       <div style={{ padding: '32px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
         <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 6 }}>
@@ -117,6 +118,7 @@ export default async function BracketPage({ params }: Props) {
         shareToken={row.share_token}
         crowdStats={row.owner_session === 'featured'}
       />
+      </main>
     </div>
   )
 }

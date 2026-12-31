@@ -66,7 +66,7 @@ export default function CrowdPanel({ bracket, stats }: { bracket: BracketData; s
       )}
       {matchups.length > 0 && (
         <details style={{ marginTop: 12 }}>
-          <summary style={{ ...heading, margin: 0, padding: '6px 0', cursor: 'pointer' }}>{`Head-to-head win rates (${matchups.length})`}</summary>
+          <summary className="tap" style={{ ...heading, margin: 0, padding: '6px 0', cursor: 'pointer' }}>{`Head-to-head win rates (${matchups.length})`}</summary>
           <ul style={list}>
             {matchups.map(m => (
               <li key={m.key} style={{ ...rowStyle, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
