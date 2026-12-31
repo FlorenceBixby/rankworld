@@ -1,5 +1,5 @@
 // The bracket stays where it is while things come and go around it, and the visitor is taken to the next match.
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { centre, counted, firstAt, look, made, onScreen, open, press, saved, slots, still } from './bracket'
 
 const WIDTHS: [number, number][] = [[375, 812], [390, 664], [768, 1024], [1280, 800]]
@@ -288,3 +288,134 @@ for (const [width, height] of [[375, 812], [1280, 720]] as const) {
     }
   })
 }
+
+const SIZES = [[375, 812], [1280, 720]] as const
+const scrolledTo = (page: Page) => page.evaluate(() => [Math.round(scrollY), Math.round(document.querySelector('[role="region"]')!.scrollLeft)])
+/** Saves a pick only when told to, and fails it if told to. */
+async function held(page: Page) {
+  const picks = { sent: [] as string[], fail: false, hold: undefined as Promise<void> | undefined }
+  await page.route('**/api/brackets/*', async r => {
+    if (r.request().method() !== 'PUT') return r.fallback()
+    picks.sent.push(r.request().postDataJSON().winner.name)
+    await picks.hold
+    return picks.fail ? r.fulfill({ status: 500, body: '{}' }) : r.fallback()
+  })
+  return picks
+}
+
+for (const [width, height] of SIZES) for (const motion of ['reduce', 'no-preference'] as const) {
+  test(`by keyboard, after scrolling away during a save, Enter first shows the match and then picks, at ${width} px (motion: ${motion})`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile !== width < 1000, 'each width once')
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: motion })
+    const picks = await held(page)
+    for (const again of [false, true]) {
+      await page.context().clearCookies()
+      await open(page, await made(request, 32))
+      await slots(page).first().focus()
+      picks.sent.length = 0
+      if (again) {
+        picks.fail = true
+        await page.keyboard.press('Enter')
+        await expect(page.getByTestId('vote-retry')).toBeVisible()
+        picks.fail = false
+        for (let i = 0; i < 80 && !await page.getByTestId('vote-retry').evaluate(e => e === document.activeElement); i++) await page.keyboard.press('Shift+Tab')
+        await look(page)
+      }
+      let save = () => {}
+      picks.hold = new Promise(done => { save = done })
+      picks.sent.length = 0
+      await page.keyboard.press('Enter')
+      await expect.poll(() => picks.sent).toHaveLength(1)
+      // Away from where the next match is: by wheel, or by keys.
+      if (motion === 'reduce') {
+        await page.mouse.move(width / 2, height / 2)
+        await page.mouse.wheel(4000, 4000)
+      } else {
+        for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('PageDown')
+      }
+      await still(page)
+      const away = await scrolledTo(page)
+      save()
+      picks.hold = undefined
+      await counted(page, 1, 32)
+      await look(page)
+      const where = again ? 'after Try again' : 'after a pick'
+      expect(await scrolledTo(page), where).toEqual(away)
+      const next = page.locator('[data-testid="vote-slot"]:focus')
+      await expect(next, where).toHaveCount(1)
+      await expect(next, where).not.toBeInViewport()
+
+      await page.keyboard.press('Enter')
+      await expect(next, where).toBeInViewport()
+      await expect(page.getByTestId('busy-msg'), where).toContainText('off screen')
+      expect(picks.sent, where).toHaveLength(1)
+      await look(page)
+      await page.keyboard.press('Enter')
+      await expect.poll(() => picks.sent.length, where).toBe(2)
+      await counted(page, 2, 32)
+    }
+  })
+}
+
+for (const [width, height] of SIZES) for (const motion of ['reduce', 'no-preference'] as const) {
+  test(`Try again pressed twice after scrolling away leaves the page where it is, at ${width} px (motion: ${motion})`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile !== width < 1000, 'each width once')
+    test.setTimeout(180_000)
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: motion })
+    const path = await made(request, 64)
+    await page.goto(path)
+    // All of the left side but its last match, so what is open after that one is far off.
+    await page.evaluate(async () => {
+      const id = (await (await fetch('/api/brackets')).json() as { brackets: { id: string; share_token: string }[] }).brackets.find(b => location.pathname.endsWith(b.share_token))!.id
+      let data = (await (await fetch(`/api/brackets/${id}`)).json() as { bracket: { data: any } }).bracket.data
+      for (let round = 0; round < data.left.length - 1; round++) for (let matchIdx = 0; matchIdx < data.left[round].length; matchIdx++) {
+        const answer = await fetch(`/api/brackets/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ side: 'left', round, matchIdx, winner: data.left[round][matchIdx].top }) })
+        data = (await answer.json() as { bracket: any }).bracket
+      }
+    })
+    const picks = await held(page)
+    await open(page, path)
+    const entry = page.getByRole('button', { name: 'Pick Item 1', exact: true }), retry = page.getByTestId('vote-retry')
+    await entry.scrollIntoViewIfNeeded()
+    await look(page)
+    picks.fail = true
+    const box = (await entry.boundingBox())!
+    await press(page, box.x + box.width / 2, box.y + box.height / 2, isMobile)
+    await expect(retry).toBeVisible()
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.wheel(0, -4000)
+    await still(page)
+    await expect(entry).not.toBeInViewport()
+    const away = await scrolledTo(page)
+    const tryAgain = async () => { const b = (await retry.boundingBox())!; await look(page); await press(page, b.x + b.width / 2, b.y + b.height / 2, isMobile) }
+    await tryAgain()
+    await expect.poll(() => picks.sent).toHaveLength(2)
+    await expect(retry).toBeVisible()
+    picks.fail = false
+    await tryAgain()
+    await expect(retry).toHaveCount(0)
+    await expect(entry).toHaveCount(0)
+    await page.waitForTimeout(800)
+    expect(await scrolledTo(page)).toEqual(away)
+  })
+}
+
+test('a screen reader’s press on an entry scrolled out of view shows it first', async ({ page, request }) => {
+  const picks = await held(page)
+  await open(page, await made(request, 32))
+  const entry = page.getByRole('button', { name: 'Pick Item 1', exact: true })
+  await page.getByRole('region', { name: 'Bracket' }).evaluate(e => { e.scrollLeft = 4000 })
+  await expect(entry).not.toBeInViewport()
+  // A press with no pointer behind it.
+  await entry.dispatchEvent('click')
+  await expect(entry).toBeInViewport()
+  await expect(page.getByTestId('busy-msg')).toContainText('off screen')
+  await page.waitForTimeout(300)
+  expect(picks.sent).toEqual([])
+  await look(page)
+  await entry.dispatchEvent('click')
+  await expect.poll(() => picks.sent).toEqual(['Item 1'])
+})

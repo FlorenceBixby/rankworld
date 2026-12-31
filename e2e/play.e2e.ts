@@ -465,7 +465,8 @@ for (const by of ['pointer', 'keyboard']) {
     await pickMost(page, BREAKFAST, 1)
     const last = slot(page, 'Pancakes'), result = page.getByRole('button', { name: 'Share result' })
     await expect(slots(page)).toHaveCount(2)
-    await last.evaluate(el => el.scrollIntoView({ block: 'start' }))
+    // Just under the bars at the top, where it can be seen: a key on a hidden entry only shows it.
+    await last.evaluate(el => { el.style.scrollMarginTop = '120px'; el.scrollIntoView({ block: 'start' }) })
     if (by === 'pointer') await last.click()
     else await last.press('Enter')
     await expect(champion(page, 'Pancakes')).toBeInViewport()

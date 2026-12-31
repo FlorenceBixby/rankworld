@@ -384,7 +384,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       {/* Bracket */}
       <div style={{ position: 'relative' }}>
         {pct === 0 && <p className="first-hint">Tap the one you like better.</p>}
-        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} />
+        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} onUnseen={() => setBusyMsg('That match was off screen. Press again to pick.')} />
       </div>
     </div>
   )

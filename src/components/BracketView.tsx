@@ -34,7 +34,7 @@ export interface Again { sent(teamId: string, byKey: boolean, spot?: { x: number
 
 type PickFn = (side: 'left' | 'right' | 'finals', round: number, matchIdx: number, winner: Team) => void
 
-export default function BracketView({ bracket, onPick, saving, guard, again }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null; guard?: TapGuard; again?: Ref<Again> }) {
+export default function BracketView({ bracket, onPick, saving, guard, again, onUnseen }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null; guard?: TapGuard; again?: Ref<Again>; onUnseen?: () => void }) {
   // The team being saved in one match, if a pick made there is on its way or waiting its turn.
   const savingIn = (side: PickInput['side'], round: number, matchIdx: number) =>
     saving?.find(p => p.side === side && p.round === round && p.matchIdx === matchIdx)?.winner.id
@@ -127,6 +127,28 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
     } else if (target && !openOnScreen && tappedAgain.current) goOn.current = target
   }, [bracket, guard, goTo])
 
+  /** A press on the entry itself, not on Try again. */
+  const pressed = (el: HTMLElement | null, focus: boolean, spot?: { x: number; y: number }) => {
+    if (el?.dataset.team) pressedAt.current.set(el.dataset.team, placeOf(el))
+    rememberPick(el, focus, spot)
+  }
+
+  // A key or a screen reader can reach an entry the visitor has scrolled away from. The first press only
+  // brings it on screen; focus stays on it. Where it can't be brought clear of the bars, the next one counts.
+  const brought = useRef<HTMLElement>(null)
+  const shownFirst = (e: React.SyntheticEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-testid="vote-slot"]')
+    if (!el || onScreen(el)) return false
+    const { top, bottom } = el.getBoundingClientRect()
+    if (el === brought.current && top < innerHeight && bottom > 0) return false
+    brought.current = el
+    e.preventDefault()
+    e.stopPropagation()
+    bringOnScreen(el, guard)
+    onUnseen?.()
+    return true
+  }
+
   const rememberPick = (el: HTMLElement | null, focus: boolean, spot?: { x: number; y: number }) => {
     if (el?.getAttribute('data-testid') !== 'vote-slot') return
     // A new press always replaces an older one: if the earlier pick failed, nothing clears it.
@@ -134,7 +156,6 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
     const all = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-testid="vote-slot"]') ?? [])
     movedSince.current = tappedAgain.current = false
     goOn.current = null
-    if (el.dataset.team) pressedAt.current.set(el.dataset.team, placeOf(el))
     pickSpot.current = spot
     pending.current = {
       el,
@@ -169,9 +190,9 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
       role="region"
       aria-label="Bracket"
       tabIndex={0}
-      onKeyDownCapture={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) rememberPick(e.target as HTMLElement, true) }}
+      onKeyDownCapture={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ') && !shownFirst(e)) pressed(e.target as HTMLElement, true) }}
       // A click with no pointer behind it (detail 0) comes from a screen reader, so focus moves on as for a key.
-      onClickCapture={(e) => rememberPick((e.target as HTMLElement).closest<HTMLElement>('.match-slot'), e.detail === 0, e.detail ? { x: e.clientX, y: e.clientY } : undefined)}
+      onClickCapture={(e) => { if (e.detail || !shownFirst(e)) pressed((e.target as HTMLElement).closest<HTMLElement>('.match-slot'), e.detail === 0, e.detail ? { x: e.clientX, y: e.clientY } : undefined) }}
       // The room below is for the messages, so they never cover the last entries. It is part of the bracket, so it swipes along.
       style={{ overflowX: 'auto', padding: '28px 32px 144px' }}
     >

@@ -132,7 +132,7 @@ describe('one save, from the tap to the answer', () => {
     expect(client).toMatch(/saveInTurn\(taps\.current, pick, \{/)
     expect(client).toContain('changed: waiting => setSaving(waiting.length ? waiting : null),')
     expect(client).toContain('useEffect(() => showAfter(setShownSaving, saving), [saving])')
-    expect(client).toContain('<BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} />')
+    expect(client).toContain('<BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} onUnseen=')
   })
   it('shows the sign only after 300 ms, and drops it at once', () => {
     vi.useFakeTimers()
