@@ -138,7 +138,8 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
     }
   }
 
-  // Unless the visitor has scrolled away from that match meanwhile: then the page is left where it is.
+  // A tap on it doesn't move the page if the visitor has scrolled away from that match meanwhile. By key,
+  // focus goes on to the next match, so the page always follows: also after the scrolling on the way to the button.
   // The message and its button lie over the page, so a match under them is still the one in front.
   useImperativeHandle(again, () => ({
     sent(teamId, byKey, spot) {
@@ -147,7 +148,7 @@ export default function BracketView({ bracket, onPick, saving, guard, again }: {
       rememberPick(el, byKey, spot)
       const r = el.getBoundingClientRect()
       const front = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      movedSince.current = !(el.contains(front) || front?.closest('.notes'))
+      movedSince.current = !byKey && !(el.contains(front) || front?.closest('.notes'))
     },
   }))
 

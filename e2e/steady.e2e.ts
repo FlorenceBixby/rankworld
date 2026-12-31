@@ -241,3 +241,41 @@ test('look() waits for a change the page has made since its last frame', async (
   await look(page)
   expect(Date.now() - began).toBeGreaterThanOrEqual(300)
 })
+
+for (const [width, height] of [[375, 812], [1280, 720]] as const) {
+  test(`Try again by keyboard leaves focus on a match that is on screen, at ${width} px`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile !== width < 1000, 'each width once')
+    test.setTimeout(240_000)
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    let fail = false
+    const sent: string[] = []
+    await page.route('**/api/brackets/*', r => {
+      if (r.request().method() !== 'PUT') return r.fallback()
+      sent.push(r.request().postDataJSON().winner.name)
+      return fail ? r.fulfill({ status: 500, body: '{}' }) : r.fallback()
+    })
+    await open(page, await made(request, 32))
+    await slots(page).first().focus()
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.replace('Pick ', '') ?? '')
+    const retry = page.getByTestId('vote-retry')
+    for (let n = 1; n < 31; n++) {
+      // This Enter votes in the match the last round of the loop left focus on, which was checked to be on screen.
+      const entry = await focused(), where = `pick ${n}, ${entry}`
+      fail = true
+      sent.length = 0
+      await page.keyboard.press('Enter')
+      await expect(retry, where).toBeVisible()
+      expect(sent, where).toEqual([entry])
+      fail = false
+      for (let i = 0; i < 80 && !await retry.evaluate(e => e === document.activeElement); i++) await page.keyboard.press('Shift+Tab')
+      await expect(retry, where).toBeFocused()
+      await look(page)
+      await page.keyboard.press('Enter')
+      await counted(page, n, 32)
+      await expect(page.locator('[data-testid="vote-slot"]:focus'), where).toHaveCount(1)
+      await look(page)
+      expect(await onScreen(page), where).toContain(await focused())
+    }
+  })
+}
