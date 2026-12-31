@@ -193,6 +193,33 @@ test('Enter pressed two, three or five times, or held down, picks once', async (
   }
 })
 
+test('a key pressed in the instant between a pick being shown as saved and focus moving on is part of the repeat', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const sent = await slowly(page, { answer: 400 })
+  await open(page, await made(request, 8))
+  await slots(page).first().focus()
+  // Nothing has focus in that instant, so the key goes to the whole document.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      if (document.querySelector('[aria-label="Pick Item 1"], [aria-label="Pick Item 1, saving"]')) return
+      seen.disconnect()
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      document.title = `pressed with ${document.activeElement?.getAttribute('aria-label') ?? 'nothing'} in focus`
+    })
+    seen.observe(document.querySelector('[role="region"]')!, { subtree: true, childList: true, attributes: true })
+  })
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.title === 'pressed with nothing in focus')
+  await page.waitForTimeout(280)
+  await presses(page)
+  await page.keyboard.press('Enter')
+  const [last] = await presses(page)
+  await look(page)
+  expect(last.gap).toBeLessThan(475) // so a repeat, though there was time to look
+  expect(sent).toEqual(['Item 1'])
+  await expect(page.getByTestId('busy-msg')).toContainText('wasn’t counted')
+})
+
 test('Report, Cancel and Try again tapped twice pick nothing behind them, by key neither', async ({ page, request, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
   const sent = await slowly(page, { answer: 0 })

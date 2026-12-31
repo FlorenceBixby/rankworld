@@ -24,6 +24,10 @@ interface Props {
   crowdStats?: boolean
 }
 
+const isPress = (key: string) => key === 'Enter' || key === ' '
+/** When something was pressed, which can be a while before the page hears of it. */
+const madeAt = (e: Event) => Math.min(e.timeStamp || Infinity, performance.now())
+
 export default function BracketPageClient({ initialBracket, bracketId, shareToken, crowdStats = false }: Props) {
   const [bracket, setBracket] = useState<BracketData>(() => latestOf(initialBracket))
   // Which share button last copied, so the confirmation shows on that one.
@@ -46,7 +50,21 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   useEffect(() => goesAway(busyMsg, () => setBusyMsg('')), [busyMsg])
   // Holds back a second tap or key that would land on what the page has just moved there.
   const guard = useRef(tapGuard())
-  const heard = (e: React.SyntheticEvent) => Math.min(e.nativeEvent.timeStamp || Infinity, performance.now())
+  const heard = (e: React.SyntheticEvent) => madeAt(e.nativeEvent)
+  // A press outside this page's own part counts for that too. Between a pick being shown as saved and focus moving
+  // on, nothing has focus, so a key goes to the whole document.
+  const pageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const outside = (e: Event) => !pageRef.current?.contains(e.target as Node)
+    const key = (e: KeyboardEvent) => { if (isPress(e.key) && outside(e)) guard.current.stopsKey(document.activeElement, madeAt(e), e.repeat) }
+    const down = (e: PointerEvent) => { if (outside(e)) guard.current.press(e.clientX, e.clientY, madeAt(e), performance.now()) }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('pointerdown', down, true)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', down, true)
+    }
+  }, [])
   const holdBack = (e: React.SyntheticEvent, say = true) => {
     e.preventDefault()
     e.stopPropagation()
@@ -247,9 +265,10 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
 
   return (
     <div
+      ref={pageRef}
       className="bracket-page"
       onPointerDownCapture={e => guard.current.press(e.clientX, e.clientY, heard(e), performance.now())}
-      onKeyDownCapture={e => { if ((e.key === 'Enter' || e.key === ' ') && guard.current.stopsKey(document.activeElement, heard(e), e.repeat)) holdBack(e, !e.repeat) }}
+      onKeyDownCapture={e => { if (isPress(e.key) && guard.current.stopsKey(document.activeElement, heard(e), e.repeat)) holdBack(e, !e.repeat) }}
       // A repeated tap doesn't take focus either, from what the page has just given it to.
       onMouseDownCapture={e => { if (guard.current.stopsTap(false)) e.preventDefault() }}
       onClickCapture={e => {
