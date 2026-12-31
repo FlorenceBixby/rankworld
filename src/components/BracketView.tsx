@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { nextFocusTarget, settlePending } from '@/lib/focus'
 import { announce, mayTakeAlong } from '@/lib/pickui'
 import type { PickInput } from '@/lib/pickflow'
@@ -25,9 +25,12 @@ function bringOnScreen(el: HTMLElement, guard?: TapGuard, ended?: () => void, at
   el.closest('.match')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'instant' : 'smooth' })
 }
 
+/** For a pick sent again by Try again: it goes on to the next match as a new pick does. */
+export interface Again { sent(teamId: string, byKey: boolean, spot?: { x: number; y: number }): void }
+
 type PickFn = (side: 'left' | 'right' | 'finals', round: number, matchIdx: number, winner: Team) => void
 
-export default function BracketView({ bracket, onPick, saving, guard }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null; guard?: TapGuard }) {
+export default function BracketView({ bracket, onPick, saving, guard, again }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null; guard?: TapGuard; again?: Ref<Again> }) {
   // The team being saved in one match, if a pick made there is on its way or waiting its turn.
   const savingIn = (side: PickInput['side'], round: number, matchIdx: number) =>
     saving?.find(p => p.side === side && p.round === round && p.matchIdx === matchIdx)?.winner.id
@@ -135,6 +138,19 @@ export default function BracketView({ bracket, onPick, saving, guard }: { bracke
     }
   }
 
+  // Unless the visitor has scrolled away from that match meanwhile: then the page is left where it is.
+  // The message and its button lie over the page, so a match under them is still the one in front.
+  useImperativeHandle(again, () => ({
+    sent(teamId, byKey, spot) {
+      const el = rootRef.current?.querySelector<HTMLElement>(`[data-team="${CSS.escape(teamId)}"]`)
+      if (!el) return
+      rememberPick(el, byKey, spot)
+      const r = el.getBoundingClientRect()
+      const front = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      movedSince.current = !(el.contains(front) || front?.closest('.notes'))
+    },
+  }))
+
   return (
     <>
     <div role="status" className="sr-only" data-testid="next-matchup">{next}</div>
@@ -232,6 +248,7 @@ function MatchSlot({ match, onPick, saving, ready = !!(match.top && match.bottom
             key={i}
             className="match-slot"
             data-testid={pickable ? 'vote-slot' : undefined}
+            data-team={pickable ? team.id : undefined}
             onClick={() => team && pickable && onPick(team)}
             role={pickable ? 'button' : undefined}
             tabIndex={pickable ? 0 : undefined}

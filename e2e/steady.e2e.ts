@@ -180,3 +180,30 @@ test('Report asks first: Cancel and Escape send nothing, Report sends once, by k
   expect(sent).toBe(1)
   expect(await firstAt(page)).toEqual(start)
 })
+
+test('after Try again the page goes on to the next match as after any pick, but not if the visitor has scrolled away', async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, 'a small screen')
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const left = () => page.getByRole('region', { name: 'Bracket' }).evaluate(e => Math.round(e.scrollLeft))
+  for (const away of [false, true]) {
+    await page.context().clearCookies()
+    await open(page, await made(request, 8))
+    for (const n of [1, 3]) { await press(page, ...await centre(page, `Item ${n}`), true); await counted(page, (n + 1) / 2, 8); await look(page) }
+    await page.route('**/api/brackets/*', r => r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.fallback())
+    // Nothing else is open on this side, so this pick has somewhere to go.
+    await press(page, ...await centre(page, 'Item 1'), true)
+    await expect(page.getByTestId('vote-retry')).toBeVisible()
+    await page.unroute('**/api/brackets/*')
+    if (away) await page.getByRole('region', { name: 'Bracket' }).evaluate(e => { e.scrollLeft = 500 })
+    const before = await left()
+    await look(page)
+    await page.getByTestId('vote-retry').tap()
+    await counted(page, 3, 8)
+    if (!away) await expect.poll(() => onScreen(page)).not.toHaveLength(0)
+    else {
+      await page.waitForTimeout(500)
+      expect(await left()).toBe(before)
+    }
+  }
+})

@@ -12,7 +12,7 @@ import {
 } from '@/lib/pickui'
 import { tapGuard } from '@/lib/tapguard'
 import ChampionPanel from '@/components/ChampionPanel'
-import BracketView from '@/components/BracketView'
+import BracketView, { type Again } from '@/components/BracketView'
 import CrowdPanel from '@/components/CrowdPanel'
 import type { CrowdStats } from '@/lib/crowd'
 
@@ -182,9 +182,11 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     else if (done.id !== winner.id) setBusyMsg('That match was just saved. That tap wasn’t counted.')
   }, [handlePick, initialBracket])
 
-  const retryPick = useCallback(() => {
+  const againRef = useRef<Again>(null)
+  const retryPick = useCallback((byKey: boolean, spot: { x: number; y: number }) => {
     const p = lastPick.current
     if (!p) { retriedByKey.current = false; setVoteMsg(null); setCanRetry(false); tsToken.current = null; setTsKey(k => k + 1); return }
+    againRef.current?.sent(p.winner.id, byKey, byKey ? undefined : spot)
     handlePick(p.side, p.round, p.matchIdx, p.winner)
   }, [handlePick])
 
@@ -358,7 +360,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
                 type="button"
                 data-testid="vote-retry"
                 className="tap"
-                onClick={(e) => { retriedByKey.current = e.detail === 0; guard.current.moved(performance.now()); retryPick() }}
+                onClick={(e) => { retriedByKey.current = e.detail === 0; guard.current.moved(performance.now()); retryPick(e.detail === 0, { x: e.clientX, y: e.clientY }) }}
                 style={{ marginLeft: 10, padding: '4px 14px', minHeight: 28, minWidth: 28, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
               >
                 Try again
@@ -382,7 +384,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       {/* Bracket */}
       <div style={{ position: 'relative' }}>
         {pct === 0 && <p className="first-hint">Tap the one you like better.</p>}
-        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} />
+        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} />
       </div>
     </div>
   )
