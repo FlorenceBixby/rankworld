@@ -172,6 +172,7 @@ CSS is byte for byte the same. The overrides can go when Next.js and next-on-pag
   tap before isn't counted until 0.475 s after that tap, nor until 0.25 s after the page stopped. While the page moves no entry can be tapped. A tap
   somewhere else counts as soon as it stands still. A tap on an entry or button that isn't counted is said on screen.
 - **Keys:** the same for Enter and Space on what the page has just given focus to; after Tab, an arrow or a tap they count at once.
+  A key pressed in the instant that nothing has focus, between a pick being shown as saved and focus moving on, is heard too, as part of the repeat.
 - **Why these numbers:** accidental double taps come up to 0.45 s apart, so a little more than that. Nobody has read a new match
   sooner than 0.25 s after it stopped. A first version waited 0.7 s after the page had stopped, which dropped picks of people who are just quick. Now a pick 0.3 s after the
   page stopped counts, unless it is also within 0.475 s of the pick before: then it can't be told from a double tap, and a dropped pick is better
