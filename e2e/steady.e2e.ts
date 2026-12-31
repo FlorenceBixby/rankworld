@@ -219,3 +219,12 @@ test('the bracket page, Browse and Create link to privacy and terms, big enough 
     }
   }
 })
+
+test('on a touch screen, Create bracket on privacy and terms is big enough to tap', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'fingers')
+  for (const path of ['/privacy', '/terms']) {
+    await page.goto(path)
+    const box = (await page.getByRole('link', { name: 'Create bracket' }).boundingBox())!
+    expect(box.height, path).toBeGreaterThanOrEqual(44)
+  }
+})
