@@ -174,6 +174,7 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
 - **Cached copies** are kept under an address nobody can open (`share-pictures.invalid`), so they are reached only through the Worker's
   check that the bracket is public.
 - **CPU:** about 30 to 60 ms a picture and 130 ms at worst, on a Mac. The Workers Free plan allows 10 ms, so this needs the Paid plan.
+- **Logs:** only the Worker's own error lines. Cloudflare's log of each request is off (`invocation_logs = false`), because it would hold visitors' addresses.
 - **Order:** the Worker first. Only when a picture opens on rankworld.net does the change to `/b/` pages follow, in its own pull request.
 - **Rollback:** revert the page change first, then the Worker (`wrangler rollback`, or delete it and its route). Without the Worker those addresses are 404s.
 

@@ -19,6 +19,12 @@ run_worker_first = true
 [observability]
 enabled = true
 
+# Only what the Worker itself writes down. The log Cloudflare keeps of each request would hold the
+# visitor's address, and the privacy page says that is kept in memory only.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 # Used for one SELECT (handler.ts). D1 has no read-only binding.
 [[d1_databases]]
 binding = "DB"
