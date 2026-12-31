@@ -154,6 +154,29 @@ CSS is byte for byte the same. The overrides can go when Next.js and next-on-pag
 
 ---
 
+## 2026-12-30 — A share picture for each public bracket, from its own Worker
+
+Burke wants "a unique share image per bracket" before he posts about the site. `workers/og` draws it at
+`/og/<share token>/<version>.png` (1200x630: name, title, category, size, four entries). Deployed by `og-worker.yml`, not `ci.yml`.
+
+- **Why a Worker:** pictures made ahead of time would cover the featured brackets only, and every bracket people make is the point
+  of sharing. It uses nothing from the site's framework, so it stays when that changes.
+- **Who gets one:** public brackets, the ones Browse and the sitemap list. Everything else, and every failure, gets the plain `/og.png`.
+- **Version:** a fingerprint of what the picture shows, so a new picture has a new address. Picks don't change it.
+- **Drawing:** HarfBuzz turns text into outlines and resvg draws them. No visitor's text is in the SVG. Fonts cover Latin, Greek, Cyrillic,
+  Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean and emoji (one colour). A title in another script gets the plain picture.
+- **Limits:** one database read per request, one drawing per bracket and version in each Cloudflare location, 60 drawings a minute per instance, 300 KB.
+- **Requests that are cut off:** a font or a drawing that others wait for belongs to the request that started it, so it is handed to
+  `waitUntil` at once. A font gets 5 seconds and a picture 8; then the plain picture is sent, and the next request starts again. The
+  drawing engines are ready before the first request. Compatibility date 2024-10-14, for `handle_cross_request_promise_resolution`,
+  the only default that changes between it and the date before (2024-09-23).
+- **Memory:** each font is loaded once for all requests.
+- **Cached copies** are kept under an address nobody can open (`share-pictures.invalid`), so they are reached only through the Worker's
+  check that the bracket is public.
+- **CPU:** about 30 to 60 ms a picture and 130 ms at worst, on a Mac. The Workers Free plan allows 10 ms, so this needs the Paid plan.
+- **Order:** the Worker first. Only when a picture opens on rankworld.net does the change to `/b/` pages follow, in its own pull request.
+- **Rollback:** revert the page change first, then the Worker (`wrangler rollback`, or delete it and its route). Without the Worker those addresses are 404s.
+
 ## 2026-12-30 — The bracket page stays still, and goes along with the visitor
 
 - **Messages and the human check** lie over the bottom of the screen instead of above the bracket, where each one that came or went moved
