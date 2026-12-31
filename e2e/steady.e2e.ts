@@ -207,3 +207,15 @@ test('after Try again the page goes on to the next match as after any pick, but 
     }
   }
 })
+
+test('the bracket page, Browse and Create link to privacy and terms, big enough to tap', async ({ page, request }) => {
+  for (const path of [await made(request, 8), '/browse', '/create']) {
+    await page.goto(path)
+    for (const name of ['Privacy', 'Terms']) {
+      const link = page.getByRole('contentinfo').getByRole('link', { name })
+      await expect(link, path).toHaveAttribute('href', `/${name.toLowerCase()}`)
+      const box = (await link.boundingBox())!
+      expect(Math.min(box.width, box.height), `${name} on ${path}`).toBeGreaterThanOrEqual(44)
+    }
+  }
+})

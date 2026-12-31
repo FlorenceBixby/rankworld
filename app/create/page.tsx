@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Turnstile from '@/components/Turnstile'
 import PageHead from '@/components/PageHead'
+import LegalFooter from '@/components/LegalFooter'
 import { CATEGORIES } from '@/lib/categories'
 import { bracketPath } from '@/lib/slug'
 import { sendCreate } from '@/lib/createflow'
@@ -85,7 +86,7 @@ export default function CreatePage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <PageHead
         title="Create your bracket — Rankworld"
         description="Create a bracket tournament for any list. Share it with anyone. Watch the debate play out round by round."
@@ -103,7 +104,7 @@ export default function CreatePage() {
         </span>
       </nav>
 
-      <main ref={stepsRef} style={{ maxWidth: 540, margin: '0 auto', padding: '60px 32px' }}>
+      <main ref={stepsRef} style={{ flex: '1 0 auto', width: '100%', maxWidth: 540, margin: '0 auto', padding: '60px 32px' }}>
         {/* Step indicator */}
         <StepIndicator current={step} />
 
@@ -141,6 +142,7 @@ export default function CreatePage() {
             </div>
           )}
       </main>
+      <LegalFooter />
     </div>
   )
 }

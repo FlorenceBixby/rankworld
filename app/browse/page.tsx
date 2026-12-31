@@ -4,6 +4,7 @@ import type { Env } from '@/lib/types'
 import { Nav } from '@/components/Nav'
 import BrowseGrid from '@/components/BrowseGrid'
 import CategoryFilter from '@/components/CategoryFilter'
+import LegalFooter from '@/components/LegalFooter'
 import { listBrowseBrackets, parseCategory } from '@/lib/categories'
 import Link from 'next/link'
 import { OG_IMAGE } from '@/lib/site'
@@ -34,9 +35,9 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
   const { brackets, categories } = await getBrackets(category)
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <Nav />
-      <main style={{ maxWidth: 900, margin: '0 auto', padding: '48px 32px' }}>
+      <main style={{ flex: '1 0 auto', width: '100%', maxWidth: 900, margin: '0 auto', padding: '48px 32px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
           <h1 style={{ fontSize: 28, fontWeight: 900, letterSpacing: '-0.5px' }}>Browse brackets</h1>
           <span className="mono" style={{ fontSize: 11, color: 'var(--text3)', letterSpacing: '0.08em' }}>
@@ -55,6 +56,7 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
           <BrowseGrid brackets={brackets} />
         )}
       </main>
+      <LegalFooter />
     </div>
   )
 }
