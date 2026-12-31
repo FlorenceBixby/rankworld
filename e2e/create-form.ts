@@ -43,6 +43,6 @@ export async function createForm(): Promise<string> {
   const [{ output }] = [built].flat() as { output: { type: string; code?: string }[] }[]
   const code = output.find(o => o.type === 'chunk')!.code!
   // Should the real check ever slip in here, stop before a page loads it.
-  if (code.includes('challenges.cloudflare.com')) throw new Error('the human check has no stand-in: see STAND_INS')
+  if (code.includes('/turnstile/v0/')) throw new Error('the human check has no stand-in: see STAND_INS')
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>New bracket</title><div id="root"></div><script>${code.replace(/<\/script/g, '<\\/script')}</script></html>`
 }

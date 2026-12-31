@@ -92,7 +92,7 @@ describe('a tap while a pick is saving', () => {
     expect([...html.matchAll(/aria-busy="true"/g)]).toHaveLength(1)
     expect(html).toMatch(/aria-label="Pick A, saving" aria-busy="true"/)
     // The visible words, run together as they stand, are part of the label.
-    const slot = html.match(/aria-label="Pick A, saving"[^>]*>([\s\S]*?)<\/div>/)![1].replace(/<[^>]+>/g, '')
+    const slot = html.match(/aria-label="Pick A, saving"[^>]*>([\s\S]*?)<\/div>/)![1].split(/<[^>]+>/).join('')
     expect(slot).toBe('A Saving…')
   })
 })
