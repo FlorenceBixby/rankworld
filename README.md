@@ -9,7 +9,6 @@ Bracket tournaments for any list. No account required. Create, share, and play t
 - **Next.js 15** (App Router, edge runtime)
 - **Cloudflare Pages** — hosting
 - **Cloudflare D1** — SQLite-compatible serverless database
-- **Framer Motion** — animations
 - Anonymous session auth (HttpOnly cookie, 90-day TTL)
 
 ## Dev setup
@@ -36,7 +35,7 @@ Two sets of tests play the site from start to finish, the way a visitor does:
 
 ```bash
 npm run pages:build:preview
-npx playwright install chromium   # once
+npx playwright install chromium webkit   # once
 npx playwright test -c e2e
 ```
 
@@ -62,7 +61,7 @@ So nothing here covers:
 - a real share sheet or clipboard: stand-ins write down what they are given;
 - what a screen reader says: only focus, names and words on the page are checked;
 - the 20-second limit on a save without an answer, in the browser (it has unit tests);
-- Safari and Firefox.
+- Safari itself, and Firefox. Only the double-tap flows (`e2e/twice.e2e.ts`) also run in WebKit, Safari's engine, at phone size.
 
 For another build of the site:
 
