@@ -6,6 +6,7 @@ import type { Env, BracketData, BracketRow } from '@/lib/types'
 import { Nav } from '@/components/Nav'
 import BracketPageClient from '@/components/BracketPageClient'
 import { OG_IMAGE, SITE_URL } from '@/lib/site'
+import { CARD_HEIGHT, CARD_WIDTH, cardAlt, cardOf, cardPath } from '@/lib/ogcard'
 import { headers } from 'next/headers'
 import { replayPicks } from '@/lib/bracket'
 import { getSessionToken } from '@/lib/session'
@@ -58,6 +59,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { data, row } = result
   const url = `${SITE_URL}${bracketPath(row.title, row.share_token)}`
   const champion = data.champion ? ` · Champion: ${data.champion.name}` : ''
+  // The bracket's own share picture, drawn by workers/og. Brackets that aren't listed keep the site's.
+  const card = cardOf(row, data)
+  const image = card
+    ? { url: cardPath(row.share_token, card), width: CARD_WIDTH, height: CARD_HEIGHT, alt: cardAlt(card) }
+    : OG_IMAGE
   return {
     title: `${data.title} — Rankworld`,
     description: `${data.category} bracket with ${data.size} teams. Play along and see how your picks compare.${champion}`,
@@ -68,9 +74,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: 'website',
       url,
       siteName: 'Rankworld',
-      images: [OG_IMAGE],
+      images: [image],
     },
-    twitter: { card: 'summary_large_image', title: `${data.title} — Rankworld` },
+    twitter: { card: 'summary_large_image', title: `${data.title} — Rankworld`, images: [image] },
   }
 }
 
