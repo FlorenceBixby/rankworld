@@ -28,6 +28,8 @@ const serve = [
 const phone = { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } }
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }
 
+const LATER = ['steady.e2e.ts', 'twice.e2e.ts']
+
 export default defineConfig({
   testMatch: '*.e2e.ts',
   outputDir: '../.playwright-tmp',
@@ -42,12 +44,14 @@ export default defineConfig({
     // The browser can find the site being tested and nothing else, not even through a redirect.
     launchOptions: { args: [`--host-resolver-rules=MAP ${host} ${host}, MAP * ~NOTFOUND`] },
   },
-  // steady makes many brackets, which push the older ones off Browse, so it runs after the rest.
+  // LATER makes many brackets, which push the older ones off Browse, so it runs after the rest.
   projects: [
-    { name: 'phone', testIgnore: 'steady.e2e.ts', use: phone },
-    { name: 'desktop', testIgnore: 'steady.e2e.ts', use: desktop },
-    { name: 'phone, steady', testMatch: 'steady.e2e.ts', use: phone },
-    { name: 'desktop, steady', testMatch: 'steady.e2e.ts', use: desktop },
+    { name: 'phone', testIgnore: LATER, use: phone },
+    { name: 'desktop', testIgnore: LATER, use: desktop },
+    { name: 'phone, steady', testMatch: LATER, use: phone },
+    { name: 'desktop, steady', testMatch: LATER, use: desktop },
+    // Safari's engine, for what depends on how a browser scrolls and taps. It doesn't know the option above.
+    { name: 'phone, WebKit', testMatch: 'twice.e2e.ts', use: { ...devices['iPhone 13'], viewport: { width: 375, height: 667 }, launchOptions: {} } },
   ],
   webServer: given ? undefined : {
     command: serve,

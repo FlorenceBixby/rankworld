@@ -5,6 +5,7 @@ import { announce, mayTakeAlong } from '@/lib/pickui'
 import type { PickInput } from '@/lib/pickflow'
 import { MATCH_H, SLOT_GAP, SLOT_H, finalCentre, matchTop } from '@/lib/bracketlayout'
 import { finalistMatch, matchupLabel, nextMatchup, roundLabel } from '@/lib/bracket'
+import type { TapGuard } from '@/lib/tapguard'
 import type { BracketData, Match, Team } from '@/lib/types'
 
 const COL_WIDTH = 192
@@ -17,14 +18,16 @@ function onScreen(el: HTMLElement): boolean {
   return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
 }
 /** Scrolls as little as needed up and down, and the match to the middle across. `.match` keeps clear of the bars. */
-function bringOnScreen(el: HTMLElement): void {
+function bringOnScreen(el: HTMLElement, guard?: TapGuard): void {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const where = () => { const { x, y } = el.getBoundingClientRect(); return `${x} ${y}` }
+  guard?.follow(where, () => performance.now(), requestAnimationFrame)
   el.closest('.match')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'instant' : 'smooth' })
 }
 
 type PickFn = (side: 'left' | 'right' | 'finals', round: number, matchIdx: number, winner: Team) => void
 
-export default function BracketView({ bracket, onPick, saving }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null }) {
+export default function BracketView({ bracket, onPick, saving, guard }: { bracket: BracketData; onPick: PickFn; saving?: PickInput[] | null; guard?: TapGuard }) {
   // The team being saved in one match, if a pick made there is on its way or waiting its turn.
   const savingIn = (side: PickInput['side'], round: number, matchIdx: number) =>
     saving?.find(p => p.side === side && p.round === round && p.matchIdx === matchIdx)?.winner.id
@@ -85,10 +88,14 @@ export default function BracketView({ bracket, onPick, saving }: { bracket: Brac
       if (active && active !== document.body && active !== pick.el) return
       if (!target) return root.focus()
       target.focus({ preventScroll: true })
+      guard?.moved(performance.now(), target)
     }
     const openOnScreen = pick.focus ? !!target && onScreen(target) : all.some(onScreen)
-    if (target && mayTakeAlong({ openOnScreen, fingers: fingers.current, movedSince: movedSince.current })) bringOnScreen(target)
-  }, [bracket])
+    if (target && mayTakeAlong({ openOnScreen, fingers: fingers.current, movedSince: movedSince.current })) {
+      if (!pick.focus) guard?.moved(performance.now())
+      bringOnScreen(target, guard)
+    }
+  }, [bracket, guard])
 
   const rememberPick = (el: HTMLElement | null, focus: boolean) => {
     if (el?.getAttribute('data-testid') !== 'vote-slot') return

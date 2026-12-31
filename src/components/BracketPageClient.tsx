@@ -10,6 +10,7 @@ import {
   endSave, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
   noAnswer, oneAtATime, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
+import { tapGuard } from '@/lib/tapguard'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView from '@/components/BracketView'
 import CrowdPanel from '@/components/CrowdPanel'
@@ -43,6 +44,14 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   // What to say about a tap that isn't counted. It goes after a while, as nothing else would clear it.
   const [busyMsg, setBusyMsg] = useState('')
   useEffect(() => goesAway(busyMsg, () => setBusyMsg('')), [busyMsg])
+  // Holds back a second tap or key that would land on what the page has just moved there.
+  const guard = useRef(tapGuard())
+  const heard = (e: React.SyntheticEvent) => Math.min(e.nativeEvent.timeStamp || Infinity, performance.now())
+  const holdBack = (e: React.SyntheticEvent, say = true) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (say && (e.target as HTMLElement).closest('[data-testid="vote-slot"]')) setBusyMsg('That came too quickly and wasn’t counted.')
+  }
   // The sign waits a moment, so a quick save doesn't flicker.
   const [shownSaving, setShownSaving] = useState<PickInput[] | null>(null)
   useEffect(() => showAfter(setShownSaving, saving), [saving])
@@ -84,6 +93,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     if (!justDecided.current || !bracket.champion) return
     justDecided.current = false
     focusPanel(panelRef.current)
+    guard.current.moved(performance.now(), document.activeElement)
   }, [bracket])
 
   // Crowd stats load only once the bracket is decided. An extra: if they don't load, show nothing.
@@ -169,7 +179,9 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   useEffect(() => {
     if (!retriedByKey.current) return
     retriedByKey.current = false
-    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="vote-slot"]')?.focus()
+    if (document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>('[data-testid="vote-slot"]')?.focus()
+    guard.current.moved(performance.now(), document.activeElement)
   }, [bracket])
 
   // Picks that were on their way together: once the last has its answer, show what the site has.
@@ -221,7 +233,16 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   }, [bracketId, reported])
 
   return (
-    <div className="bracket-page">
+    <div
+      className="bracket-page"
+      onPointerDownCapture={e => guard.current.press(e.clientX, e.clientY, heard(e), performance.now())}
+      onKeyDownCapture={e => { if ((e.key === 'Enter' || e.key === ' ') && guard.current.stopsKey(document.activeElement, heard(e))) holdBack(e, !e.repeat) }}
+      onClickCapture={e => {
+        const entry = (e.target as HTMLElement).closest('[data-testid="vote-slot"]')
+        // A click with no pointer behind it (detail 0) comes from a key or a screen reader.
+        if (e.detail === 0 ? guard.current.stopsKey(entry ?? document.activeElement, heard(e)) : guard.current.stopsTap(!!entry)) holdBack(e)
+      }}
+    >
       {/* Nav bar additions (progress + share) */}
       <div style={{
         position: 'sticky', top: 56, zIndex: 40,
@@ -327,7 +348,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       {/* Bracket */}
       <div style={{ position: 'relative' }}>
         {pct === 0 && <p className="first-hint">Tap the one you like better.</p>}
-        <BracketView bracket={bracket} onPick={handlePick} saving={shownSaving} />
+        <BracketView bracket={bracket} onPick={handlePick} saving={shownSaving} guard={guard.current} />
       </div>
     </div>
   )

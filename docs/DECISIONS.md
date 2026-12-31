@@ -165,3 +165,13 @@ CSS is byte for byte the same. The overrides can go when Next.js and next-on-pag
 - **Layout:** `src/lib/bracketlayout.ts` places every match, 16 px between matches and 4 inside, so nothing scrolls up and down inside the bracket.
 - **Report** asks once before it sends.
 - **Rollback:** revert the PR.
+
+## 2026-12-30 — A repeated tap never lands on what the page has just moved
+
+- **What:** after the page has moved itself (the next match scrolled in, the Report question or Try again gone), a tap within 48 px of the last one
+  isn't counted until 0.7 s after it stopped. While it moves no entry can be tapped. A tap somewhere else counts as soon as it stands still.
+  A tap on an entry that isn't counted is said on screen.
+- **Keys:** the same for Enter and Space on what the page has just given focus to; after Tab or an arrow they count at once.
+- **Why 0.7 s:** second taps come up to 0.7 s after the first, and an answer takes 0.1 s or more. `src/lib/tapguard.ts` follows where things are,
+  because not every browser says when scrolling has ended.
+- **Rollback:** revert the PR.
