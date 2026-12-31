@@ -34,6 +34,18 @@ html, body {
   outline-offset: 2px;
 }
 
+/* A new step moves focus to its heading so it is read out; a heading needs no ring. */
+h1[tabindex="-1"]:focus-visible { outline: none !important; }
+
+input::placeholder { color: var(--text3); }
+
+/* On a touch screen, small controls take taps from 44px around them. They look the same. */
+@media (pointer: coarse) {
+  .tap { position: relative; }
+  .tap::after { content: ''; position: absolute; top: 50%; left: 50%; width: 100%; height: 100%; min-width: 44px; min-height: 44px; transform: translate(-50%, -50%); }
+  .create-chip { min-height: 44px; }
+}
+
 ::selection {
   background: var(--accent);
   color: #fff;
@@ -98,12 +110,14 @@ html, body {
 .browse-card:hover { border-color: var(--border2) !important; }
 @keyframes demo-done-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .create-cta { transition: opacity 0.15s, transform 0.15s; }
-.create-cta:not(:disabled):hover { opacity: 0.92 !important; }
+.create-cta:not(:disabled):not([aria-disabled]):hover { opacity: 0.92 !important; }
 @keyframes create-step-in { from { transform: translateX(-16px); } to { transform: none; } }
+@keyframes champion-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .create-step { animation: create-step-in 0.2s ease-out; }
-  .create-cta:not(:disabled):active { transform: scale(0.98); }
-  .create-progress { transition: width 0.3s ease-out; }
+  .create-cta:not(:disabled):not([aria-disabled]):active { transform: scale(0.98); }
+  .create-progress, .bracket-progress { transition: width 0.3s ease-out; }
+  .champion-in { animation: champion-in 0.3s ease-out; }
   .hero-cta:hover { transform: translateY(-1px); }
   .hero-cta:active, .demo-pick:active { transform: scale(0.98); }
   .hero-demo-in { animation: hero-demo-in 0.5s ease-out; }
@@ -128,3 +142,29 @@ html, body {
 /* Create, Add your items: one column on a phone so names stay readable */
 .create-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 40px; }
 @media (max-width: 560px) { .create-items { grid-template-columns: minmax(0, 1fr); } }
+
+.share-btn:hover { border-color: var(--text2) !important; }
+
+/* A long name takes a second line instead of being cut at the first */
+.match-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+
+/* A double tap never zooms the page instead of picking */
+a, button, input, summary, label, [tabindex], .match-slot, [role="button"] { touch-action: manipulation; }
+
+/* Bracket page. Messages and the human check lie over the bottom of the screen, in a box that keeps its size,
+   so nothing moves when one comes or goes. */
+.bracket-page { display: flex; flex-direction: column; }
+.bracket-page > * { width: 100%; }
+.notes { order: 1; position: sticky; bottom: 0; z-index: 30; height: 0; pointer-events: none; }
+.notes > div { position: absolute; left: 0; right: 0; bottom: 12px; height: 220px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 16px; }
+.notes > div > * { pointer-events: auto; }
+.note:not(:empty) { padding: 8px 14px; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 6px; box-shadow: 0 2px 12px rgb(0 0 0 / 0.12); }
+/* Brought on screen clear of the bars above and the messages below */
+.match { scroll-margin: 128px 0 144px; }
+.first-hint { position: absolute; top: 6px; left: 32px; font-size: 13px; line-height: 18px; color: var(--text2); }
+
+.ask { margin: auto; padding: 20px; width: min(340px, calc(100% - 32px)); color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; }
+.ask::backdrop { background: rgb(0 0 0 / 0.4); }
+.ask p { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+.ask > div { display: flex; justify-content: flex-end; gap: 8px; }
+.ask button { min-height: 44px; padding: 0 16px; font-size: 13px; color: var(--text); background: none; border: 1px solid var(--border2); border-radius: 4px; cursor: pointer; }

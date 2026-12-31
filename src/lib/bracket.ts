@@ -212,3 +212,31 @@ export function roundLabel(size: number, round: number): string {
   if (remaining === 8) return 'Quarterfinals'
   return `Round of ${remaining}`
 }
+
+/** A matchup in words: "A vs B" while it is open, "A over B" once it is decided. */
+export function matchupLabel({ top, bottom, winner }: Match): string | undefined {
+  if (!top || !bottom) return undefined
+  if (!winner) return `${top.name} vs ${bottom.name}`
+  return winner.id === top.id ? `${top.name} over ${bottom.name}` : `${bottom.name} over ${top.name}`
+}
+
+/** Matchups that can be picked now, in the order they are on the page. */
+function openMatchups(b: BracketData): { id: string; text: string }[] {
+  const rounds = (side: Match[][]) => side.map((matches, r) => ({ label: roundLabel(b.size, r), matches }))
+  return [...rounds(b.left), { label: 'Championship', matches: [b.finals] }, ...rounds(b.right).reverse()]
+    .flatMap(({ label, matches }) => matches
+      .filter(m => m.top && m.bottom && !m.winner)
+      .map(m => ({ id: m.id, text: `${label}: ${matchupLabel(m)}` })))
+}
+
+/**
+ * The matchup to name after a pick: the one it opened, otherwise the next one still open.
+ * The same order as the keyboard focus follows (see focus.ts). Empty when none is left.
+ */
+export function nextMatchup(before: BracketData, after: BracketData): string {
+  const was = openMatchups(before), now = openMatchups(after)
+  const open = new Set(now.map(m => m.id)), known = new Set(was.map(m => m.id))
+  const picked = was.findIndex(m => !open.has(m.id))
+  const next = now.find(m => !known.has(m.id)) ?? was.slice(picked + 1).find(m => open.has(m.id)) ?? now[0]
+  return next?.text ?? ''
+}

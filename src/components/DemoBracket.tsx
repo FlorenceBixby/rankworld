@@ -29,7 +29,7 @@ export default function DemoBracket() {
                   key={team}
                   type="button"
                   aria-pressed={isWinner}
-                  className={winner ? undefined : 'demo-pick'}
+                  className={winner ? 'tap' : 'tap demo-pick'}
                   onClick={() => pick(i, team)}
                   style={{
                     flex: 1, padding: '9px 12px',
@@ -52,6 +52,7 @@ export default function DemoBracket() {
           </div>
         )
       })}
+      <div role="status" className="sr-only">{Object.keys(picks).length === 4 ? 'Round 1 complete' : ''}</div>
       {Object.keys(picks).length === 4 && (
         <div
           className="demo-done"
