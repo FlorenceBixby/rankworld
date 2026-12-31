@@ -8,6 +8,20 @@ export const DRAW_LIMIT = 8_000
 
 export interface Wait { waitUntil(work: Promise<unknown>): void; now(): number }
 
+/** Keys kept for `ms`, at most `most` of them: the oldest goes first. */
+export function remembered(most: number, ms: number) {
+  const until = new Map<string, number>()
+  return {
+    has: (key: string, now: number) => (until.get(key) ?? 0) > now,
+    add(key: string, now: number) {
+      // Taken out first, so a key that comes again counts as new and not as the oldest.
+      until.delete(key)
+      until.set(key, now + ms)
+      if (until.size > most) until.delete(until.keys().next().value!)
+    },
+  }
+}
+
 export function sharedWork<T>(limit: number) {
   const started = new Map<string, { work: Promise<T>; at: number }>()
   const current = (key: string, now: number) => {
