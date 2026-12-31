@@ -1,8 +1,8 @@
 // Keeps a repeated tap or key from landing on what the page itself has just moved there: the next match it scrolled
 // to, or an entry behind a question that closed. Kept apart from React, with the times passed in, for tests.
 
-/** A press on the same spot this soon after the one before is a repeat of it, once the page has moved. */
-export const REPEAT_MS = 500
+/** A press on the same spot this soon after the one before is a repeat of it, once the page has moved. Double taps come up to 450 ms apart. */
+export const REPEAT_MS = 475
 /** Nobody has read a new match sooner than this after the page stopped. */
 export const LOOK_MS = 250
 /** The page counts as moving until it has stood still this long. */

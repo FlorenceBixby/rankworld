@@ -169,13 +169,13 @@ CSS is byte for byte the same. The overrides can go when Next.js and next-on-pag
 ## 2026-12-30 — A repeated tap never lands on what the page has just moved
 
 - **What:** once the page has moved itself (the next match scrolled in, the Report question or Try again gone), a tap within 48 px of the
-  tap before isn't counted until 0.5 s after that tap, nor until 0.25 s after the page stopped. While the page moves no entry can be tapped. A tap
+  tap before isn't counted until 0.475 s after that tap, nor until 0.25 s after the page stopped. While the page moves no entry can be tapped. A tap
   somewhere else counts as soon as it stands still. A tap on an entry or button that isn't counted is said on screen.
 - **Keys:** the same for Enter and Space on what the page has just given focus to; after Tab, an arrow or a tap they count at once.
-- **Why these numbers:** accidental double taps come up to 0.45 s apart, so 0.5 s. Nobody has read a new match sooner than 0.25 s after it stopped.
-  A first version waited 0.7 s after the page had stopped, which dropped picks of people who are just quick. Now a pick 0.3 s after the
-  page stopped counts, unless it is also within 0.5 s of the pick before: then it can't be told from a double tap, and a dropped pick is better
-  than a wrong one. That only happens when the answer takes under 0.2 s and there is no smooth scroll.
+- **Why these numbers:** accidental double taps come up to 0.45 s apart, so a little more than that. Nobody has read a new match
+  sooner than 0.25 s after it stopped. A first version waited 0.7 s after the page had stopped, which dropped picks of people who are just quick. Now a pick 0.3 s after the
+  page stopped counts, unless it is also within 0.475 s of the pick before: then it can't be told from a double tap, and a dropped pick is better
+  than a wrong one. That only happens when the answer takes under about 0.18 s and there is no smooth scroll.
 - **A match just saved** is closed to taps at once, not only when the page has drawn it: a tap on its other entry in that instant changed the pick.
 - **A second tap that is down when the answer comes** no longer keeps the page from going on to the next match; it goes once the finger is up.
 - **A scroll that a browser drops halfway,** as WebKit does now and then, is finished at once when 0.2 s have passed and the match isn't on screen.

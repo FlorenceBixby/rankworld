@@ -70,12 +70,13 @@ export async function presses(page: Page) {
 }
 /**
  * Waits as a quick person does before the next press: 300 ms after the page has come to rest, to see what is there now.
- * Nobody makes two picks within half a second either: the page takes that for a double tap (REPEAT_MS in src/lib/tapguard.ts).
+ * And 480 ms after the last press at least: sooner, the page takes it for a double tap (REPEAT_MS in src/lib/tapguard.ts).
+ * That only adds to the wait when nothing scrolled and the answer took under 180 ms.
  */
 export async function look(page: Page) {
   await watchPace(page)
   await page.evaluate(async () => {
     const pace = (window as WithPace).pace!
-    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 500)) await new Promise(r => setTimeout(r, 5))
+    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 480)) await new Promise(r => setTimeout(r, 5))
   })
 }

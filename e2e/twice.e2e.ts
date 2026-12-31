@@ -86,7 +86,7 @@ for (const by of ['tap', 'key'] as const) {
         await twice(page, gap, () => by === 'key' ? page.keyboard.press('Enter') : press(page, ...at, isMobile))
         await look(page)
         const second = (await presses(page))[1], where = `answer ${answer} ms, ${gap} ms apart, pick ${meant.length}: ${JSON.stringify(second)}`
-        const seen = second.gap >= 500 && second.since >= 300, unseen = second.gap < 500 || second.since < 230
+        const seen = second.gap >= 475 && second.since >= 300, unseen = second.gap < 475 || second.since < 230
         // Between the two it may do either.
         if (second.on && second.on !== entry && (seen || (!unseen && sent.length > meant.length))) meant.push(second.on)
         expect(sent, where).toEqual(meant)
@@ -256,26 +256,32 @@ test('a report that failed can be sent again at once, tapped as fast as you like
 
 test('a tap in the instant between a pick being saved and the page showing it sends nothing', async ({ page, request }) => {
   const sent = await slowly(page, { answer: 0 })
-  // Taps both entries of the match over and over from when the answer is read, before the page can draw again.
+  // Taps once, when all that follows from the answer has run but the page hasn't been drawn again.
   await page.addInitScript(() => {
     const read = Response.prototype.json
+    let first = true
     Response.prototype.json = async function () {
       const data = await read.call(this) as { ok?: boolean }
-      const match = [...document.querySelectorAll('.match-slot')].slice(0, 2)
-      const tap = (left: number) => {
-        for (const e of match) e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
-        if (left) queueMicrotask(() => tap(left - 1))
+      const tap = (after: number): void => {
+        if (after) return queueMicrotask(() => tap(after - 1))
+        const entry = document.querySelector(`[aria-label="Pick ${(window as unknown as { tapped: string }).tapped}"]`)
+        document.title = entry ? 'still open' : 'gone'
+        entry?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
       }
-      if (data.ok) tap(60)
+      if (data.ok && first) { first = false; tap(200) }
       return data
     }
   })
-  await open(page, await made(request, 8))
-  await page.getByRole('button', { name: 'Pick Item 1', exact: true }).click()
-  await counted(page, 1, 8)
-  await page.waitForTimeout(500)
-  expect(sent).toEqual(['Item 1'])
-  await expect(page.getByText('14%', { exact: true })).toBeVisible()
+  for (const [n, tapped] of ['Item 2', 'Item 1'].entries()) {
+    await open(page, await made(request, 8))
+    await page.evaluate(tapped => Object.assign(window, { tapped }), tapped)
+    await page.getByRole('button', { name: 'Pick Item 1', exact: true }).click()
+    await counted(page, 1, 8)
+    await expect(page).toHaveTitle('still open') // so it was made in that instant
+    await page.waitForTimeout(500)
+    expect(sent, `then ${tapped}`).toEqual(Array(n + 1).fill('Item 1'))
+    await expect(page.getByTestId('busy-msg')).toHaveText(tapped === 'Item 1' ? '' : /wasn’t counted/)
+  }
 })
 
 test('a second tap that is down when the answer comes: the page goes on once the finger is up, and picks nothing', async ({ page, request, isMobile, browserName }) => {
