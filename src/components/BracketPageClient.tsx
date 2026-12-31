@@ -223,14 +223,18 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     askRef.current?.showModal()
     cancelRef.current?.focus()
   }, [reported])
-  const report = useCallback(async () => {
+  const closeAsk = useCallback(() => {
     askRef.current?.close()
+    guard.current.moved(performance.now(), document.activeElement)
+  }, [])
+  const report = useCallback(async () => {
+    closeAsk()
     if (reported || !reporting.current.enter()) return
     setReportFailed(false)
     if (await sendReport(`/api/brackets/${bracketId}/report`, withTimeLimit(fetch))) setReported(true)
     else setReportFailed(true)
     reporting.current.leave()
-  }, [bracketId, reported])
+  }, [bracketId, reported, closeAsk])
 
   return (
     <div
@@ -284,7 +288,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
         <p id="ask-report">Report this bracket?</p>
         <div>
           <button type="button" className="tap" data-testid="report-send" onClick={report}>Report</button>
-          <button type="button" className="tap" data-testid="report-cancel" ref={cancelRef} onClick={() => askRef.current?.close()}>Cancel</button>
+          <button type="button" className="tap" data-testid="report-cancel" ref={cancelRef} onClick={closeAsk}>Cancel</button>
         </div>
       </dialog>
 
@@ -324,7 +328,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
                 type="button"
                 data-testid="vote-retry"
                 className="tap"
-                onClick={(e) => { retriedByKey.current = e.detail === 0; retryPick() }}
+                onClick={(e) => { retriedByKey.current = e.detail === 0; guard.current.moved(performance.now()); retryPick() }}
                 style={{ marginLeft: 10, padding: '4px 14px', minHeight: 28, minWidth: 28, background: 'none', color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
               >
                 Try again

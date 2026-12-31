@@ -122,3 +122,43 @@ test('Enter pressed twice, or held down, picks once', async ({ page, request, br
     }
   }
 })
+
+test('Report, Cancel and Try again tapped twice pick nothing behind them, by key neither', async ({ page, request, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+  const sent = await slowly(page, { answer: 0 })
+  let reports = 0
+  await page.route('**/report', r => { reports++; return r.fulfill({ status: 500, body: '{}' }) })
+  const ask = page.getByRole('dialog', { name: 'Report this bracket?' })
+  const middle = async (name: string) => { const b = (await ask.getByRole('button', { name, exact: true }).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
+  for (const name of ['Report', 'Cancel']) for (const gap of [80, 180, 400]) {
+    await open(page, await made(request, 16))
+    await page.getByTestId('report-btn').click()
+    const at = await middle(name), before = reports
+    await twice(page, gap, () => press(page, ...at, isMobile))
+    await page.waitForTimeout(600)
+    expect([sent.length, reports - before], `${name}, ${gap} ms`).toEqual([0, name === 'Report' ? 1 : 0])
+    await expect(ask).toBeHidden()
+  }
+  for (const name of ['Report', 'Cancel']) {
+    await open(page, await made(request, 16))
+    await page.getByTestId('report-btn').click()
+    await ask.getByRole('button', { name, exact: true }).focus()
+    const before = reports
+    await twice(page, 180, () => page.keyboard.press('Enter'))
+    await page.waitForTimeout(300)
+    await expect(ask, name).toBeHidden()
+    expect(reports - before).toBe(name === 'Report' ? 1 : 0)
+  }
+
+  // Try again lies over the entries too.
+  await open(page, await made(request, 32))
+  let fail = true
+  await page.route('**/api/brackets/*', r => r.request().method() === 'PUT' && fail ? r.fulfill({ status: 500, body: '{}' }) : r.fallback())
+  await press(page, ...await centre(page, 'Item 1'), isMobile)
+  const b = (await page.getByTestId('vote-retry').boundingBox())!
+  fail = false
+  await twice(page, 250, () => press(page, b.x + b.width / 2, b.y + b.height / 2, isMobile))
+  await counted(page, 1, 32)
+  await page.waitForTimeout(500)
+  expect(sent).toEqual(['Item 1'])
+})
