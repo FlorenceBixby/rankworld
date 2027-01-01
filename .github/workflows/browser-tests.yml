@@ -19,7 +19,9 @@ jobs:
   parts:
     name: Browser tests (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Most parts take 4 to 8 minutes. But GitHub sometimes gets system packages at only 100 kB/s: that took 4 to 6 minutes for
+    # Chromium's 22 MB and would take over 20 for WebKit's 140 MB. A slow download must not fail a good change.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       # Together these are all the tests, each once: src/__tests__/browser-tests.test.ts checks it.
