@@ -3,8 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { createBracket } from '@/lib/bracket'
 import { cardPath, cardOf } from '@/lib/ogcard'
-import { handle, MAX_DRAWS, MAX_PNG_BYTES, type Deps, type Env } from '../../workers/og/handler'
-import { DRAW_LIMIT, FONT_LIMIT, sharedWork } from '../../workers/og/shared'
+import { handle, FAILED_SECONDS, MAX_DRAWS, MAX_FAILED, MAX_PNG_BYTES, type Deps, type Env } from '../../workers/og/handler'
+import { DRAW_LIMIT, FONT_LIMIT, remembered, sharedWork } from '../../workers/og/shared'
 
 // Who gets which picture, against a real SQLite with the real tables. The drawing itself is tested
 // in workers/og (its own packages and workflow).
@@ -26,13 +26,13 @@ function setup(draw: Deps['draw'] = async () => OWN) {
     DB: { prepare: sql => { queries.push(sql); return { bind: (...args) => ({ first: async () => db.prepare(sql).get(...args) ?? null }) } } },
     ASSETS: { fetch: async () => new Response(PLAIN) },
   }
-  const now = (clock += 120_000) // a fresh minute for each test
+  let now = (clock += 3_600_000) // a fresh minute, and nothing remembered, for each test
   const deps: Deps = {
     draw: vi.fn(draw), now: () => now, waitUntil: () => {},
     cache: { match: async k => store.get(k)?.clone(), put: async (k, r) => { store.set(k, r) } },
   }
   const get = (address: string, init?: RequestInit) => handle(new Request(`https://rankworld.net${address}`, init), env, deps)
-  return { db, add, env, deps, store, queries, get }
+  return { db, add, env, deps, store, queries, get, pass: (ms: number) => { now += ms } }
 }
 const V = '0'.repeat(14)
 
@@ -161,6 +161,45 @@ describe('share picture Worker', () => {
     expect(texts.at(-1)).toBe(PLAIN)
   })
 
+  it.each([
+    ["can't be drawn", null],
+    ['makes too big a file', new Uint8Array(MAX_PNG_BYTES + 1)],
+  ])('remembers for ten minutes that a card that %s has no picture', async (_name, result) => {
+    let bad = true
+    const t = setup(async () => bad ? result : OWN)
+    t.add('nodraw0001')
+    const address = `/og/nodraw0001/${V}.png`
+    for (let i = 0; i < 3; i++) expect(await (await t.get(address)).text()).toBe(PLAIN)
+    expect(t.deps.draw).toHaveBeenCalledTimes(1)
+    bad = false
+    t.pass(FAILED_SECONDS * 1000 - 1)
+    expect(await (await t.get(address)).text()).toBe(PLAIN)
+    t.pass(1)
+    expect(await (await t.get(address)).text()).toBe('own picture')
+  })
+
+  it('remembers the card and not the bracket: changed, it is drawn at once', async () => {
+    let bad = true
+    const t = setup(async () => bad ? null : OWN)
+    t.add('changed001')
+    const address = `/og/changed001/${V}.png`
+    expect(await (await t.get(address)).text()).toBe(PLAIN)
+    bad = false
+    expect(await (await t.get(address)).text()).toBe(PLAIN)
+    t.db.prepare('UPDATE brackets SET data = ?').run(JSON.stringify(createBracket('Another title', 'Food', 8, items)))
+    expect(await (await t.get(address)).text()).toBe('own picture')
+  })
+
+  it('remembers at most 1000 cards, and lets the oldest go first', () => {
+    expect(MAX_FAILED).toBe(1000)
+    const kept = remembered(MAX_FAILED, 1000)
+    for (let i = 0; i < MAX_FAILED; i++) kept.add(`card${i}`, 0)
+    kept.add('card0', 0) // come again, so no longer the oldest
+    kept.add('one more', 0)
+    const held = Array.from({ length: MAX_FAILED }, (_, i) => `card${i}`).filter(k => kept.has(k, 1))
+    expect([held.length, kept.has('card0', 1), kept.has('card1', 1), kept.has('one more', 1)]).toEqual([MAX_FAILED - 1, true, false, true])
+  })
+
   it.each(['/og/', '/og/x', '/og/public0001.png', "/og/' OR 1=1 --/x.png", `/og/public0001/${V}.svg`])('never asks the database about %s', async address => {
     const t = setup()
     t.add('public0001')
@@ -190,6 +229,10 @@ describe('share picture Worker', () => {
     expect(config.match(/pattern = .*/g)).toEqual(['pattern = "rankworld.net/og/*"'])
     expect(config).toContain('workers_dev = false')
     expect(config).toContain('run_worker_first = true')
+  })
+
+  it('has a release queue for each branch', () => {
+    expect(readFileSync(path.join(root, '.github/workflows/og-worker.yml'), 'utf8')).toContain('  group: og-worker-${{ github.ref }}\n')
   })
 
   it('runs with the date from which one request may wait for another one’s work', () => {

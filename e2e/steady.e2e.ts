@@ -180,3 +180,111 @@ test('Report asks first: Cancel and Escape send nothing, Report sends once, by k
   expect(sent).toBe(1)
   expect(await firstAt(page)).toEqual(start)
 })
+
+test('after Try again the page goes on to the next match as after any pick, but not if the visitor has scrolled away', async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, 'a small screen')
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const left = () => page.getByRole('region', { name: 'Bracket' }).evaluate(e => Math.round(e.scrollLeft))
+  for (const [away, halfOff] of [[false, false], [true, false], [false, true]]) {
+    await page.context().clearCookies()
+    await open(page, await made(request, 8))
+    for (const n of [1, 3]) { await press(page, ...await centre(page, `Item ${n}`), true); await counted(page, (n + 1) / 2, 8); await look(page) }
+    await page.route('**/api/brackets/*', r => r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.fallback())
+    // Nothing else is open on this side, so this pick has somewhere to go.
+    if (!halfOff) await press(page, ...await centre(page, 'Item 1'), true)
+    else {
+      // Tapped on what shows of it, with more than half past the left edge.
+      const entry = page.getByRole('button', { name: 'Pick Item 1', exact: true })
+      await page.getByRole('region', { name: 'Bracket' }).evaluate((e, x) => { e.scrollLeft += x }, await entry.evaluate(e => { const r = e.getBoundingClientRect(); return r.x + r.width * 0.7 }))
+      await look(page)
+      const box = (await entry.boundingBox())!
+      expect(box.x + box.width / 2).toBeLessThan(0)
+      await press(page, box.x + box.width - 10, box.y + box.height / 2, true)
+    }
+    await expect(page.getByTestId('vote-retry')).toBeVisible()
+    await page.unroute('**/api/brackets/*')
+    if (away) await page.getByRole('region', { name: 'Bracket' }).evaluate(e => { e.scrollLeft = 500 })
+    const before = await left()
+    await look(page)
+    await page.getByTestId('vote-retry').tap()
+    await counted(page, 3, 8)
+    if (!away) await expect.poll(() => onScreen(page)).not.toHaveLength(0)
+    else {
+      await page.waitForTimeout(500)
+      expect(await left()).toBe(before)
+    }
+  }
+})
+
+test('the bracket page, Browse and Create link to privacy and terms, big enough to tap', async ({ page, request }) => {
+  for (const path of [await made(request, 8), '/browse', '/create']) {
+    await page.goto(path)
+    for (const name of ['Privacy', 'Terms']) {
+      const link = page.getByRole('contentinfo').getByRole('link', { name })
+      await expect(link, path).toHaveAttribute('href', `/${name.toLowerCase()}`)
+      const box = (await link.boundingBox())!
+      expect(Math.min(box.width, box.height), `${name} on ${path}`).toBeGreaterThanOrEqual(44)
+    }
+  }
+})
+
+test('on a touch screen, Create bracket on privacy and terms is big enough to tap', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'fingers')
+  for (const path of ['/privacy', '/terms']) {
+    await page.goto(path)
+    const box = (await page.getByRole('link', { name: 'Create bracket' }).boundingBox())!
+    expect(box.height, path).toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('look() waits for a change the page has made since its last frame', async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, 'the bracket has to be wider than the screen')
+  await open(page, await made(request, 8))
+  await page.waitForTimeout(600)
+  // Frames far apart, as on a busy computer.
+  await page.evaluate(() => { window.requestAnimationFrame = f => window.setTimeout(() => f(performance.now()), 150) })
+  await page.waitForTimeout(100)
+  const began = Date.now()
+  await page.getByRole('region', { name: 'Bracket' }).evaluate(e => { e.scrollLeft = 100 })
+  await look(page)
+  expect(Date.now() - began).toBeGreaterThanOrEqual(300)
+})
+
+for (const [width, height] of [[375, 812], [1280, 720]] as const) {
+  test(`Try again by keyboard leaves focus on a match that is on screen, at ${width} px`, async ({ page, request, isMobile }) => {
+    test.skip(isMobile !== width < 1000, 'each width once')
+    test.setTimeout(240_000)
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    let fail = false
+    const sent: string[] = []
+    await page.route('**/api/brackets/*', r => {
+      if (r.request().method() !== 'PUT') return r.fallback()
+      sent.push(r.request().postDataJSON().winner.name)
+      return fail ? r.fulfill({ status: 500, body: '{}' }) : r.fallback()
+    })
+    await open(page, await made(request, 32))
+    await slots(page).first().focus()
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.replace('Pick ', '') ?? '')
+    const retry = page.getByTestId('vote-retry')
+    for (let n = 1; n < 31; n++) {
+      // This Enter votes in the match the last round of the loop left focus on, which was checked to be on screen.
+      const entry = await focused(), where = `pick ${n}, ${entry}`
+      fail = true
+      sent.length = 0
+      await page.keyboard.press('Enter')
+      await expect(retry, where).toBeVisible()
+      expect(sent, where).toEqual([entry])
+      fail = false
+      for (let i = 0; i < 80 && !await retry.evaluate(e => e === document.activeElement); i++) await page.keyboard.press('Shift+Tab')
+      await expect(retry, where).toBeFocused()
+      await look(page)
+      await page.keyboard.press('Enter')
+      await counted(page, n, 32)
+      await expect(page.locator('[data-testid="vote-slot"]:focus'), where).toHaveCount(1)
+      await look(page)
+      expect(await onScreen(page), where).toContain(await focused())
+    }
+  })
+}

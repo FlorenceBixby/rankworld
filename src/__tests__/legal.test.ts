@@ -69,6 +69,11 @@ describe('privacy and terms pages', () => {
       for (const other of PAGES) expect(read(`public/${p}.html`)).toContain(`href="/${other}"`)
     }
   })
+
+  it.each(['app/b/[token]/page.tsx', 'app/browse/page.tsx', 'app/create/page.tsx'])('are linked from %s', file => {
+    expect(read(file)).toContain('<LegalFooter />')
+    for (const p of PAGES) expect(read('src/components/LegalFooter.tsx')).toContain(`href="/${p}" className="footer-link"`)
+  })
 })
 
 // The privacy page makes promises about the code. If one of these fails, change the page as well.

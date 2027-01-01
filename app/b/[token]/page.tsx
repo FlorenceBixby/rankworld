@@ -5,6 +5,7 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import type { Env, BracketData, BracketRow } from '@/lib/types'
 import { Nav } from '@/components/Nav'
 import BracketPageClient from '@/components/BracketPageClient'
+import LegalFooter from '@/components/LegalFooter'
 import { OG_IMAGE, SITE_URL } from '@/lib/site'
 import { CARD_HEIGHT, CARD_WIDTH, cardAlt, cardOf, cardPath } from '@/lib/ogcard'
 import { headers } from 'next/headers'
@@ -106,10 +107,10 @@ export default async function BracketPage({ params }: Props) {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <Nav />
-      <main>
+      <main style={{ flex: '1 0 auto' }}>
       {/* Visible to crawlers — server-rendered bracket header */}
       <div style={{ padding: '32px 32px 0', maxWidth: 1300, margin: '0 auto' }}>
         <div className="mono" style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 6 }}>
@@ -125,6 +126,7 @@ export default async function BracketPage({ params }: Props) {
         crowdStats={row.owner_session === 'featured'}
       />
       </main>
+      <LegalFooter />
     </div>
   )
 }

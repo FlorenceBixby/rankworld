@@ -1,7 +1,7 @@
 // Which picture a request gets: a bracket's own, or the site's plain one (/og.png). Drawing comes in
 // as a function, so everything that decides who sees what can be tested without fonts.
 import { cardOf, cardPath, type Card, type CardRow } from '../../src/lib/ogcard'
-import { DRAW_LIMIT, sharedWork, type Wait } from './shared'
+import { DRAW_LIMIT, remembered, sharedWork, type Wait } from './shared'
 
 export interface Env {
   DB: { prepare(sql: string): { bind(...args: unknown[]): { first(): Promise<unknown> } } }
@@ -22,9 +22,14 @@ export const MAX_PNG_BYTES = 300 * 1024
 /** Pictures one Worker instance draws in a minute. More than that get the plain one for a minute. */
 export const MAX_DRAWS = 60
 const DAY = 86_400
+/** How long it is remembered that a card has no picture, and for how many cards. */
+export const FAILED_SECONDS = 600
+export const MAX_FAILED = 1000
 
 let minute = { start: 0, drawn: 0 }
 const drawings = sharedWork<Uint8Array | null>(DRAW_LIMIT)
+/** Cards with no picture of their own. A drawing that broke off is not one: it is tried again. */
+const failed = remembered(MAX_FAILED, FAILED_SECONDS * 1000)
 
 function mayDraw(now: number): boolean {
   if (now - minute.start >= 60_000) minute = { start: now, drawn: 0 }
@@ -48,9 +53,13 @@ async function picture(token: string, card: Card, env: Env, deps: Deps): Promise
   const kept = await deps.cache.match(key).catch(() => undefined)
   if (kept) return kept.body
 
+  if (failed.has(key, deps.now())) return null
   if (!drawings.running(key, deps) && !mayDraw(deps.now())) return null
   const bytes = await drawings.get(key, () => deps.draw(card, env, deps), deps)
-  if (!bytes || bytes.length > MAX_PNG_BYTES) return null
+  if (!bytes || bytes.length > MAX_PNG_BYTES) {
+    failed.add(key, deps.now())
+    return null
+  }
   deps.waitUntil(deps.cache.put(key, png(bytes as BodyInit, 30 * DAY)).catch(() => {}))
   return bytes as BodyInit
 }

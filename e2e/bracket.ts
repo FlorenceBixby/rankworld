@@ -40,7 +40,7 @@ export const still = (page: Page) => page.evaluate(async () => {
   for (let last = '', same = 0; same < 6;) { await new Promise(r => setTimeout(r, 50)); same = at() === last ? same + 1 : 0; last = at() }
 })
 
-type Pace = { settled: number; pressed: number; presses: { since: number; gap: number; on: string | null }[] }
+type Pace = { settled: number; pressed: number; presses: { since: number; gap: number; on: string | null; match: string | null }[] }
 type WithPace = Window & { pace?: Pace }
 /** Notes in the page when it last changed or moved, and for each press how long that was after it and after the press before. */
 const watchPace = (page: Page) => page.evaluate(() => {
@@ -48,12 +48,14 @@ const watchPace = (page: Page) => page.evaluate(() => {
   if (w.pace) return
   const pace: Pace = w.pace = { settled: performance.now(), pressed: -Infinity, presses: [] }
   const name = (e?: Element | null) => e?.closest('[data-testid="vote-slot"]')?.getAttribute('aria-label')?.replace('Pick ', '') ?? null
-  const pressed = (e: Event, on: string | null) => {
-    pace.presses.push({ since: e.timeStamp - pace.settled, gap: e.timeStamp - pace.pressed, on })
+  const pressed = (e: Event, at?: Element | null) => {
+    // The match too: an entry that has just won can be in the next one under the same name.
+    const match = at?.closest('[data-testid="vote-slot"]')?.closest('[role="group"][aria-label]')?.getAttribute('aria-label') ?? null
+    pace.presses.push({ since: e.timeStamp - pace.settled, gap: e.timeStamp - pace.pressed, on: name(at), match })
     pace.pressed = e.timeStamp
   }
-  addEventListener('pointerdown', e => pressed(e, name(document.elementFromPoint(e.clientX, e.clientY))), true)
-  addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pressed(e, name(document.activeElement)) }, true)
+  addEventListener('pointerdown', e => pressed(e, document.elementFromPoint(e.clientX, e.clientY)), true)
+  addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pressed(e, document.activeElement) }, true)
   let last = ''
   const frame = () => {
     const entries = [...document.querySelectorAll('[data-testid="vote-slot"]')].map(name)
@@ -77,6 +79,8 @@ export async function look(page: Page) {
   await watchPace(page)
   await page.evaluate(async () => {
     const pace = (window as WithPace).pace!
-    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 480)) await new Promise(r => setTimeout(r, 5))
+    // The page is noted once a frame, so a frame has to pass first: a change since the last one isn't in `settled` yet.
+    do await new Promise(r => requestAnimationFrame(() => setTimeout(r, 5)))
+    while (performance.now() < Math.max(pace.settled + 300, pace.pressed + 480))
   })
 }
