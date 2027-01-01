@@ -166,6 +166,20 @@ test('picks on a featured bracket stay with the visitor who made them', async ({
   await other.close()
 })
 
+test('a browser that keeps no cookies is told that its earlier picks weren’t kept', async ({ page, context }) => {
+  await open(page, `/b/${MOVIES}`)
+  const said = page.getByTestId('vote-msg')
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 6)
+  await expect(said).toHaveText('')
+  await context.clearCookies()
+  await look(page)
+  await slot(page, 'Spirited Away (2001)').click()
+  await expect(said).toContainText('Your earlier picks weren’t kept')
+  // With the cookie kept, the next pick adds to the last one and the message goes.
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 6)
+  await expect(said).toHaveText('')
+})
+
 test('a visit that has ended still shows its picks', async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: 'rw_session', value: 'a-visit-that-has-ended', url: baseURL }]) // from seed.sql
   await open(page, '/browse')

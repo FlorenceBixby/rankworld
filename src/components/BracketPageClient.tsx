@@ -7,7 +7,7 @@ import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
-  announce, endSave, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
+  announce, endSave, fetchLatest, focusPanel, focusWasLost, forgot, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
   noAnswer, oneAtATime, pickedIn, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import { tapGuard } from '@/lib/tapguard'
@@ -25,6 +25,7 @@ interface Props {
 }
 
 const UNSEEN = 'That match was off screen. Press again to pick.'
+const FORGOT = 'Your earlier picks weren’t kept. If this browser blocks cookies, allow them for this site and pick again.'
 const isPress = (key: string) => key === 'Enter' || key === ' '
 /** When something was pressed, which can be a while before the page hears of it. */
 const madeAt = (e: Event) => Math.min(e.timeStamp || Infinity, performance.now())
@@ -147,11 +148,13 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       if (out.kind === 'saved') {
         verifiedRef.current = true
         setVerified(true)
+        // On a shared bracket only the cookie says whose picks they are. Without it each pick is a new visitor's.
+        const lost = crowdStats && !!out.bracket && forgot(latestOf(initialBracket), out.bracket)
         if (out.bracket && keepSaved(initialBracket, out.bracket, number)) {
           justDecided.current = !!out.bracket.champion
           setBracket(out.bracket)
         }
-        setVoteMsg(null)
+        setVoteMsg(lost ? FORGOT : null)
         return true
       }
       if (out.unanswered) noAnswer(initialBracket)
@@ -164,7 +167,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     } finally {
       endSave(initialBracket)
     }
-  }, [bracketId, waitForToken, initialBracket])
+  }, [bracketId, waitForToken, initialBracket, crowdStats])
 
   const handlePick = useCallback((side: PickInput['side'], round: number, matchIdx: number, winner: Team) => {
     const pick: PickInput = { side, round, matchIdx, winner }

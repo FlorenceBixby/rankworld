@@ -60,6 +60,13 @@ export function pickedIn(bracket: BracketData, { side, round, matchIdx }: Omit<P
   return (side === 'finals' ? bracket.finals : bracket[side][round]?.[matchIdx])?.winner ?? null
 }
 
+/** Whether a save's answer is missing picks that were on screen. A match that is decided can't be opened again here, so then the site no longer knows the visitor. */
+export function forgot(shown: BracketData, answer: BracketData): boolean {
+  const all = (b: BracketData) => [...b.left.flat(), ...b.right.flat(), b.finals]
+  const now = all(answer)
+  return all(shown).some((m, i) => m.winner && !now[i]?.winner)
+}
+
 /** Whether to bring the next match on screen after a pick. A visitor who is moving the page is left alone. */
 export function mayTakeAlong({ openOnScreen, fingers, movedSince }: { openOnScreen: boolean; fingers: number; movedSince: boolean }): boolean {
   return !openOnScreen && fingers === 0 && !movedSince

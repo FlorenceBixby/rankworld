@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { advanceTeam, createBracket } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
-import { endSave, fetchLatest, keepRead, keepSaved, latestOf, noAnswer, readAfterBurst, saveInTurn, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
+import { endSave, fetchLatest, forgot, keepRead, keepSaved, latestOf, noAnswer, readAfterBurst, saveInTurn, startSave, watchSaved, withTimeLimit } from '@/lib/pickui'
 import type { BracketData } from '@/lib/types'
 
 const fresh = createBracket('Letters', 'Other', 8, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
@@ -367,6 +367,17 @@ describe('leaving the page and coming back', () => {
     expect(latestOf(arrived)).toBe(kept)
     expect(back.changes).toBe(0)
     expect(now.news).not.toHaveBeenCalled()
+  })
+})
+
+describe('an answer without the picks made before', () => {
+  const one = make(fresh, first(0)), two = make(one, first(1))
+  it('is noticed', () => expect(forgot(one, make(fresh, first(1)))).toBe(true))
+  it('is not seen in a first pick, a next one, the last one, or one that brings more than was shown', () => {
+    expect(forgot(fresh, one)).toBe(false)
+    expect(forgot(one, two)).toBe(false)
+    expect(forgot(allButFinal, make(allButFinal, final('top')))).toBe(false)
+    expect(forgot(fresh, two)).toBe(false)
   })
 })
 
