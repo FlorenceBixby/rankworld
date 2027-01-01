@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 export function Nav() {
   return (
-    <nav aria-label="Main navigation" style={{
+    <nav aria-label="Main navigation" className="bar" style={{
       position: 'sticky', top: 0, zIndex: 50,
       background: 'rgba(250,250,250,0.85)', backdropFilter: 'blur(12px)',
       borderBottom: '1px solid var(--border)',

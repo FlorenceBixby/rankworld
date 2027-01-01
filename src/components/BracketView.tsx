@@ -133,18 +133,20 @@ export default function BracketView({ bracket, onPick, saving, guard, again, onU
     rememberPick(el, focus, spot)
   }
 
-  // A key or a screen reader can reach an entry the visitor has scrolled away from. The first press only
-  // brings it on screen; focus stays on it. Where it can't be brought clear of the bars, the next one counts.
+  // A key or a screen reader can reach an entry the visitor has scrolled away from. That press only brings it on
+  // screen, at once, as Tab does; focus stays on it, and the guard holds back a quick second press. A press on an
+  // entry still not in view counts only when it was just brought and nothing brings it closer, as on a tiny screen.
   const brought = useRef<HTMLElement>(null)
   const shownFirst = (e: React.SyntheticEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-testid="vote-slot"]')
     if (!el || onScreen(el)) return false
-    const { top, bottom } = el.getBoundingClientRect()
-    if (el === brought.current && top < innerHeight && bottom > 0) return false
+    const before = placeOf(el)
+    bringOnScreen(el, guard, undefined, true)
+    if (el === brought.current && placeOf(el) === before) return false
     brought.current = el
+    guard?.moved(performance.now(), el)
     e.preventDefault()
     e.stopPropagation()
-    bringOnScreen(el, guard)
     onUnseen?.()
     return true
   }

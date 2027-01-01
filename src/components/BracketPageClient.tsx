@@ -7,7 +7,7 @@ import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
-  endSave, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
+  announce, endSave, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
   noAnswer, oneAtATime, pickedIn, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import { tapGuard } from '@/lib/tapguard'
@@ -24,6 +24,7 @@ interface Props {
   crowdStats?: boolean
 }
 
+const UNSEEN = 'That match was off screen. Press again to pick.'
 const isPress = (key: string) => key === 'Enter' || key === ' '
 /** When something was pressed, which can be a while before the page hears of it. */
 const madeAt = (e: Event) => Math.min(e.timeStamp || Infinity, performance.now())
@@ -177,6 +178,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   // For a moment after a pick is saved the page still shows its match as open. A second tap then must not
   // send the pick again, nor change it to the other entry.
   const tapPick = useCallback((side: PickInput['side'], round: number, matchIdx: number, winner: Team) => {
+    setBusyMsg(said => said === UNSEEN ? '' : said)
     const done = pickedIn(latestOf(initialBracket), { side, round, matchIdx })
     if (!done) void handlePick(side, round, matchIdx, winner)
     else if (done.id !== winner.id) setBusyMsg('That match was just saved. That tap wasn’t counted.')
@@ -280,7 +282,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       }}
     >
       {/* Nav bar additions (progress + share) */}
-      <div style={{
+      <div className="bar" style={{
         position: 'sticky', top: 56, zIndex: 40,
         background: 'var(--bg)', borderBottom: '1px solid var(--border)',
         padding: '0 32px', minHeight: 44,
@@ -384,7 +386,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       {/* Bracket */}
       <div style={{ position: 'relative' }}>
         {pct === 0 && <p className="first-hint">Tap the one you like better.</p>}
-        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} onUnseen={() => setBusyMsg('That match was off screen. Press again to pick.')} />
+        <BracketView bracket={bracket} onPick={tapPick} saving={shownSaving} guard={guard.current} again={againRef} onUnseen={() => announce(setBusyMsg, UNSEEN)} />
       </div>
     </div>
   )
