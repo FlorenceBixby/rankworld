@@ -8,7 +8,7 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 
 ## The mandate
 
-**14-day sprint ending 2026-12-29** (or earlier when all 8 exit criteria in docs/SPRINT.md pass). Every run makes Rankworld measurably better toward those criteria. When all 8 pass, switch to MAINTENANCE MODE (see docs/SPRINT.md). Run three loops per day (9 AM, 1 PM, 6 PM Central); start each one cold by reading GOALS.md, this file, SCORECARD.md, BACKLOG.md, docs/SPRINT.md, and the last DIGEST.md entry.
+**The 14-day sprint ended 2026-12-29** ([final report](SPRINT_FINAL_REPORT.md)). MAINTENANCE MODE applies (see docs/SPRINT.md): new features only when Burke explicitly asks. Start each run cold by reading GOALS.md, this file, SCORECARD.md, BACKLOG.md, docs/SPRINT.md, and the last DIGEST.md entry.
 
 ---
 
@@ -46,7 +46,7 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 
 ## Always do every loop (regardless of lens)
 
-- Persona walk-through on preview AND production (mobile + desktop): Creator, Voter, Explorer. Log every friction point to BACKLOG.md.
+- Persona walk-through on preview (mobile + desktop): Creator, Voter, Explorer. On production, only read pages. Log every friction point to BACKLOG.md.
 - Exploratory QA: bad input, double taps, back button mid-bracket, refresh mid-bracket, slow network proxy (check bundle size), tiny screens (375px).
 - Security sweep: `npm audit --audit-level=high`; `curl -sI https://preview.rankworld.pages.dev | grep -Ei "x-frame|content-security"`; verify any new API routes have rate limits + input validation; check Turnstile is active on create and vote.
 - If a new high/critical npm vuln appears: fix if safe; list in digest if no upstream fix.
@@ -128,12 +128,6 @@ Each loop appends one entry:
 ### Backlog delta
 - Added: [items]
 - Closed: [items]
-
-### Sprint exit criteria progress
-Read docs/SPRINT.md, evaluate each criterion, and render:
-`Sprint [████░░░░░░░░░░] N/8 — Day D/14 — 2026-12-15 to 2026-12-29`
-List each criterion with ✅ Met / 🟡 Partial / 🔴 Not met and one line of evidence.
-If all 8 are met, switch to MAINTENANCE MODE (see docs/SPRINT.md).
 
 ### Next loop
 Focus: [next lens in rotation]

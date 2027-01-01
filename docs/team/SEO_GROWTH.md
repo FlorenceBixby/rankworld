@@ -8,7 +8,7 @@ Gets Rankworld found and shared. Owns docs/SEO.md, technical SEO, share loops, a
 ## Responsibilities
 - Ensure all bracket and browse pages are server-rendered with real HTML
 - Unique, descriptive `<title>` and `<meta description>` per page
-- Canonical URLs, clean slugs (/b/best-sports-movies-of-all-time)
+- Canonical URLs, clean slugs with the share token on the end (/b/<title-slug>-<share token>; DECISIONS.md, 2026-12-25)
 - Dynamic OG and Twitter card images per bracket and result
 - sitemap.xml (auto-generated from D1), robots.txt
 - Schema.org structured data where applicable

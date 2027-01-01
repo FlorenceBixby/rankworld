@@ -6,8 +6,7 @@ In force since 2026-12-16.
 
 ## What the loop does
 
-Three times a day (9 AM / 1 PM / 6 PM Central) the loop audits Rankworld,
-advances the sprint, and proposes changes — all through pull requests. It
+Each run, the loop audits Rankworld and proposes changes — all through pull requests. It
 never deploys to production or preview by hand.
 
 ## Hard limits (never override)
@@ -100,7 +99,6 @@ newer `wrangler` 4.x fixes any of the 20 Dependabot alerts dismissed on
 
 ## What belongs in the loop digest
 
-- Sprint progress (exit criteria status)
 - Monday only: the dependency check result (which dismissed advisories an update fixes)
 - Each PR opened this run (title + URL + CI status)
 - Any refusals from `self-merge.mjs`, with reason
@@ -117,4 +115,4 @@ After the sprint ends, the loop runs once on Monday at 9 AM and does only:
 4. Snapshot the scorecard to `docs/SCORECARD_<date>.md` on a PR
 5. Fix anything clearly broken (a PR, not a hand deploy)
 
-No new features. Add ideas to `docs/BACKLOG.md` without building them.
+No new features. Add ideas to `BACKLOG.md` without building them.

@@ -8,7 +8,7 @@ Keeps the lights on. Owns CI/CD, preview/prod parity, backups, monitoring, and c
 ## Responsibilities
 - CI pipeline: check → deploy-preview → smoke-test → deploy-prod
 - Preview D1 is `rankworld-preview`; prod D1 is `rankworld`; never cross the streams
-- Nightly D1 export to private storage (not yet wired — in backlog)
+- Nightly D1 export to private storage (Worker `rankworld-backup`; docs/DECISIONS.md, 2026-12-23)
 - Monthly restore drill per docs/RESTORE.md
 - Cost monitoring: D1, Workers, Pages — alert at $0.50/day
 - Rollback runbook: how to revert a bad deploy in < 5 min

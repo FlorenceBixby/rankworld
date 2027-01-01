@@ -8,8 +8,6 @@ Non-obvious choices, logged with rationale. Each entry: date · what · why.
 
 **Resolved (noted 2026-12-20):** CI has its own token and publishes rankworld.net from main. Nothing to do.
 
-**Status: needs Burke's action.**
-
 The `CLOUDFLARE_API_TOKEN` GitHub secret currently has `Workers + D1 + zone:read` but the
 Pages deploy step needs `Account.Cloudflare Pages:Edit`. Wrangler returns auth error 10000.
 Until this is fixed, prod deploys run locally (wrangler OAuth session) and CI skips the
