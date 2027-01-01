@@ -216,3 +216,16 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
 - **A scroll that a browser drops halfway,** as WebKit does now and then, is finished at once when 0.2 s have passed and the match isn't on screen.
 - **How:** `src/lib/tapguard.ts` follows where things are, because not every browser says when scrolling has ended.
 - **Rollback:** revert the PR.
+
+## 2027-01-01 — A key press on an entry out of view shows it first, and the next press picks
+
+- **What:** when Enter, Space or a screen reader's press lands on an entry that is out of view, the page brings its match on screen at once and says
+  "That match was off screen. Press again to pick." Focus stays on the entry, and the next press picks. A second press in the same instant counts as part
+  of the first, as after any move of the page. If the match has left the screen again, it is shown again. Taps and clicks with a pointer work as before.
+- **Why:** focus can be on an entry the visitor has scrolled away from. A pick should be of something they can see.
+- **In view** means that the middle of the entry is on screen with nothing over it. If a match was just brought and nothing brings it closer, as on
+  a very small screen, the next press picks.
+- **Short screens:** at a height of 310 px or less, such as a small window at 400% zoom, the bars at the top scroll along with the page, so a whole match
+  fits above the message.
+- **Left as it is:** with the page zoomed in by a trackpad pinch, what counts as in view is measured by the whole window, as before.
+- **Rollback:** revert the PR.

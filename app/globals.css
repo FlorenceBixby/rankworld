@@ -163,7 +163,14 @@ a, button, input, summary, label, [tabindex], .match-slot, [role="button"] { tou
 .notes > div > * { pointer-events: auto; }
 .note:not(:empty) { padding: 8px 14px; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 6px; box-shadow: 0 2px 12px rgb(0 0 0 / 0.12); }
 /* Brought on screen clear of the bars above and the messages below */
-.match { scroll-margin: 128px 0 144px; }
+.match { scroll-margin: 128px 0 min(144px, 100vh - 220px); }
+/* On a short screen, such as a small window zoomed in to 400%, the bars scroll along with the page: there is room
+   for a whole match above a message of two lines. */
+@media (max-height: 310px) {
+  .bar { position: static !important; }
+  .match { scroll-margin: 8px 0 min(72px, 100vh - 100px); }
+  .notes > div { bottom: 4px; gap: 4px; }
+}
 .first-hint { position: absolute; top: 6px; left: 32px; font-size: 13px; line-height: 18px; color: var(--text2); }
 
 .ask { margin: auto; padding: 20px; width: min(340px, calc(100% - 32px)); color: var(--text); background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; }
