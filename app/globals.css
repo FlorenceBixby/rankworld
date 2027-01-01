@@ -130,6 +130,9 @@ input::placeholder { color: var(--text3); }
 .category-chip:hover { color: var(--text); border-color: var(--accent); }
 .category-chip[aria-current="page"] { color: var(--text); background: var(--accent-dim); border-color: var(--accent); }
 
+.footer-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--text2); text-decoration: none; touch-action: manipulation; }
+.footer-link:hover { color: var(--text); text-decoration: underline; }
+
 /* Matchup slots: !important beats the inline colours; only pickable slots have role="button". */
 @media (hover: hover) {
   .match-slot[role="button"]:hover { border-color: var(--accent) !important; background: var(--accent-dim) !important; }

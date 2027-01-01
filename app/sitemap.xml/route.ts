@@ -11,6 +11,8 @@ export async function GET() {
   const urls: { loc: string; lastmod?: string }[] = [
     { loc: `${SITE_URL}/` },
     { loc: `${SITE_URL}/browse` },
+    { loc: `${SITE_URL}/privacy` },
+    { loc: `${SITE_URL}/terms` },
   ]
   try {
     const env = getRequestContext().env as unknown as Env

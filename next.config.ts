@@ -26,6 +26,14 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  // Plain files in public/, made by scripts/build-legal.mjs. Without this only /privacy.html opens.
+  async rewrites() {
+    return {
+      beforeFiles: ['privacy', 'terms'].map(page => ({ source: `/${page}`, destination: `/${page}.html` })),
+      afterFiles: [],
+      fallback: [],
+    }
+  },
   async headers() {
     return [
       {
