@@ -214,6 +214,28 @@ for (const { when, before, answer, gaps, limit, all } of [
   })
 }
 
+for (const arrives of [300, 600]) {
+  test(`what the crowd picked, ${arrives} ms after the result, makes the wait for a link there no longer`, async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+    await slowly(page, { answer: 100 })
+    await page.route(/crowd=1/, async r => { await new Promise(d => setTimeout(d, arrives)); await r.fallback() })
+    await open(page, '/b/5llvIfiKzIuu') // a shared bracket of 8
+    for (let n = 1; n <= 6; n++) {
+      await press(page, ...await spotOn(page, (await onScreen(page))[0], true), isMobile)
+      await counted(page, n, 8)
+      await look(page)
+    }
+    // The link comes under the finger together with the crowd's part.
+    const here = page.url(), at = await pickThenTap(page, `main:has([data-testid="crowd-panel"]) ${RESULT[0]}`, 850, 1000, isMobile)
+    expect(at, 'too slow to tell').toBeTruthy()
+    await expect(page.getByTestId('busy-msg')).toContainText('wasn’t opened')
+    expect(page.url()).toBe(here)
+    await page.waitForTimeout(480) // after the last tap, so not a repeat of that one
+    await press(page, ...at!, isMobile)
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 3000 }).toBe('/create')
+  })
+}
+
 test('a link of the result somewhere else than the last pick opens at once', async ({ page, request, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
   await slowly(page, { answer: 100 })

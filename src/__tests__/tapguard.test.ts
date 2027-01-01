@@ -152,6 +152,23 @@ describe('a scroll', () => {
       expect(told[0] - 100 - moves).toBeLessThan(230)
     }
   })
+  // On a shared bracket the crowd's results load a moment later and push the match of the last pick down.
+  it('is no longer followed once the result is there, so what moves the match then adds no time', () => {
+    let now = 100, x = 0
+    const frames: (() => void)[] = [], g = setup()
+    g.follow(() => `${x}`, () => now, next => frames.push(next))
+    const run = (to: number) => { while (now < to) { now += 10; frames.shift()?.() } }
+    run(300)
+    g.tap(100, 100, now)
+    run(400)
+    x = 50; g.moved(now, null, RESULT_LOOK_MS)
+    run(1000)
+    x = 200
+    run(400 + RESULT_LOOK_MS)
+    expect(g.tap(100, 100, now - 1, false)).toBe(false)
+    run(now + REPEAT_MS)
+    expect(g.tap(100, 100, now, false)).toBe(true)
+  })
   it('is followed for a while, not for ever', () => {
     const s = scroll(400), t = scroll(60_000)
     s.run(3000); t.run(3000)

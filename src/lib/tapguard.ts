@@ -33,10 +33,12 @@ export function tapGuard() {
     (still >= before.at || before.held) && (at - before.at < REPEAT_MS || at < still + look)
 
   return {
-    /** The page has just moved itself. `focused` is what it gave focus to, if it did, and `look` how long a visitor needs to see what came. */
-    moved(now: number, focused: unknown = null, look = LOOK_MS) {
+    /** The page has just moved itself. `focused` is what it gave focus to, if it did, and `needs` how long a visitor needs to see what came. */
+    moved(now: number, focused: unknown = null, needs = LOOK_MS) {
       focus = focused
-      toSee = look
+      toSee = needs
+      // With the result there is no next match to follow, and what pushes the last one down later is no news.
+      if (needs === RESULT_LOOK_MS) look = () => {}
       still = now
     },
     /** Follows a scroll by where something is, as not every browser says when one has ended, and then calls `ended`. */
