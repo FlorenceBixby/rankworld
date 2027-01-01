@@ -1,0 +1,92 @@
+name: Browser tests
+
+# Plays the built site in real browsers (e2e/) on every pull request. It has no secrets and deploys nothing.
+# No path filter: a check that has to pass must report on every pull request.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to a pull request stops the run for the push before it.
+concurrency:
+  group: browser-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parts:
+    name: Browser tests (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # Together these are all the tests, each once: src/__tests__/browser-tests.test.ts checks it.
+      matrix:
+        include:
+          - part: phone
+            browser: chromium
+            tests: play.e2e.ts steady.e2e.ts --project="phone" --project="phone, steady"
+          - part: desktop
+            browser: chromium
+            tests: play.e2e.ts steady.e2e.ts --project="desktop" --project="desktop, steady"
+          - part: phone, repeated presses
+            browser: chromium
+            tests: twice.e2e.ts --project="phone, steady" -g "every tap|Enter pressed"
+          - part: phone, other double taps
+            browser: chromium
+            tests: twice.e2e.ts --project="phone, steady" --grep-invert "every tap|Enter pressed"
+          - part: desktop, repeated presses
+            browser: chromium
+            tests: twice.e2e.ts --project="desktop, steady" -g "every tap|Enter pressed"
+          - part: desktop, other double taps
+            browser: chromium
+            tests: twice.e2e.ts --project="desktop, steady" --grep-invert "every tap|Enter pressed"
+          - part: WebKit, repeated presses
+            browser: webkit
+            tests: twice.e2e.ts --project="phone, WebKit" -g "every tap|Enter pressed"
+          - part: WebKit, other double taps
+            browser: webkit
+            tests: twice.e2e.ts --project="phone, WebKit" --grep-invert "every tap|Enter pressed"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run pages:build:preview
+      - run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
+      - run: npx playwright test -c e2e ${{ matrix.tests }}
+      - name: Keep the report and traces
+        # Also when the time limit stopped the tests.
+        if: ${{ !success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.part }} (attempt ${{ github.run_attempt }})
+          path: |
+            .playwright-report/
+            .playwright-tmp/
+          # Both names start with a dot, which is left out otherwise.
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 5
+
+  # The one check to require. GitHub lets a skipped check through, so this always runs, and only "success" passes:
+  # a part that failed, was stopped or never ran fails it.
+  all:
+    name: Browser tests
+    if: always()
+    needs: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        run: |
+          echo "All parts together: $RESULT"
+          [ "$RESULT" = "success" ]
+        env:
+          RESULT: ${{ needs.parts.result }}

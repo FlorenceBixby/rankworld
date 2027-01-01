@@ -413,7 +413,7 @@ test('a screen reader’s press on an entry scrolled out of view shows it first'
   await entry.dispatchEvent('click')
   await expect(entry).toBeInViewport()
   await expect(page.getByTestId('busy-msg')).toContainText('off screen')
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(500) // look() doesn't see a click without a pointer, and sooner the next one is a repeat
   expect(picks.sent).toEqual([])
   await look(page)
   await entry.dispatchEvent('click')

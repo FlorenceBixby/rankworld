@@ -229,3 +229,13 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
   fits above the message.
 - **Left as it is:** with the page zoomed in by a trackpad pinch, what counts as in view is measured by the whole window, as before.
 - **Rollback:** revert the PR.
+
+## 2027-01-01 — The browser tests run on GitHub for every pull request
+
+- **What:** `.github/workflows/browser-tests.yml` runs all of `e2e/` in eight parts side by side, each with its own build, database and one
+  browser. One last check, **Browser tests**, passes only when every part did. It isn't required for a merge yet: first it has to prove steady.
+- **Why parts:** one after another the tests take too long to wait for, and two browsers on one machine would disturb the tests that time taps.
+- **No second tries:** a test that fails fails the run, so an unsteady test is seen instead of hidden.
+- **Nothing left out:** `src/__tests__/browser-tests.test.ts` compares the parts with the full list of tests.
+- **After a failure** the report and traces are kept for five days. The run has no secrets.
+- **Rollback:** delete the workflow and that test. Once the check is required, take it off the required checks first, or nothing can be merged.
