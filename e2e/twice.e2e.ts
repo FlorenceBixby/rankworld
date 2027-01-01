@@ -215,8 +215,12 @@ for (const { when, before, answer, gaps, limit, all } of [
 }
 
 for (const arrives of [300, 600]) {
-  test(`what the crowd picked, ${arrives} ms after the result, makes the wait for a link there no longer`, async ({ page, isMobile }) => {
+  test(`what the crowd picked, ${arrives} ms after the result, makes the wait for a link there no longer`, async ({ page, request, baseURL, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+    // On a shared bracket the cookie says whose picks they are. The site marks it Secure and this copy has no https, so WebKit on
+    // Linux refuses it and each pick would be a new visitor's. So this visitor arrives with a visit, in a cookie without that mark.
+    const visit = /rw_session=([^;]+)/.exec((await request.get('/api/session')).headers()['set-cookie'])![1]
+    await page.context().addCookies([{ name: 'rw_session', value: visit, url: baseURL }])
     await slowly(page, { answer: 100 })
     await page.route(/crowd=1/, async r => { await new Promise(d => setTimeout(d, arrives)); await r.fallback() })
     await open(page, '/b/5llvIfiKzIuu') // a shared bracket of 8
