@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOOK_MS, REPEAT_MS, STILL_MS, tapGuard } from '@/lib/tapguard'
+import { LOOK_MS, REPEAT_MS, RESULT_LOOK_MS, STILL_MS, tapGuard } from '@/lib/tapguard'
 
 const setup = () => {
   const g = tapGuard()
@@ -52,6 +52,20 @@ describe('a tap after the page has moved itself', () => {
       k.stopsKey({}, 0); k.moved(moved, here)
       expect([g.tap(110, 90, at), !k.stopsKey(here, at)], `moved at ${moved}, pressed at ${at}`).toEqual([counts, counts])
     }
+  })
+  // The last pick, answered after 100 ms, brings the result with its links under the finger.
+  it('on the result needs longer on the same spot, and only there, and only until the next move', () => {
+    const second = (at: number, x = 100) => { const g = setup(); g.tap(100, 100, 0); g.moved(100, null, RESULT_LOOK_MS); return g.tap(x, 100, at, false) }
+    expect([503, 700, 99 + RESULT_LOOK_MS, 100 + RESULT_LOOK_MS].map(at => second(at))).toEqual([false, false, false, true])
+    expect(second(200, 300)).toBe(true)
+    const g = setup()
+    g.tap(100, 100, 0); g.moved(100, null, RESULT_LOOK_MS); g.moved(200)
+    expect(g.tap(100, 100, 503)).toBe(true)
+  })
+  it('on the result takes a key no longer than anywhere else', () => {
+    const g = tapGuard(), share = {}
+    g.stopsKey({}, 0); g.moved(100, share, RESULT_LOOK_MS)
+    expect(g.stopsKey(share, REPEAT_MS)).toBe(false)
   })
   it('on another spot counts as soon as the page stands still', () => {
     const g = setup()
