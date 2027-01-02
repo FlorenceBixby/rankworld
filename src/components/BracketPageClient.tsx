@@ -7,7 +7,7 @@ import { bracketProgress } from '@/lib/bracket'
 import { sendPick, type PickInput } from '@/lib/pickflow'
 import { championShareText, shareLink } from '@/lib/share'
 import {
-  announce, endSave, fetchLatest, focusPanel, focusWasLost, forgot, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
+  announce, endSave, fetchLatest, focusPanel, focusWasLost, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
   noAnswer, oneAtATime, pickedIn, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
 import { RESULT_LOOK_MS, tapGuard } from '@/lib/tapguard'
@@ -142,6 +142,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     setNewChampion(null)
     setCanRetry(false)
     lastPick.current = pick
+    // As it is now, not when the answer comes: by then another save's answer can have put picks on screen.
+    const hadPicks = bracketProgress(latestOf(initialBracket)).done > 0
     try {
       const number = startSave(initialBracket)
       const out = await sendPick({
@@ -155,13 +157,13 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
       if (out.kind === 'saved') {
         verifiedRef.current = true
         setVerified(true)
-        // On a shared bracket only the cookie says whose picks they are. Without it each pick is a new visitor's.
-        const lost = crowdStats && !!out.bracket && forgot(latestOf(initialBracket), out.bracket)
         if (out.bracket && keepSaved(initialBracket, out.bracket, number)) {
           justDecided.current = !!out.bracket.champion
           setBracket(out.bracket)
         }
-        setVoteMsg(lost ? FORGOT : null)
+        // Where each visitor has their own copy, only the cookie says whose picks they are. A new visitor can't have
+        // had picks on screen, so then the cookie is gone and those picks with it.
+        setVoteMsg(crowdStats && out.newVisitor && hadPicks ? FORGOT : null)
         return true
       }
       if (out.unanswered) noAnswer(initialBracket)
