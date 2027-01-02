@@ -83,7 +83,7 @@ for (const by of ['tap', 'key'] as const) {
     test.setTimeout(200_000)
     await page.emulateMedia({ reducedMotion: by === 'key' ? 'reduce' : 'no-preference' })
     if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
-    const ms = { answer: 0 }, sent = await slowly(page, ms)
+    const ms = { answer: 0 }, sent = await slowly(page, ms), onNew = { seen: 0, unseen: 0 }
     for (const answer of [100, 400]) for (const gap of [500, 700]) {
       ms.answer = answer
       sent.length = 0
@@ -101,13 +101,23 @@ for (const by of ['tap', 'key'] as const) {
         await look(page)
         const [first, second] = await presses(page), where = `answer ${answer} ms, ${gap} ms apart, pick ${meant.length}: ${JSON.stringify(second)}`
         const seen = second.gap >= 475 && second.since >= 300, unseen = second.gap < 475 || second.since < 230
-        // Between the two it may do either.
-        // Another entry, or the same one in its next match.
-        if (second.on && (second.on !== entry || second.match !== first.match) && (seen || (!unseen && sent.length > meant.length))) meant.push(second.on)
+        // Only in another match is it a new pick, also when that has the same entry. If the answer comes later than the second press,
+        // that one is still in the first match, on the pick being saved, and nothing more may be sent.
+        if (second.on && second.match !== first.match) {
+          if (seen) onNew.seen++
+          if (unseen) onNew.unseen++
+          // Between the two it may do either.
+          if (seen || (!unseen && sent.length > meant.length)) meant.push(second.on)
+        }
         expect(sent, where).toEqual(meant)
         await counted(page, meant.length, 8)
         await look(page)
       }
+    }
+    // If every answer came late, nothing above was about a new match. Only keys are sure to meet one: where it comes for a tap depends on the screen.
+    if (by === 'key') {
+      expect(onNew.seen, 'second presses on a new match that could be seen').toBeGreaterThan(0)
+      expect(onNew.unseen, 'second presses on a new match that couldn’t be seen yet').toBeGreaterThan(0)
     }
   })
 
@@ -158,10 +168,10 @@ async function pickAndBring(page: Page, what: string, below: number, touch: bool
 /**
  * Picks, and taps the same spot again `gap` ms after that, when `what` has come there. Where a link really comes to stand depends on the
  * fonts and the size of the screen; this way it is under the finger on every computer. Says where the finger is, or nothing if this
- * computer was later than `limit`: then the second tap may count.
+ * computer was later than `limit`: then the second tap may count. Both are counted from the pick, or from `since` if that is given.
  */
-async function pickThenTap(page: Page, what: string, gap: number, limit: number, touch: boolean) {
-  const { at, start } = await pickAndBring(page, what, 0, touch)
+async function pickThenTap(page: Page, what: string, gap: number, limit: number, touch: boolean, since?: Promise<number>) {
+  const { at, start: picked } = await pickAndBring(page, what, 0, touch), start = await since ?? picked
   await page.waitForTimeout(Math.max(0, start + gap - Date.now()))
   await press(page, ...at, touch)
   const took = Date.now() - start
@@ -204,7 +214,8 @@ for (const { when, before, answer, gaps, limit, all } of [
       await counted(page, before + 1, 8)
       // Someone who has seen it and means it.
       await look(page)
-      await page.waitForTimeout(500)
+      // look() waits until 480 ms after the tap before. The result may have come just before that one, and needs a whole second.
+      await page.waitForTimeout(700)
       await press(page, ...at, isMobile)
       const href = /href="(.+)"/.exec(what)?.[1]
       if (href) await expect.poll(() => new URL(page.url()).pathname, what).toBe(href)
@@ -217,25 +228,33 @@ for (const { when, before, answer, gaps, limit, all } of [
 for (const arrives of [300, 600]) {
   test(`what the crowd picked, ${arrives} ms after the result, makes the wait for a link there no longer`, async ({ page, request, baseURL, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
-    // On a shared bracket the cookie says whose picks they are. The site marks it Secure and this copy has no https, so WebKit on
-    // Linux refuses it and each pick would be a new visitor's. So this visitor arrives with a visit, in a cookie without that mark.
-    const visit = /rw_session=([^;]+)/.exec((await request.get('/api/session')).headers()['set-cookie'])![1]
-    await page.context().addCookies([{ name: 'rw_session', value: visit, url: baseURL }])
     await slowly(page, { answer: 100 })
     await page.route(/crowd=1/, async r => { await new Promise(d => setTimeout(d, arrives)); await r.fallback() })
-    await open(page, '/b/5llvIfiKzIuu') // a shared bracket of 8
-    for (let n = 1; n <= 6; n++) {
-      await press(page, ...await spotOn(page, (await onScreen(page))[0], true), isMobile)
-      await counted(page, n, 8)
-      await look(page)
+    let here = '', at: Awaited<ReturnType<typeof pickThenTap>>
+    // A try in which the crowd's part came too late shows nothing, so then another visitor plays. More than two of them fail the flow.
+    for (let late = 0; !at; late++) {
+      expect(late, 'too slow to tell').toBeLessThanOrEqual(2)
+      // On a shared bracket the cookie says whose picks they are. The site marks it Secure and this copy has no https, so WebKit on
+      // Linux refuses it and each pick would be a new visitor's. So this visitor arrives with a visit, in a cookie without that mark.
+      const visit = /rw_session=([^;]+)/.exec((await request.get('/api/session', { headers: { Cookie: '' } })).headers()['set-cookie'])![1]
+      await page.context().clearCookies()
+      await page.context().addCookies([{ name: 'rw_session', value: visit, url: baseURL }])
+      await open(page, '/b/5llvIfiKzIuu') // a shared bracket of 8
+      for (let n = 1; n <= 6; n++) {
+        await press(page, ...await spotOn(page, (await onScreen(page))[0], true), isMobile)
+        await counted(page, n, 8)
+        await look(page)
+      }
+      here = page.url()
+      // The link comes under the finger together with the crowd's part. The time is counted from the result, as the page does: the
+      // answer to the last pick may be late.
+      const result = page.waitForFunction(() => document.querySelector('[data-testid="champion-panel"]') && Date.now()).then(r => r.jsonValue() as Promise<number>)
+      at = await pickThenTap(page, `main:has([data-testid="crowd-panel"]) ${RESULT[0]}`, 720, 900, isMobile, result)
     }
-    // The link comes under the finger together with the crowd's part.
-    const here = page.url(), at = await pickThenTap(page, `main:has([data-testid="crowd-panel"]) ${RESULT[0]}`, 850, 1000, isMobile)
-    expect(at, 'too slow to tell').toBeTruthy()
     await expect(page.getByTestId('busy-msg')).toContainText('wasn’t opened')
     expect(page.url()).toBe(here)
     await page.waitForTimeout(480) // after the last tap, so not a repeat of that one
-    await press(page, ...at!, isMobile)
+    await press(page, ...at, isMobile)
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 3000 }).toBe('/create')
   })
 }

@@ -397,7 +397,7 @@ for (const [width, height] of SIZES) for (const motion of ['reduce', 'no-prefere
     picks.fail = false
     await tryAgain()
     await expect(retry).toHaveCount(0)
-    await expect(entry).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Pick Item 1(, saving)?$/ })).toHaveCount(0) // saved, not just being saved
     await page.waitForTimeout(800)
     expect(await scrolledTo(page)).toEqual(away)
   })
@@ -413,7 +413,7 @@ test('a screen reader’s press on an entry scrolled out of view shows it first'
   await entry.dispatchEvent('click')
   await expect(entry).toBeInViewport()
   await expect(page.getByTestId('busy-msg')).toContainText('off screen')
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(500) // look() doesn't see a click without a pointer, and sooner the next one is a repeat
   expect(picks.sent).toEqual([])
   await look(page)
   await entry.dispatchEvent('click')

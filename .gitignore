@@ -13,6 +13,7 @@ tsconfig.tsbuildinfo
 **/prerender-manifest.json
 **/_worker.js/
 .playwright-tmp/
+.playwright-report/
 
 # Fonts for the share picture Worker, made by workers/og/build-fonts.mjs
 workers/og/assets/
