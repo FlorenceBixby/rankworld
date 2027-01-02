@@ -166,6 +166,157 @@ test('picks on a featured bracket stay with the visitor who made them', async ({
   await other.close()
 })
 
+const LOST = 'Your earlier picks weren’t kept. If this browser blocks cookies, allow them for this site and pick again.'
+const said = (page: Page) => page.getByTestId('vote-msg')
+
+/** From here on the browser keeps no cookies. `change` can alter what the site answers to a pick. */
+async function keepNoCookies(page: Page, change = (answer: object) => answer) {
+  await page.context().clearCookies()
+  await page.route('**/api/brackets/*', async (route, request) => {
+    if (request.method() !== 'PUT') return route.fallback()
+    const response = await route.fetch({ maxRedirects: 0 })
+    await page.context().clearCookies() // fetching it has kept them
+    const { 'set-cookie': _, ...headers } = response.headers()
+    await route.fulfill({ response, headers, json: change(await response.json() as object) })
+  })
+}
+
+test('a browser that keeps no cookies is told at every pick after the first that the earlier ones weren’t kept', async ({ page, context }) => {
+  await keepNoCookies(page)
+  await open(page, `/b/${MOVIES}`)
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 6)
+  await turns(page)
+  await expect(said(page)).toHaveText('')
+  for (const [item, over, before] of [
+    ['Toy Story (1995)', 'Snow White (1937)', 'Up (2009)'],
+    ['Finding Nemo (2003)', 'The Lion King (1994)', 'Snow White (1937)'],
+    ['WALL-E (2008)', 'Up (2009)', 'The Lion King (1994)'],
+  ]) {
+    await pick(page, item, over, 6)
+    await expect(slot(page, before)).toBeVisible() // open again: the pick before is gone
+    await expect(said(page)).toHaveText(LOST)
+  }
+  expect(await context.cookies()).toEqual([])
+})
+
+test('cookies cleared with the page open: said once, and not again once they are kept', async ({ page, context }) => {
+  await open(page, `/b/${MOVIES}`)
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 6)
+  await expect(said(page)).toHaveText('')
+  await context.clearCookies()
+  await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6)
+  await expect(said(page)).toHaveText(LOST)
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 4)
+  await expect(said(page)).toHaveText('')
+})
+
+test('an answer that doesn’t say whether the visitor is new, as from another version of the site, brings no message', async ({ page }) => {
+  await keepNoCookies(page, answer => ({ ...answer, newVisitor: undefined }))
+  await open(page, `/b/${MOVIES}`)
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 6)
+  await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6)
+  await turns(page)
+  await expect(said(page)).toHaveText('')
+})
+
+test('on a bracket that everyone fills in together, a browser that keeps no cookies loses nothing and isn’t told so', async ({ page, request }) => {
+  const { shareToken } = await create(request, 'Snacks for all')
+  await keepNoCookies(page)
+  await open(page, `/b/${shareToken}`)
+  await pick(page, 'Popcorn', 'Pretzels', 6)
+  await pick(page, 'Peanuts', 'Crackers', 4)
+  await turns(page)
+  await expect(said(page)).toHaveText('')
+})
+
+test('a pick changed in another tab, which opens a later match again, isn’t taken for lost picks', async ({ page, context }) => {
+  await open(page, `/b/${MOVIES}`)
+  await pick(page, 'WALL-E (2008)', 'Up (2009)', 6)
+  const tab = await context.newPage()
+  await open(tab, `/b/${MOVIES}`)
+  await expect(slots(tab)).toHaveCount(6)
+  await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 4)
+  await pick(page, 'Finding Nemo (2003)', 'The Lion King (1994)', 4)
+  await pick(page, 'Toy Story (1995)', 'Finding Nemo (2003)', 2)
+  // The other tab still shows the first match open.
+  await pick(tab, 'Snow White (1937)', 'Toy Story (1995)', 4)
+  await pick(page, 'Spirited Away (2001)', 'Spider-Man: Into the Spider-Verse (2018)', 4)
+  await expect(slot(page, 'Snow White (1937)')).toBeVisible() // the semifinal is open again
+  await turns(page)
+  for (const p of [page, tab]) await expect(said(p)).toHaveText('')
+})
+
+test('two tabs that make a visitor’s very first pick at the same moment bring no message, then or later', async ({ page, context, playwright }) => {
+  const tab = await context.newPage()
+  let waiting = 2, bothThere = () => {}
+  const both = new Promise<void>(done => { bothThere = done })
+  for (const p of [page, tab]) {
+    await open(p, `/b/${MOVIES}`)
+    await p.route('**/api/brackets/*', async (route, request) => {
+      if (request.method() !== 'PUT') return route.fallback()
+      // Each pick leaves before the other's answer is back, so neither has a cookie.
+      const apart = await playwright.request.newContext()
+      const response = await apart.fetch(request, { maxRedirects: 0 })
+      expect(await response.json()).toMatchObject({ newVisitor: true })
+      if (!--waiting) bothThere()
+      await both
+      await route.fulfill({ response })
+      await apart.dispose()
+    }, { times: 1 })
+  }
+  await slot(page, 'WALL-E (2008)').click()
+  await slot(tab, 'Toy Story (1995)').click()
+  await expect(slot(page, 'Up (2009)')).toHaveCount(0)
+  await expect(slot(tab, 'Snow White (1937)')).toHaveCount(0)
+  for (const p of [page, tab]) { await turns(p); await expect(said(p)).toHaveText('') }
+  for (const [p, item, over] of [[page, 'Finding Nemo (2003)', 'The Lion King (1994)'], [tab, 'Spirited Away (2001)', 'Spider-Man: Into the Spider-Verse (2018)']] as const) {
+    await look(p)
+    await slot(p, item).click()
+    await expect(slot(p, over)).toHaveCount(0)
+    await turns(p)
+    await expect(said(p)).toHaveText('')
+  }
+})
+
+for (const visit of ['a new visitor', 'a known visitor']) {
+  test(`picks whose answers overtake each other after Back and Forward bring no message, for ${visit}`, async ({ page }) => {
+    await open(page, '/browse')
+    await page.getByRole('link', { name: /Best Animated Movies/ }).click()
+    await expect(slots(page)).toHaveCount(8)
+    if (visit === 'a known visitor') await pick(page, 'Toy Story (1995)', 'Snow White (1937)', 6)
+    const before = await slots(page).count()
+
+    // The first pick is slow to reach the site. The second gets there before it, but its answer comes last.
+    let started = () => {}, go = () => {}
+    const onItsWay = new Promise<void>(done => { started = done }), free = new Promise<void>(done => { go = done })
+    await page.route('**/api/brackets/*', async (route, request) => {
+      if (request.method() !== 'PUT') return route.fallback()
+      started()
+      await free
+      await route.continue()
+    }, { times: 1 })
+    await look(page)
+    await slot(page, 'Up (2009)').click()
+    await onItsWay
+    await page.goBack()
+    await expect(page).toHaveURL(/\/browse$/)
+    await page.goForward()
+    await expect(slots(page)).toHaveCount(before)
+    const second = await holdNext(page, 'PUT')
+    await look(page)
+    await slot(page, 'Finding Nemo (2003)').click()
+    await second.atSite
+    go()
+    await expect(slot(page, 'WALL-E (2008)')).toHaveCount(0) // the first pick's answer is on screen
+    // Once both have their answer and any message is set, the page reads the bracket again.
+    const readAgain = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith(`/api/brackets/${MOVIES}`))
+    await second.letGo()
+    await readAgain
+    await turns(page)
+    await expect(said(page)).toHaveText('')
+  })
+}
+
 test('a visit that has ended still shows its picks', async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: 'rw_session', value: 'a-visit-that-has-ended', url: baseURL }]) // from seed.sql
   await open(page, '/browse')

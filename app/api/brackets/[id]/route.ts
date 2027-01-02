@@ -156,5 +156,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     headers.append('Set-Cookie', await verifiedCookie(env.TURNSTILE_SECRET_KEY, token, now))
   }
 
-  return new Response(JSON.stringify({ ok: true, bracket: updated }), { headers })
+  // newVisitor: whether this request came without a live visit, so the page can tell when earlier picks were left behind.
+  return new Response(JSON.stringify({ ok: true, bracket: updated, newVisitor: !session }), { headers })
 }

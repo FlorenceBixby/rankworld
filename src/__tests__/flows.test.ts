@@ -433,7 +433,9 @@ describe('odd and repeated picks', () => {
     const once = await who.pick(FEATURED, 'left', 0, 0, top)
     const twice = await who.pick(FEATURED, 'left', 0, 0, top)
     expect(twice.status).toBe(200)
-    expect(twice.body).toEqual(once.body)
+    // The first pick starts the visit, so only the second comes from a visitor the site knows.
+    expect(once.body).toHaveProperty('newVisitor', true)
+    expect(twice.body).toEqual({ ...once.body, newVisitor: false })
     expect(await who.open(FEATURED)).toEqual(once.body.bracket)
     expect(saved('votes')).toBe(1)
   })

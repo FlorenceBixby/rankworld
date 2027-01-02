@@ -248,3 +248,17 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
   second tap 0.5 to 0.7 s after the last pick landed on "Make your own" and left the page. It loses the result, not just one match.
 - **The links at the top and the foot** now follow the rule for repeated taps too: between matches as entries do, after the last pick for that second.
 - **Rollback:** revert the PR.
+
+## 2027-01-01 — A browser that keeps no cookies is told that its earlier picks weren't kept
+
+- **What:** on a public bracket, if the site didn't know who made a pick and there were already picks on screen when it was made, the page says
+  "Your earlier picks weren't kept. If this browser blocks cookies, allow them for this site and pick again." Burke approved the wording on 2027-01-01.
+- **Why:** on a public bracket only the visitor cookie says whose picks they are. Without it each pick belongs to a new visitor, and the earlier ones
+  left the page without a word.
+- **How:** the answer to a pick has a new field, `newVisitor`. The page doesn't guess from picks missing in the answer: another tab, or answers
+  that overtake each other, make picks go missing for visitors whose cookies work. An answer without the field shows no message.
+- **When cookies do work** the message comes only if the visit has expired (after 90 days) or the cookies were cleared while the page was open. The next
+  pick then starts a new visit and the earlier picks really are lost, so the message is right.
+- **Not said:** if two tabs each make a visitor's very first pick at the same moment, one of the two picks is lost, as before, and no message comes.
+- **Nothing else changes:** the pick just made is saved as before. Brackets that visitors made, where everyone fills in the same copy, never show it.
+- **Rollback:** revert the PR.

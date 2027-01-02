@@ -17,6 +17,12 @@ describe('sendPick', () => {
     expect(takeToken).toHaveBeenCalledTimes(1)
     expect(JSON.parse((fetchFn.mock.calls[1] as unknown as [string, RequestInit])[1].body as string).turnstileToken).toBeUndefined()
   })
+  it('passes on that the site did not know the visitor, only when the answer says so', async () => {
+    const said = async (extra: object) => await sendPick({ url: '/x', pick, verified: true, takeToken: async () => 't', freshToken: async () => 'n', fetchFn: async () => ok(extra) })
+    expect(await said({ newVisitor: true })).toMatchObject({ kind: 'saved', newVisitor: true })
+    expect(await said({ newVisitor: false })).toMatchObject({ kind: 'saved', newVisitor: false })
+    expect(await said({})).toMatchObject({ kind: 'saved', bracket: { id: 'b' }, newVisitor: false }) // another version of the site
+  })
   it('three picks in a row use one verification', async () => {
     const fetchFn = vi.fn(async () => ok())
     const takeToken = vi.fn(async () => 'tok')

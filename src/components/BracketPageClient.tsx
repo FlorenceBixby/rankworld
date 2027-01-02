@@ -25,6 +25,7 @@ interface Props {
 }
 
 const UNSEEN = 'That match was off screen. Press again to pick.'
+const FORGOT = 'Your earlier picks weren’t kept. If this browser blocks cookies, allow them for this site and pick again.'
 const isPress = (key: string) => key === 'Enter' || key === ' '
 /** When something was pressed, which can be a while before the page hears of it. */
 const madeAt = (e: Event) => Math.min(e.timeStamp || Infinity, performance.now())
@@ -141,6 +142,8 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     setNewChampion(null)
     setCanRetry(false)
     lastPick.current = pick
+    // As it is now, not when the answer comes: by then another save's answer can have put picks on screen.
+    const hadPicks = bracketProgress(latestOf(initialBracket)).done > 0
     try {
       const number = startSave(initialBracket)
       const out = await sendPick({
@@ -158,7 +161,9 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
           justDecided.current = !!out.bracket.champion
           setBracket(out.bracket)
         }
-        setVoteMsg(null)
+        // Where each visitor has their own copy, only the cookie says whose picks they are. A new visitor can't have
+        // had picks on screen, so then the cookie is gone and those picks with it.
+        setVoteMsg(crowdStats && out.newVisitor && hadPicks ? FORGOT : null)
         return true
       }
       if (out.unanswered) noAnswer(initialBracket)
@@ -171,7 +176,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     } finally {
       endSave(initialBracket)
     }
-  }, [bracketId, waitForToken, initialBracket])
+  }, [bracketId, waitForToken, initialBracket, crowdStats])
 
   const handlePick = useCallback((side: PickInput['side'], round: number, matchIdx: number, winner: Team) => {
     const pick: PickInput = { side, round, matchIdx, winner }

@@ -130,6 +130,21 @@ describe('pick route: verification cookie', () => {
   })
 })
 
+describe('pick route: says whether it knew the visitor, and nothing else about them', () => {
+  const answer = async (known: boolean, cookie?: string) => {
+    h.env.DB = fakeDb(known)
+    h.verify.mockResolvedValue(true)
+    const r = await call({ token: 'tok', cookie })
+    expect(r.status).toBe(200)
+    const body = await r.json() as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['bracket', 'newVisitor', 'ok'])
+    return body.newVisitor
+  }
+  it('a known visitor is not new', async () => expect(await answer(true, 'rw_session=sess-1')).toBe(false))
+  it('a visitor without a cookie is', async () => expect(await answer(false)).toBe(true))
+  it('so is one whose visit has expired', async () => expect(await answer(false, 'rw_session=sess-1')).toBe(true))
+})
+
 describe('pick route: rate limits still apply to verified visitors', () => {
   it('the 121st pick from one visitor in a minute is a 429 even with a valid cookie', async () => {
     const v = await signVerification(SECRET, 'sess-1', now())

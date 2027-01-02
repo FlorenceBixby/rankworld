@@ -3,7 +3,8 @@ import type { BracketData, Team } from '@/lib/types'
 export interface PickInput { side: 'left' | 'right' | 'finals'; round: number; matchIdx: number; winner: Team }
 
 export type PickOutcome =
-  | { kind: 'saved'; bracket: BracketData | undefined; verified: true }
+  /** newVisitor: the site says it didn't know who made this pick. False too when the answer doesn't say. */
+  | { kind: 'saved'; bracket: BracketData | undefined; verified: true; newVisitor: boolean }
   | { kind: 'failed'; message: string; retryable: true; widget?: boolean; tokenSpent: boolean; unanswered?: true }
 
 const NOT_SAVED = 'That pick didn’t save. Try again.'
@@ -44,8 +45,8 @@ export async function sendPick(opts: {
       return { kind: 'failed', message: 'That pick didn’t save. Check your connection and try again.', retryable: true, tokenSpent: spent(), unanswered: true }
     }
     if (res.ok) {
-      const data = await res.json().catch(() => ({})) as { bracket?: BracketData }
-      return { kind: 'saved', bracket: data.bracket, verified: true }
+      const data = await res.json().catch(() => ({})) as { bracket?: BracketData; newVisitor?: boolean }
+      return { kind: 'saved', bracket: data.bracket, verified: true, newVisitor: data.newVisitor === true }
     }
     if (res.status === 429) {
       const wait = Math.min(60, Math.max(1, Number(res.headers.get('Retry-After')) || 10))
