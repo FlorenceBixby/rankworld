@@ -233,12 +233,12 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
 ## 2027-01-01 — The browser tests run on GitHub for every pull request
 
 - **What:** `.github/workflows/browser-tests.yml` runs all of `e2e/` in eight parts side by side, each with its own build, database and one
-  browser. One last check, **Browser tests**, passes only when every part did. It isn't required for a merge yet: first it has to prove steady.
+  browser. One last check, **Browser tests**, passes only when every part did. It wasn't required for a merge at first; since 2027-01-02 it is (see below).
 - **Why parts:** one after another the tests take too long to wait for, and two browsers on one machine would disturb the tests that time taps.
 - **No second tries:** a test that fails fails the run, so an unsteady test is seen instead of hidden.
 - **Nothing left out:** `src/__tests__/browser-tests.test.ts` compares the parts with the full list of tests.
 - **After a failure** the report and traces are kept for five days. The run has no secrets.
-- **Rollback:** delete the workflow and that test. Once the check is required, take it off the required checks first, or nothing can be merged.
+- **Rollback:** delete the workflow and that test. The check is required now, so follow the rollback of 2027-01-02 below first, or nothing can be merged.
 
 ## 2027-01-01 — A second tap on the last pick leaves the visitor on their result
 
@@ -259,6 +259,21 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
   that overtake each other, make picks go missing for visitors whose cookies work. An answer without the field shows no message.
 - **When cookies do work** the message comes only if the visit has expired (after 90 days) or the cookies were cleared while the page was open. The next
   pick then starts a new visit and the earlier picks really are lost, so the message is right.
-- **Not said:** if two tabs each make a visitor's very first pick at the same moment, one of the two picks is lost, as before, and no message comes.
+- **Not said,** in three rare cases where picks are lost as before and no message comes:
+  - Two tabs each make a visitor's very first pick at the same moment: one of the two picks is lost.
+  - The cookies were cleared, or the visit expired, with the page open, and a new visit began in another tab before the next pick here. The site
+    knows that new visitor, so it can't tell that the picks on this page were another's.
+  - In a browser that keeps no cookies, the answer to the first pick got lost and the visitor presses Try again. That saves the pick, but after an
+    answer that got lost the page also reads the bracket once more. That read finds no visitor, and the page is empty.
 - **Nothing else changes:** the pick just made is saved as before. Brackets that visitors made, where everyone fills in the same copy, never show it.
 - **Rollback:** revert the PR.
+
+## 2027-01-02 — The browser tests are required for a merge
+
+- **What:** a pull request can be merged only when the check **Browser tests** has passed on its newest commit. Burke decided this on 2027-01-01.
+  The merge guard (`scripts/self-merge.mjs`) refuses while it is missing, still running, failed or skipped. GitHub's own rules for `main` ask for it
+  too, set once this was merged. Only the check for all parts together is required, so the parts can change without touching those rules.
+- **A rare false alarm is gone first:** the tests that time a second press note once a frame when the page last changed. If an answer came in the
+  same frame as the press, they took the new match for one that had been on screen for a while. Now they also look at the moment of the press.
+- **Rollback:** take **Browser tests** off GitHub's required checks for `main` first, then revert the PR. The other way round, the revert itself
+  has to wait for the check.

@@ -40,8 +40,8 @@ npx playwright test -c e2e
 ```
 
 GitHub runs all the browser tests on every pull request, in eight parts side by side (`.github/workflows/browser-tests.yml`);
-the check named **Browser tests** passes only when every part does. To run one part here, build first and add that part's
-`tests:` line from the workflow, such as `npx playwright test -c e2e twice.e2e.ts --project="phone, steady" -g "every tap|Enter pressed"`.
+the check named **Browser tests** passes only when every part does, and a pull request can't be merged without it.
+To run one part here, build first and add that part's `tests:` line from the workflow, such as `npx playwright test -c e2e twice.e2e.ts --project="phone, steady" -g "every tap|Enter pressed"`.
 A new test file or project has to go into a part: `npm test` fails until it does.
 
 Most browser tests use a local copy of the built site. The two that press **Create bracket** can't: on the built page that

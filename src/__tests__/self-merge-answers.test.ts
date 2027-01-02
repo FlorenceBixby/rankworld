@@ -57,7 +57,7 @@ function good_answers(): Record<string, unknown> {
     },
     [`commits/${SHA}/check-runs?per_page=100`]: {
       check_runs: [
-        'Type check + tests', 'CodeQL', 'Analyze (javascript-typescript)', 'Analyze (actions)', 'Cloudflare Pages',
+        'Type check + tests', 'CodeQL', 'Analyze (javascript-typescript)', 'Analyze (actions)', 'Cloudflare Pages', 'Browser tests',
       ].map(name => ({ name, conclusion: 'success' })),
     },
     [`commits/${SHA}/statuses?per_page=100`]: [{ context: 'independent-review', state: 'success' }],
@@ -132,6 +132,23 @@ describe('self-merge guard — long answers', { timeout: 60_000 }, () => {
   it('reads every other answer above 1 MB too', () => {
     for (const [path, body] of Object.entries(good_answers())) answer(path, ' '.repeat(1.1 * MB) + JSON.stringify(body))
     expect_merge_asked(run_guard())
+  })
+})
+
+describe('self-merge guard — browser tests', { timeout: 60_000 }, () => {
+  const runs_on = (sha: string) => `commits/${sha}/check-runs?per_page=100`
+  const good = good_answers()[runs_on(SHA)] as { check_runs: { name: string, conclusion: string | null }[] }
+
+  it('doesn’t count a pass on an older commit when the newest has none', () => {
+    answer(runs_on('c'.repeat(40)), good)
+    answer(runs_on(SHA), { check_runs: good.check_runs.filter(c => c.name !== 'Browser tests') })
+    expect_refused(run_guard(), 'required check "Browser tests" is missing')
+  })
+
+  it('doesn’t count a pass on an older commit while the newest is still being tested', () => {
+    answer(runs_on('c'.repeat(40)), good)
+    answer(runs_on(SHA), { check_runs: good.check_runs.map(c => c.name === 'Browser tests' ? { ...c, conclusion: null } : c) })
+    expect_refused(run_guard(), 'required check "Browser tests" is null, not success')
   })
 })
 

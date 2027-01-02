@@ -37,6 +37,7 @@ const REQUIRED_CHECKS = [
   'Analyze (javascript-typescript)',
   'Analyze (actions)',
   'Cloudflare Pages',
+  'Browser tests', // the one for all parts together, not "Browser tests (phone)" and the like
 ]
 
 // Paths that require Burke's approval (never self-merge).

@@ -23,6 +23,7 @@ function passing_check_runs() {
     { name: 'Analyze (javascript-typescript)', conclusion: 'success' },
     { name: 'Analyze (actions)', conclusion: 'success' },
     { name: 'Cloudflare Pages', conclusion: 'success' },
+    { name: 'Browser tests', conclusion: 'success' },
   ]
 }
 
@@ -264,6 +265,50 @@ describe('decide — required checks', () => {
     const { allowed, reasons } = call_decide({ check_run_items, status_items: [] })
     expect(allowed).toBe(false)
     expect(reasons.some(r => r.includes('independent-review') && r.includes('missing'))).toBe(true)
+  })
+})
+
+// ── browser tests (required since 2027-01-02) ─────────────────────────────────
+
+describe('decide — browser tests', () => {
+  const others = () => passing_check_runs().filter(c => c.name !== 'Browser tests')
+  const PARTS = [
+    'phone', 'desktop', 'phone, repeated presses', 'phone, other double taps', 'desktop, repeated presses',
+    'desktop, other double taps', 'WebKit, repeated presses', 'WebKit, other double taps',
+  ].map(part => ({ name: `Browser tests (${part})`, conclusion: 'success' }))
+
+  /** The one reason to refuse is this check, so nothing else hides what is tested. */
+  function expect_only(check_run_items: object[], reason: string, status_items = passing_statuses()) {
+    const { allowed, reasons } = call_decide({ check_run_items, status_items })
+    expect(reasons).toEqual([`required check "Browser tests" is ${reason}`])
+    expect(allowed).toBe(false)
+  }
+
+  it('allows when it passed, with its parts next to it', () => {
+    expect(call_decide({ check_run_items: [...PARTS, ...passing_check_runs()] })).toEqual({ allowed: true, reasons: [] })
+  })
+
+  it('refuses when it is missing', () => {
+    expect_only(others(), 'missing')
+  })
+
+  // GitHub gives no conclusion (null) for a check that is waiting or running.
+  it.each([null, 'failure', 'skipped', 'cancelled', 'neutral', 'timed_out', 'action_required', 'stale', 'startup_failure'])(
+    'refuses when its conclusion is %s, also if every part passed', conclusion => {
+      expect_only([...PARTS, ...others(), { name: 'Browser tests', conclusion }], `${conclusion}, not success`)
+    })
+
+  it('doesn’t take a check with a similar name for it', () => {
+    const similar = ['browser tests', 'Browser Tests', 'Browser tests ', ' Browser tests', 'Browser test', 'Browser tests / all']
+    expect_only([...PARTS, ...similar.map(name => ({ name, conclusion: 'success' })), ...others()], 'missing')
+  })
+
+  it('doesn’t take a commit status of the same name for it', () => {
+    expect_only(others(), 'missing', [...passing_statuses(), { name: 'Browser tests', state: 'success' }])
+  })
+
+  it.each([null, 'failure'])('goes by the newest run on the commit: %s, after one that passed', conclusion => {
+    expect_only([{ name: 'Browser tests', conclusion }, ...passing_check_runs()], `${conclusion}, not success`)
   })
 })
 
