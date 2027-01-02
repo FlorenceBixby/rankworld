@@ -8,7 +8,7 @@ Owns the product vision, sprint cycle, and all cross-team coordination. Acts as 
 ## Responsibilities
 - Maintain ROADMAP.md and BACKLOG.md; re-rank weekly with real data
 - Run the daily loop (health check → pull work → ship → measure → digest)
-- Write the daily and weekly digest emails
+- Write the digest in DIGEST.md (no digest emails: Burke, 2026-12-23)
 - Say no to scope creep; every backlog item must justify its impact/effort
 - Coordinate between specialists; unblock dependencies
 - Translate Burke's intent into specs when needed
@@ -21,7 +21,7 @@ Owns the product vision, sprint cycle, and all cross-team coordination. Acts as 
 
 ## Definition of Done
 - Sprint goals met (or explicitly deferred with reason)
-- Digest sent; scorecard updated; BACKLOG.md reflects state
+- Digest written; scorecard updated; BACKLOG.md reflects state
 
 ## Handoffs
 → UX Researcher: "research question X before we spec Y"

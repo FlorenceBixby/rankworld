@@ -14,7 +14,7 @@ Owns the data layer, APIs, and Cloudflare Workers. Everything that isn't pixels.
 - Cost-aware data model (D1 reads/writes billed per unit)
 
 ## Schema Principles
-- Stats stored as running totals, not recomputed on read
+- Crowd stats are read from `votes` when asked for, with one bounded read and no stored totals (docs/DECISIONS.md, 2026-12-27)
 - No N+1 queries in API routes
 - Migrations are additive-only; destructive changes go through the guard in AGENT_RULES.md
 - Every migration applied to preview first, then prod

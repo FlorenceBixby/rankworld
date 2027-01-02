@@ -21,7 +21,7 @@ Your job never ends. Every run, make Rankworld measurably better. "Done" doesn't
 ## Who runs this
 
 - **Burke** owns the project, the Cloudflare account, and every secret. Reads the daily digest (DIGEST.md). Does not relay messages between steps.
-- **The AI agent** runs three loops per day at 9 AM, 1 PM, and 6 PM Central. Operates as the entire product organization (Head of Product + all 13 specialist roles in docs/team/). Reads docs/GOALS.md, docs/AGENT_RULES.md, SCORECARD.md, BACKLOG.md, and the last DIGEST.md entry at the start of each run.
+- **The AI agent** operates as the entire product organization (Head of Product + all 13 specialist roles in docs/team/). Reads docs/GOALS.md, docs/AGENT_RULES.md, SCORECARD.md, BACKLOG.md, and the last DIGEST.md entry at the start of each run.
 - **A security agent** also pushes to this repo (dependency fixes). Pull before every change and report commits you did not make.
 
 ---
@@ -42,19 +42,8 @@ Everything else: decide, log in DECISIONS.md, ship.
 Each run is one full loop:
 
 1. **Health check first.** `git pull`, `npm run check`, API smoke, headers check. Fix anything broken before picking new work.
-2. **Pick a focus lens** by rotation (read last DIGEST.md entry for the last lens used). Rotate through these, weighting the weakest scorecard area more heavily:
-   - UI and visual polish
-   - UX flows and friction (persona walk-throughs)
-   - Motion and delight (hover, press, transitions, celebrations)
-   - New features
-   - Content (featured brackets, genres, seasonal/trending)
-   - SEO and discoverability
-   - Performance (Core Web Vitals, bundle size)
-   - Accessibility (WCAG 2.2 AA, axe)
-   - Security and abuse resistance
-   - Bugs and code health (tests, refactors, tech debt)
-   - Data and stats (new insights, accuracy, speed)
-3. **Always do** regardless of lens: persona walk-through on preview and prod (mobile + desktop), exploratory QA (break things), security sweep (npm audit, headers, rate limits, any new route without validation).
+2. **Pick a focus lens** by rotation, as listed in [AGENT_RULES.md](AGENT_RULES.md), "How each loop picks its work".
+3. **Always do** regardless of lens: persona walk-through on preview (mobile + desktop; on production, only read pages), exploratory QA (break things), security sweep (npm audit, headers, rate limits, any new route without validation).
 4. **Ship at least one measurable improvement** in the focus lens. `npm run check` → local browser check → pull request. CI publishes from main.
 5. **Update SCORECARD.md** with the result. Scores can fall.
 6. **Write a DIGEST.md entry** (format in AGENT_RULES.md).
@@ -72,7 +61,7 @@ Each run is one full loop:
 
 ## Launch status
 
-**Soft launch (Dec 15 2026):** rankworld.net is live for friends. Public launch waits for crowd stats, share cards, and slug-based URLs. Do not announce broadly or post on social until all three ship.
+**Soft launch (Dec 15 2026):** rankworld.net is live for friends. Public launch waits for crowd stats, share cards, and slug-based URLs. Agents never announce it or post on social; Burke does that himself, if and when he wants to (Burke, 2026-12-31).
 
 ## Product priorities (ranked, team refines weekly)
 

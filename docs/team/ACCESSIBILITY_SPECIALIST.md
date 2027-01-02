@@ -10,7 +10,7 @@ Rankworld works for everyone. WCAG 2.2 AA is the floor, not a checkbox.
 - Keyboard navigation: every flow completable without a mouse
 - Screen reader: meaningful labels, live regions for bracket advances
 - Color contrast: AA minimum (4.5:1 body, 3:1 large text)
-- Reduced motion: `prefers-reduced-motion` respected for all Framer Motion animations
+- Reduced motion: `prefers-reduced-motion` respected for all animations
 - Focus management: visible focus ring, logical tab order, trap in modals
 - Touch targets: minimum 44×44px on mobile
 
