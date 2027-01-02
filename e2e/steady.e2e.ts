@@ -397,7 +397,7 @@ for (const [width, height] of SIZES) for (const motion of ['reduce', 'no-prefere
     picks.fail = false
     await tryAgain()
     await expect(retry).toHaveCount(0)
-    await expect(entry).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Pick Item 1(, saving)?$/ })).toHaveCount(0) // saved, not just being saved
     await page.waitForTimeout(800)
     expect(await scrolledTo(page)).toEqual(away)
   })
