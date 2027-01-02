@@ -1,5 +1,5 @@
 // Rankworld daily digest Worker
-// Scheduled via Cloudflare Cron: 0 12 * * * (7 AM Central = 12 UTC)
+// Not in use: no timer, and no workflow deploys it (see wrangler.toml)
 // Uses MailChannels (free on Cloudflare Workers, no key needed)
 // DECISION #13 (DEFAULTED): MailChannels over Resend (Resend excluded per project memory)
 

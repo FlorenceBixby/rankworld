@@ -3,8 +3,8 @@ name: Security Fix
 # Dispatched by the security agent (security-agent.burke-ruder.workers.dev) when
 # Dependabot has an open alert but no PR for it. Bumps the package in the given
 # manifest directory and pushes a security-agent/* branch whose commit title is
-# Dependabot-style; the agent opens the PR from that branch and merges it on a
-# later sweep if checks pass and the bump is not a major version.
+# Dependabot-style; the agent opens the PR from that branch. Nothing here merges
+# or publishes: the PR waits for a review like any other.
 
 on:
   workflow_dispatch:
@@ -16,25 +16,49 @@ on:
         description: "npm package to update (blank = npm audit fix)"
         default: ""
 
-permissions:
-  contents: write
-  pull-requests: write
+# One run at a time per directory.
+concurrency:
+  group: security-fix-${{ github.event.inputs.manifest_dir }}
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   fix:
+    # Runs from main only, which is where the security agent starts it.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # To push the fix branch. The security agent opens the PR with its own token.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check the inputs
+        # A plain package name (or none) and a plain folder path inside the repo.
+        # Scripts take both as environment variables.
+        env:
+          PKG_INPUT: ${{ github.event.inputs.package }}
+          DIR_INPUT: ${{ github.event.inputs.manifest_dir }}
+        run: |
+          set -e
+          package='^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$'
+          # Each part of the path starts with a letter, a digit or "_".
+          folder='^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$'
+          if [ -n "$PKG_INPUT" ] && [[ ! "$PKG_INPUT" =~ $package ]]; then echo "::error::not an npm package name"; exit 1; fi
+          if [[ ! "$DIR_INPUT" =~ $folder ]]; then echo "::error::not a folder inside the repository"; exit 1; fi
       - name: Bump
         id: bump
         working-directory: ${{ github.event.inputs.manifest_dir }}
+        env:
+          PKG_INPUT: ${{ github.event.inputs.package }}
         run: |
           set -e
           [ -f package-lock.json ] || { echo "no package-lock.json here — nothing to do"; echo "changed=0" >> "$GITHUB_OUTPUT"; exit 0; }
-          PKG="${{ github.event.inputs.package }}"
+          PKG="$PKG_INPUT"
           npm ci --ignore-scripts >/dev/null 2>&1 || npm install --ignore-scripts >/dev/null 2>&1
           lockver() { python3 -c "import json,sys; d=json.load(open('package-lock.json')); p=d.get('packages',{}); print(next((v.get('version','?') for k,v in p.items() if k.endswith('node_modules/'+sys.argv[1])), '?'))" "$1"; }
           before=$( [ -n "$PKG" ] && lockver "$PKG" || echo "-" )
@@ -49,11 +73,15 @@ jobs:
           echo "before=$before" >> "$GITHUB_OUTPUT"; echo "after=$after" >> "$GITHUB_OUTPUT"
       - name: Push fix branch
         if: steps.bump.outputs.changed == '1'
+        env:
+          PKG: ${{ steps.bump.outputs.pkg }}
+          DIR: ${{ github.event.inputs.manifest_dir }}
+          BEFORE: ${{ steps.bump.outputs.before }}
+          AFTER: ${{ steps.bump.outputs.after }}
         run: |
           set -e
-          PKG="${{ steps.bump.outputs.pkg }}"; DIR="${{ github.event.inputs.manifest_dir }}"
-          BRANCH="security-agent/$(echo "${PKG:-audit-fix}" | tr -c "a-zA-Z0-9" "-")-${{ github.run_id }}"
-          if [ -n "$PKG" ]; then TITLE="Bump $PKG from ${{ steps.bump.outputs.before }} to ${{ steps.bump.outputs.after }} in /$DIR"; else TITLE="Security fix: npm audit fix in /$DIR"; fi
+          BRANCH="security-agent/$(echo "${PKG:-audit-fix}" | tr -c "a-zA-Z0-9" "-")-${GITHUB_RUN_ID}"
+          if [ -n "$PKG" ]; then TITLE="Bump $PKG from $BEFORE to $AFTER in /$DIR"; else TITLE="Security fix: npm audit fix in /$DIR"; fi
           git config user.name "security-agent"; git config user.email "security-agent@users.noreply.github.com"
-          git checkout -b "$BRANCH"; git add -A "$DIR"; git commit -m "$TITLE"; git push -u origin "$BRANCH"
+          git checkout -b "$BRANCH"; git add -A -- "$DIR"; git commit -m "$TITLE"; git push -u origin "$BRANCH"
           echo "pushed $BRANCH — the security agent opens the PR"
