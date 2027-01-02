@@ -20,10 +20,10 @@ npm run dev
 
 The app will run at `http://localhost:3000`. Local D1 is served via Wrangler's miniflare — no Cloudflare account needed to develop.
 
-**First run:** apply the DB migration:
+**First run:** apply all the DB migrations to your new local database:
 
 ```bash
-npx wrangler d1 execute rankworld --local --file=migrations/0001_init.sql
+npx wrangler d1 migrations apply rankworld --local
 ```
 
 ## Flow tests
@@ -82,26 +82,13 @@ Both sets stay on this computer.
 
 ## Deploy to Cloudflare Pages
 
-You need a Cloudflare API token with Workers:Edit scope.
+Open a pull request. CI publishes main once its checks pass. No hand deploys.
 
-```bash
-# Save to Keychain
-security add-generic-password -a rankworld-worker -s cloudflare-workers-token -w <token>
-
-# Create the D1 database
-npx wrangler d1 create rankworld
-
-# Update wrangler.toml with the returned database_id
-
-# Apply migration to production
-npx wrangler d1 execute rankworld --file=migrations/0001_init.sql
-
-# Publishing: open a pull request. CI publishes main once its checks pass; no hand deploys.
-```
+CI does not apply database migrations. Any change to the live database needs Burke's yes, and a migration follows the schema migration guard in [docs/AGENT_RULES.md](docs/AGENT_RULES.md).
 
 ## CI
 
-GitHub Actions runs `tsc --noEmit` and `next build` on every push to `main`.
+GitHub Actions checks every pull request: typecheck, unit tests, the no-Vercel check, and that no build output is committed. A push to `main` then builds a preview, tests it, publishes, checks the live site, and rolls back if that fails.
 
 ## Cost
 

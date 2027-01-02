@@ -16,10 +16,13 @@ Deleting real user data needs Burke's yes every time; restores that overwrite li
 # Where is the database now? (also proves Time Travel is on; checked 2026-12-23)
 CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w) \
   npx wrangler d1 time-travel info rankworld
+```
 
-# Rewind to a moment (UTC) or to a bookmark from `info`. This rewinds the live database.
+**STOP: this rewinds the live database. Get Burke's yes to this specific restore first.** Fill in the moment (UTC), or use a bookmark from `info`.
+
+```bash
 CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w) \
-  npx wrangler d1 time-travel restore rankworld --timestamp=2026-12-23T14:00:00Z
+  npx wrangler d1 time-travel restore rankworld --timestamp=YYYY-MM-DDTHH:MM:SSZ
 ```
 
 Restoring returns a bookmark for the state just before the rewind, so a rewind can itself be undone.
@@ -36,24 +39,69 @@ CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-writ
   npx wrangler r2 object get rankworld-backups/status.json --remote --pipe
 ```
 
-**Restore into a NEW database (does not touch live data):**
+**Restore into a database on this Mac (does not touch live data):**
+
+Paste one block at a time.
+
+1. In the repo root, make a new empty folder outside the repo and read `status.json`. Its `key` names the newest backup.
 
 ```bash
+W="$PWD/node_modules/.bin/wrangler"
+DIR=$(mktemp -d) && cd "$DIR"
 export CLOUDFLARE_API_TOKEN=$(security find-generic-password -a burke -s cf-claude-write -w)
-# 1. Download the day you want
-npx wrangler r2 object get rankworld-backups/backup/2026-12-23.sql --remote --file=restore.sql
-# 2. Make an empty database and load the file into it
-npx wrangler d1 create rankworld-restore-test
-npx wrangler d1 execute rankworld-restore-test --remote --file=restore.sql
-# 3. Compare row counts with the counts in status.json (or the last line of restore.sql)
-for t in brackets sessions votes reports; do
-  npx wrangler d1 execute rankworld-restore-test --remote --command "SELECT '$t' AS t, COUNT(*) AS n FROM $t"
-done
-# 4. To go live: point the `DB` binding at the new database in the Pages project, or load the file into a
-#    wiped live database. Either overwrites live data: needs Burke's yes. Delete the test database when done.
+"$W" r2 object get rankworld-backups/status.json --remote --pipe
 ```
 
-The file is plain SQL: CREATE TABLE, one INSERT per row, then indexes. Newlines in text are written as `char(10)` so every statement is one line. It contains session tokens, so keep downloaded copies out of git and delete them after use.
+2. Put that `key`, or an older day, in the first line. For the newest backup, the checksum must equal `sha256` in `status.json`.
+
+```bash
+KEY=backup/YYYY-MM-DD.sql
+"$W" r2 object get "rankworld-backups/$KEY" --remote --file=restore.sql
+shasum -a 256 restore.sql
+```
+
+3. Load it into an empty LOCAL database. The counts must equal the last line of the file, which is printed at the end.
+
+```bash
+cd "${DIR:?}" && printf '%s\n' 'name = "restore-test"' 'compatibility_date = "2024-09-23"' '[[d1_databases]]' \
+  'binding = "DB"' 'database_name = "restore-test"' 'database_id = "00000000-0000-0000-0000-000000000000"' > wrangler.toml
+"$W" d1 execute restore-test --local --file=restore.sql
+for t in brackets sessions votes reports d1_migrations; do
+  "$W" d1 execute restore-test --local --command "SELECT '$t' AS t, COUNT(*) AS n FROM $t"
+done
+tail -1 restore.sql
+```
+
+4. When you are done, delete the folder this prints, by its full path. It holds the downloaded file and the local database.
+
+```bash
+unset CLOUDFLARE_API_TOKEN
+cd && echo "$DIR"
+```
+
+**Going live with a backup: STOP. Get Burke's yes to this specific restore first.**
+
+This changes what the live site shows: anything saved after the backup is missing from it. These steps have not been rehearsed. Do steps 1 to 3 first and stay in the same terminal; do step 4 last.
+
+1. Make a new database. If wrangler offers to add it to a config file, say no.
+
+```bash
+"$W" d1 create rankworld-restored
+```
+
+2. Load the file into it, then compare its row counts as in step 3 above, with `rankworld-restored --remote` in place of `restore-test --local`.
+
+```bash
+"$W" d1 execute rankworld-restored --remote --file=restore.sql
+```
+
+3. In a pull request, put the new name and id in `wrangler.toml` (the first `[[d1_databases]]`, not the preview one), in `workers/backup/wrangler.toml`, and in this file. CI publishes it after the merge.
+
+From then on `rankworld-restored` is the live database: never delete it. The old `rankworld` database is unchanged; keep it until Burke says yes to deleting it.
+
+The file is plain SQL: CREATE TABLE, one INSERT per row, then indexes. Newlines in text are written as `char(10)` so every statement is one line. It holds private data, so keep downloaded copies out of git and delete them after use.
+
+`d1_migrations` lists 0001 to 0003 only, though the featured brackets from 0004 and 0005 are in the data. Don't run `wrangler d1 migrations apply` on a restored copy.
 
 ## Restore rehearsal: 2026-12-23 (passed)
 
@@ -72,7 +120,11 @@ Done against real data, with no new cloud resources:
 
 Also equal: total bracket data length (10038), distinct share tokens (6) and title length (176). `d1_migrations` came across too (3 rows). The unit tests (`src/__tests__/backup.test.ts`) repeat the round trip on a real SQLite with quotes, newlines, emoji, SQL-looking text, blobs and 2,500 rows.
 
-**Not yet rehearsed:** a restore from the R2 file the deployed Worker writes. Do that after the first nightly run (see "Is it healthy?" above), then add the date here. Time Travel restore has not been exercised on production; `info` was checked, `restore` was not run, because it rewinds live data.
+Time Travel restore has not been exercised on production; `info` was checked, `restore` was not run, because it rewinds live data.
+
+## Restore rehearsal: 2026-12-29, from a nightly file (passed)
+
+The file the deployed Worker wrote on 2026-12-29 was downloaded, loaded into an empty LOCAL database and compared with production. About 1 minute in all; the download and the load took a few seconds each. Its SHA-256 matched `status.json`. Row counts matched in every table, and one bracket's picks read back correctly. The steps for a new remote database were not run.
 
 ## 3. Hand copy before risky work
 

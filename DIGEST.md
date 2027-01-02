@@ -2,15 +2,12 @@
 
 How Burke hears about what happened and what is blocked.
 
-**Delivery:** Daily email at 7:00 AM Central to burke.ruder@gmail.com.
-**When:** Only when something happened or something needs Burke. No "all clear" email when nothing changed.
+**Delivery:** This file and a report to the Master session. No daily or "needs you" email (Burke, 2026-12-23; see [docs/DECISIONS.md](docs/DECISIONS.md)). Don't deploy `workers/digest`, which would send one.
 **Format:** Needs-Burke list first, then what shipped, then what the reviewer caught.
-
-**Status:** ⚠️ Not yet wired — digest Worker requires Burke's Cloudflare token. This is a blocked item (see DECISIONS.md #3).
 
 ---
 
-## Digest log (manual until Worker is live)
+## Digest log
 
 ### 2026-12-14
 

@@ -95,7 +95,7 @@ Each run is one full loop:
 - Hosting: Cloudflare Pages (`rankworld` project)
 - Database: D1 — prod `rankworld` (f66d8c8b), preview `rankworld-preview` (c0a78629)
 - CI: GitHub Actions → check → deploy-preview → smoke → deploy-prod
-- Digest Worker: `rankworld-digest.burke-ruder.workers.dev` (cron 0 12 * * * UTC = 7 AM Central)
+- Digest Worker (`workers/digest`): don't deploy it. No daily or "needs you" emails (Burke, 2026-12-23).
 - Prod URL: `https://rankworld.net` (**live** — soft launch for friends; public launch waits for crowd stats, share cards, and slugs)
 - Preview URL: `https://preview.rankworld.pages.dev` (noindex, test Turnstile key)
 - Domain: `rankworld.net` custom domain on CF Pages production (active); `www.rankworld.net` provisioning (301 → apex via `_redirects`); `rankworld.pages.dev` → 301 → apex

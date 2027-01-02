@@ -15,7 +15,7 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 ## How a change is made
 
 1. **Read the state before touching it.** `git pull`, read the relevant code, check the live URL. Most wrong fixes come from assuming instead of observing.
-2. **`npm run check` before every commit.** Typecheck + unit tests + build-output check. Same command CI runs.
+2. **`npm run check` before every commit.** Typecheck + unit tests. CI runs those two, plus the no-Vercel check and a check that no build output is committed.
 3. **Preview before production.** CI builds the preview from main, smoke tests it, then publishes. Database migrations go to the preview database first, always.
 4. **Publishing happens only through CI from main.** No hand deploys, to production or to preview. Main takes pull requests only, and the loop merges only through the guard (`scripts/self-merge.mjs`, see [LOOP_INSTRUCTIONS.md](LOOP_INSTRUCTIONS.md)).
 5. **One commit per logical change.** Burke reads every diff; small commits can be read, reverted, and blamed one at a time.
@@ -93,7 +93,7 @@ The goals these rules serve are in [GOALS.md](GOALS.md).
 
 - **Decide alone** anything inside the roadmap, technical choices, bug fixes, design execution, cleanups, docs. Log in DECISIONS.md with a one-line reason.
 - **Ask Burke only for:** tokens/secrets, domain purchase, monetization, new recurring costs, deleting real user data, irreversible actions. Batch these in the digest. Do not stop the loop for a blocked item.
-- **The digest is how Burke hears about it.** DIGEST.md, and the daily email from the digest Worker.
+- **The digest is how Burke hears about it.** Write it in DIGEST.md and report to the Master session. No daily or "needs you" emails (Burke, 2026-12-23), and don't deploy `workers/digest`, which would send one.
 
 ---
 
