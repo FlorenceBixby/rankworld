@@ -10,7 +10,7 @@ import {
   announce, endSave, fetchLatest, focusPanel, focusWasLost, forgot, goesAway, keepRead, keepSaved, latestOf, mayBeStale,
   noAnswer, oneAtATime, pickedIn, readAfterBurst, saveInTurn, sendReport, showAfter, startSave, watchSaved, withTimeLimit,
 } from '@/lib/pickui'
-import { tapGuard } from '@/lib/tapguard'
+import { RESULT_LOOK_MS, tapGuard } from '@/lib/tapguard'
 import ChampionPanel from '@/components/ChampionPanel'
 import BracketView, { type Again } from '@/components/BracketView'
 import CrowdPanel from '@/components/CrowdPanel'
@@ -53,26 +53,33 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
   // Holds back a second tap or key that would land on what the page has just moved there.
   const guard = useRef(tapGuard())
   const heard = (e: React.SyntheticEvent) => madeAt(e.nativeEvent)
+  const holdBack = (e: Pick<Event, 'target' | 'preventDefault' | 'stopPropagation'>, say = true) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const on = say && (e.target as HTMLElement).closest('[data-testid="vote-slot"], button, a')
+    if (!on) return
+    // On the result "wasn’t counted" could be read as the pick.
+    setBusyMsg(on.matches('a') ? 'The second press came too quickly, so the link wasn’t opened.'
+      : on.matches('button') ? 'The second press came too quickly and wasn’t counted.' : 'That came too quickly and wasn’t counted.')
+  }
   // A press outside this page's own part counts for that too. Between a pick being shown as saved and focus moving
-  // on, nothing has focus, so a key goes to the whole document.
+  // on, nothing has focus, so a key goes to the whole document. And the links at the top and the foot can come under
+  // a finger as well.
   const pageRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const outside = (e: Event) => !pageRef.current?.contains(e.target as Node)
     const key = (e: KeyboardEvent) => { if (isPress(e.key) && outside(e)) guard.current.stopsKey(document.activeElement, madeAt(e), e.repeat) }
     const down = (e: PointerEvent) => { if (outside(e)) guard.current.press(e.clientX, e.clientY, madeAt(e), performance.now()) }
+    const click = (e: MouseEvent) => { if (e.detail && outside(e) && guard.current.stopsTap(false)) holdBack(e) }
     window.addEventListener('keydown', key, true)
     window.addEventListener('pointerdown', down, true)
+    window.addEventListener('click', click, true)
     return () => {
       window.removeEventListener('keydown', key, true)
       window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('click', click, true)
     }
   }, [])
-  const holdBack = (e: React.SyntheticEvent, say = true) => {
-    e.preventDefault()
-    e.stopPropagation()
-    const on = say && (e.target as HTMLElement).closest('[data-testid="vote-slot"], button, a')
-    if (on) setBusyMsg(on.matches('button, a') ? 'The second press came too quickly and wasn’t counted.' : 'That came too quickly and wasn’t counted.')
-  }
   // The sign waits a moment, so a quick save doesn't flicker.
   const [shownSaving, setShownSaving] = useState<PickInput[] | null>(null)
   useEffect(() => showAfter(setShownSaving, saving), [saving])
@@ -114,7 +121,7 @@ export default function BracketPageClient({ initialBracket, bracketId, shareToke
     if (!justDecided.current || !bracket.champion) return
     justDecided.current = false
     focusPanel(panelRef.current)
-    guard.current.moved(performance.now(), document.activeElement)
+    guard.current.moved(performance.now(), document.activeElement, RESULT_LOOK_MS)
   }, [bracket])
 
   // Crowd stats load only once the bracket is decided. An extra: if they don't load, show nothing.

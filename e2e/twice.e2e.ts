@@ -142,6 +142,120 @@ for (const by of ['tap', 'key'] as const) {
   })
 }
 
+/** Picks the first entry on screen and has `what` come `below` px under that spot as soon as the pick is shown as saved. Says where, and when it picked. */
+async function pickAndBring(page: Page, what: string, below: number, touch: boolean) {
+  const [entry] = await onScreen(page), [x, y] = await spotOn(page, entry, true), at = [x, y + below] as const
+  await page.addStyleTag({ content: `
+    .champion-in { animation: none !important }
+    body:not(:has([aria-label^="Pick ${entry}"])) ${what} {
+      position: fixed !important; left: ${at[0] - 30}px; top: ${at[1] - 22}px; width: 60px; height: 44px; z-index: 99; overflow: hidden;
+    }` })
+  const start = Date.now()
+  await press(page, x, y, touch)
+  await page.waitForFunction(([what, x, y]) => !!document.elementFromPoint(x, y)?.closest(what), [what, ...at] as const, { polling: 10 })
+  return { at, start }
+}
+/**
+ * Picks, and taps the same spot again `gap` ms after that, when `what` has come there. Where a link really comes to stand depends on the
+ * fonts and the size of the screen; this way it is under the finger on every computer. Says where the finger is, or nothing if this
+ * computer was later than `limit`: then the second tap may count.
+ */
+async function pickThenTap(page: Page, what: string, gap: number, limit: number, touch: boolean) {
+  const { at, start } = await pickAndBring(page, what, 0, touch)
+  await page.waitForTimeout(Math.max(0, start + gap - Date.now()))
+  await press(page, ...at, touch)
+  const took = Date.now() - start
+  if (took <= limit) return at
+  console.log(`This computer was late, not judged: ${what}, ${took} ms`)
+}
+const TOP_AND_FOOT = ['nav a[href="/"]', 'nav a[href="/browse"]', 'nav a[href="/create"]', 'footer a[href="/privacy"]', 'footer a[href="/terms"]', '[data-testid="share-btn"]', '[data-testid="report-btn"]']
+const RESULT = ['a[href="/create"]', 'a[href="/browse"]', 'button'].map(w => `[data-testid="champion-panel"] ${w}`)
+for (const { when, before, answer, gaps, limit, all } of [
+  { when: 'the last pick', before: 6, answer: 100, gaps: [500, 700], limit: 1000, all: [...RESULT, ...TOP_AND_FOOT] },
+  { when: 'a pick that brings the next match over', before: 2, answer: 60, gaps: [250], limit: 450, all: TOP_AND_FOOT },
+]) {
+  test(`a second tap after ${when} presses no link or button that came under the finger, and a later one does`, async ({ page, request, isMobile }) => {
+    test.skip(!isMobile && before < 6, 'there the next match is on screen already')
+    test.setTimeout(240_000)
+    if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+    await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }))
+    await slowly(page, { answer })
+    let late = 0
+    for (const what of all) for (const gap of what === RESULT[0] ? gaps : gaps.slice(-1)) {
+      const where = `${what}, ${gap} ms`
+      await page.context().clearCookies()
+      await open(page, await made(request, 8))
+      for (let n = 1; n <= before; n++) {
+        await press(page, ...await spotOn(page, (await onScreen(page))[0], true), isMobile)
+        await counted(page, n, 8)
+        await look(page)
+      }
+      const here = page.url(), at = await pickThenTap(page, what, gap, limit, isMobile)
+      if (!at) { expect(++late, 'too slow to tell').toBeLessThanOrEqual(2); continue }
+      await page.waitForTimeout(300) // a link would have left by now
+      const left = page.url() !== here
+      // All of them are tried, so a failed run says which ones.
+      expect.soft(left ? `left for ${new URL(page.url()).pathname}` : {
+        said: await page.getByTestId('busy-msg').innerText(), asks: await page.getByRole('dialog').isVisible(), shared: await page.getByTestId('share-msg').innerText(),
+      }, where).toEqual({
+        said: what.includes('a[href') ? 'The second press came too quickly, so the link wasn’t opened.' : 'The second press came too quickly and wasn’t counted.', asks: false, shared: '',
+      })
+      if (left) continue
+      await counted(page, before + 1, 8)
+      // Someone who has seen it and means it.
+      await look(page)
+      await page.waitForTimeout(500)
+      await press(page, ...at, isMobile)
+      const href = /href="(.+)"/.exec(what)?.[1]
+      if (href) await expect.poll(() => new URL(page.url()).pathname, what).toBe(href)
+      else if (what.includes('report')) await expect(page.getByRole('dialog')).toBeVisible()
+      else await expect(page.getByTestId('share-msg'), what).not.toHaveText('')
+    }
+  })
+}
+
+for (const arrives of [300, 600]) {
+  test(`what the crowd picked, ${arrives} ms after the result, makes the wait for a link there no longer`, async ({ page, request, baseURL, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+    // On a shared bracket the cookie says whose picks they are. The site marks it Secure and this copy has no https, so WebKit on
+    // Linux refuses it and each pick would be a new visitor's. So this visitor arrives with a visit, in a cookie without that mark.
+    const visit = /rw_session=([^;]+)/.exec((await request.get('/api/session')).headers()['set-cookie'])![1]
+    await page.context().addCookies([{ name: 'rw_session', value: visit, url: baseURL }])
+    await slowly(page, { answer: 100 })
+    await page.route(/crowd=1/, async r => { await new Promise(d => setTimeout(d, arrives)); await r.fallback() })
+    await open(page, '/b/5llvIfiKzIuu') // a shared bracket of 8
+    for (let n = 1; n <= 6; n++) {
+      await press(page, ...await spotOn(page, (await onScreen(page))[0], true), isMobile)
+      await counted(page, n, 8)
+      await look(page)
+    }
+    // The link comes under the finger together with the crowd's part.
+    const here = page.url(), at = await pickThenTap(page, `main:has([data-testid="crowd-panel"]) ${RESULT[0]}`, 850, 1000, isMobile)
+    expect(at, 'too slow to tell').toBeTruthy()
+    await expect(page.getByTestId('busy-msg')).toContainText('wasn’t opened')
+    expect(page.url()).toBe(here)
+    await page.waitForTimeout(480) // after the last tap, so not a repeat of that one
+    await press(page, ...at!, isMobile)
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 3000 }).toBe('/create')
+  })
+}
+
+test('a link of the result somewhere else than the last pick opens at once', async ({ page, request, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
+  await slowly(page, { answer: 100 })
+  for (const what of RESULT.slice(0, 2)) {
+    await page.context().clearCookies()
+    await open(page, await made(request, 8))
+    for (let n = 1; n <= 6; n++) {
+      await press(page, ...await spotOn(page, (await onScreen(page))[0], true), isMobile)
+      await counted(page, n, 8)
+      await look(page)
+    }
+    await press(page, ...(await pickAndBring(page, what, 80, isMobile)).at, isMobile)
+    await expect.poll(() => new URL(page.url()).pathname).toBe(/href="(.+)"/.exec(what)![1])
+  }
+})
+
 test('after the page has moved: another spot counts as soon as it stops, the same spot, tapped on and on, says it didn’t and counts a moment later', async ({ page, request, isMobile }) => {
   test.skip(!isMobile, 'fingers')
   await page.setViewportSize({ width: 375, height: 667 })

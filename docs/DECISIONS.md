@@ -229,3 +229,12 @@ Burke wants "a unique share image per bracket" before he posts about the site. `
   fits above the message.
 - **Left as it is:** with the page zoomed in by a trackpad pinch, what counts as in view is measured by the whole window, as before.
 - **Rollback:** revert the PR.
+
+## 2027-01-01 — A second tap on the last pick leaves the visitor on their result
+
+- **What:** for one second after the result appears, a tap within 48 px of the last pick presses no link or button that came there, and the page
+  says so. A tap anywhere else opens a link at once, and keys and screen readers work as before.
+- **Why longer than for a match:** the result comes in where the next match is expected, and it takes 0.3 s to fade in. With a quick answer, a
+  second tap 0.5 to 0.7 s after the last pick landed on "Make your own" and left the page. It loses the result, not just one match.
+- **The links at the top and the foot** now follow the rule for repeated taps too: between matches as entries do, after the last pick for that second.
+- **Rollback:** revert the PR.
