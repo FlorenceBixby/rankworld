@@ -39,6 +39,11 @@ npx playwright install chromium webkit   # once
 npx playwright test -c e2e
 ```
 
+GitHub runs all the browser tests on every pull request, in eight parts side by side (`.github/workflows/browser-tests.yml`);
+the check named **Browser tests** passes only when every part does. To run one part here, build first and add that part's
+`tests:` line from the workflow, such as `npx playwright test -c e2e twice.e2e.ts --project="phone, steady" -g "every tap|Enter pressed"`.
+A new test file or project has to go into a part: `npm test` fails until it does.
+
 Most browser tests use a local copy of the built site. The two that press **Create bracket** can't: on the built page that
 button waits for the human check, which the tests leave alone. They bundle the create page's own source instead, with
 stand-ins for the human check, the link and the router (`e2e/create-form.ts`), and send the bracket to the local site.

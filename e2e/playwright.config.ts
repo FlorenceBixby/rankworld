@@ -37,7 +37,9 @@ export default defineConfig({
   workers: 1,
   timeout: 90_000,
   expect: { timeout: 20_000 },
-  reporter: 'list',
+  // On GitHub a failed run also keeps a report. It leaves out who made the commit and what changed.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: '../.playwright-report' }]] : 'list',
+  captureGitInfo: { commit: false, diff: false },
   use: {
     baseURL: url,
     trace: 'retain-on-failure',
