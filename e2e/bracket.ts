@@ -48,7 +48,14 @@ const watchPace = (page: Page) => page.evaluate(() => {
   if (w.pace) return
   const pace: Pace = w.pace = { settled: performance.now(), pressed: -Infinity, presses: [] }
   const name = (e?: Element | null) => e?.closest('[data-testid="vote-slot"]')?.getAttribute('aria-label')?.replace('Pick ', '') ?? null
+  let last = ''
+  const note = () => {
+    const entries = [...document.querySelectorAll('[data-testid="vote-slot"]')].map(name)
+    const is = [Math.round(scrollY), Math.round(document.querySelector('[role="region"]')?.scrollLeft ?? 0), name(document.activeElement), ...entries].join()
+    if (is !== last) { last = is; pace.settled = performance.now() }
+  }
   const pressed = (e: Event, at?: Element | null) => {
+    note() // What changed since the last frame was there before this press, but not for anyone to see yet.
     // The match too: an entry that has just won can be in the next one under the same name.
     const match = at?.closest('[data-testid="vote-slot"]')?.closest('[role="group"][aria-label]')?.getAttribute('aria-label') ?? null
     pace.presses.push({ since: e.timeStamp - pace.settled, gap: e.timeStamp - pace.pressed, on: name(at), match })
@@ -56,13 +63,7 @@ const watchPace = (page: Page) => page.evaluate(() => {
   }
   addEventListener('pointerdown', e => pressed(e, document.elementFromPoint(e.clientX, e.clientY)), true)
   addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pressed(e, document.activeElement) }, true)
-  let last = ''
-  const frame = () => {
-    const entries = [...document.querySelectorAll('[data-testid="vote-slot"]')].map(name)
-    const is = [Math.round(scrollY), Math.round(document.querySelector('[role="region"]')?.scrollLeft ?? 0), name(document.activeElement), ...entries].join()
-    if (is !== last) { last = is; pace.settled = performance.now() }
-    requestAnimationFrame(frame)
-  }
+  const frame = () => { note(); requestAnimationFrame(frame) }
   frame()
 })
 /** Every press since the last time this was asked. */
